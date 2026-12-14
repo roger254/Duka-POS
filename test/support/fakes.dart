@@ -1,4 +1,19 @@
+import 'dart:typed_data';
+
 import 'package:duka_pos/src/auth/pin_hasher.dart';
+import 'package:duka_pos/src/sales/receipt.dart';
+
+/// Records what would have been shared, instead of opening the system share sheet
+/// (which needs platform plugins that don't exist in `flutter test`).
+class FakeReceiptSharer implements ReceiptSharer {
+  final List<(String fileName, Uint8List pdf)> shared = [];
+
+  @override
+  Future<void> sharePdf(Uint8List pdf, String fileName) async => shared.add((fileName, pdf));
+
+  @override
+  Future<void> shareImage(Uint8List pdf, String fileName) async => shared.add((fileName, pdf));
+}
 
 /// Instant, NON-secure PIN "hasher" for tests only (real bcrypt takes ~0.1-1 s per call).
 class FakePinHasher implements PinHasher {

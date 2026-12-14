@@ -9,6 +9,7 @@ import '../inventory/inventory_service.dart';
 import '../inventory/inventory_widgets.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import 'receipt_actions.dart';
 import 'sales_providers.dart';
 import 'sales_service.dart';
 
@@ -93,12 +94,15 @@ class _SellScreenState extends ConsumerState<SellScreen> {
   Future<void> _payCash() async {
     final cart = ref.read(cartProvider);
     if (cart.isEmpty) return;
-    final change = await showDialog<Money>(context: context, builder: (_) => CashPaymentDialog(cart: cart));
+    final done = await showDialog<CashSaleDone>(context: context, builder: (_) => CashPaymentDialog(cart: cart));
     if (!mounted) return;
-    if (change != null) {
+    if (done != null) {
       ref.read(cartProvider.notifier).clear();
-      final l10n = context.l10n;
-      showMessage(context, change.isZero ? l10n.saleDone : l10n.saleDoneChange(change.format()));
+      await showDialog<void>(
+        context: context,
+        builder: (_) => SaleDoneDialog(saleId: done.saleId, change: done.change),
+      );
+      if (!mounted) return;
     }
     _backToScanning();
   }
@@ -306,8 +310,11 @@ class _QuantityDialogState extends State<_QuantityDialog> {
   }
 }
 
+/// What [CashPaymentDialog] closes with after a successful sale.
+typedef CashSaleDone = ({int saleId, Money change});
+
 /// Asks for the cash handed over, shows the change, then saves the sale.
-/// Closes with the change given (null = cancelled).
+/// Closes with the sale id and change (null = cancelled).
 class CashPaymentDialog extends ConsumerStatefulWidget {
   const CashPaymentDialog({super.key, required this.cart});
   final Cart cart;
@@ -355,13 +362,15 @@ class _CashPaymentDialogState extends ConsumerState<CashPaymentDialog> {
     final tendered = Money.tryParse(text);
     if (tendered == null || tendered.isNegative) return showMessage(context, l10n.cashInvalid);
     setState(() => _saving = true);
-    final ok = await runGuarded(
-      context,
-      () => ref.read(salesServiceProvider).checkoutCash(ref.read(sessionProvider)!, widget.cart, tendered: tendered),
-    );
+    int? saleId;
+    final ok = await runGuarded(context, () async {
+      saleId = await ref
+          .read(salesServiceProvider)
+          .checkoutCash(ref.read(sessionProvider)!, widget.cart, tendered: tendered);
+    });
     if (!mounted) return;
     setState(() => _saving = false);
-    if (ok) Navigator.of(context).pop(tendered - _total);
+    if (ok) Navigator.of(context).pop<CashSaleDone>((saleId: saleId!, change: tendered - _total));
   }
 
   @override

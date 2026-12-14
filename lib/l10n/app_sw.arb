@@ -238,5 +238,24 @@
   "saleCancel": "Futa mauzo",
   "saleCancelReason": "Sababu ya kufuta",
   "saleCancelConfirm": "Bidhaa zitarudi kwenye stoki. Mrudishie mteja {amount}.",
-  "saleCancelDone": "Mauzo yamefutwa. Bidhaa zimerudi kwenye stoki."
+  "saleCancelDone": "Mauzo yamefutwa. Bidhaa zimerudi kwenye stoki.",
+
+  "saleDoneTitle": "Mauzo yamekamilika",
+  "saleDoneGiveChange": "Toa chenji",
+  "saleDoneNoChange": "Hakuna chenji",
+  "saleDoneNewSale": "Mauzo mapya",
+  "receiptSharePdf": "Risiti (PDF)",
+  "receiptShareImage": "Risiti (picha)",
+  "receiptShareFailed": "Imeshindwa kutuma risiti: {error}",
+  "receiptPhone": "Simu: {phone}",
+  "receiptKraPin": "PIN ya KRA: {pin}",
+  "receiptVatLine": "VAT {code} {rate}: {amount}",
+  "receiptPricesIncludeVat": "Bei zinajumuisha VAT",
+
+  "receiptDetailsLabel": "Maelezo ya risiti",
+  "receiptDetailsHint": "Huonyeshwa kwenye kila risiti. Si lazima.",
+  "shopPhoneLabel": "Simu",
+  "shopLocationLabel": "Mahali (barabara, mji)",
+  "shopKraPinLabel": "PIN ya KRA",
+  "receiptFooterLabel": "Ujumbe chini ya risiti"
 }
