@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../auth/auth_service.dart';
 import '../auth/session.dart';
+import '../core/errors.dart';
 
 /// Shows a short message at the bottom of the screen.
 void showMessage(BuildContext context, String text) {
@@ -20,7 +20,7 @@ Future<bool> runGuarded(BuildContext context, Future<void> Function() action) as
   try {
     await action();
     return true;
-  } on AuthInputException catch (e) {
+  } on UserInputException catch (e) {
     if (context.mounted) showMessage(context, e.message);
   } on PermissionDenied catch (e) {
     if (context.mounted) showMessage(context, 'You are not allowed to: ${e.permission.label}.');

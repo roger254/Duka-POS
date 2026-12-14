@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../core/errors.dart';
 import '../data/database.dart';
 import 'permission.dart';
 import 'pin_hasher.dart';
@@ -34,12 +35,8 @@ class LoginUnknownUser extends LoginResult {
 }
 
 /// Thrown for invalid input the user can fix (bad PIN, duplicate name...).
-class AuthInputException implements Exception {
-  const AuthInputException(this.message);
-  final String message;
-
-  @override
-  String toString() => message;
+class AuthInputException extends UserInputException {
+  const AuthInputException(super.message);
 }
 
 /// First-run setup and login.
