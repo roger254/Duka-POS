@@ -283,7 +283,29 @@ cashier's sale even by id. `cancelSale` checks the same rule.
 5. **Schema v4** adds `phone`, `location`, `kra_pin`, `receipt_footer` to `shop_settings`. The upgrade tests now
    share a `downgradeTo(db, version)` helper that strips newer tables/columns from a fresh DB.
 
+### 2.4 M-Pesa via the Hub (Phase 2b, `hub/app/` and `lib/src/hub/`)
+
+1. **Hub (`hub/app/`)**: FastAPI + SQLite (`PRAGMA user_version` migrations) + Fernet-encrypted per-shop Daraja
+   credentials (`keys.Vault`, `daraja.DarajaClient`, `payments.Payments`). The till authenticates with `X-Api-Key`
+   (only the SHA-256 hash is stored on the Hub). `POST /v1/payments/stk` sends the STK push using a per-shop secret
+   callback URL (`/v1/payments/callback/{secret}`, masked in uvicorn access logs via `HideCallbackSecret`), and
+   `GET /v1/payments/stk/{request_id}` falls back to Safaricom STK Query after 45 s if no callback arrived.
+2. **Admin CLI (`hub/app/admin.py`)**: `create-shop`, `set-daraja` (reads secrets from env vars),
+   `rotate-callback-secret`, and `new-encryption-key`. `hub/app/local.py` loads `hub/.env` for local sandbox runs.
+3. **Client Hub config (`lib/src/hub/hub_config.dart`)**: stores the Hub address and per-shop API key in the OS
+   secure store via `flutter_secure_storage` (`SecureHubConfigStore`), swapped for `InMemoryHubConfigStore` in tests.
+   **Shop settings** lets the owner enter both and tap **Test connection** (`GET /v1/shop`).
+4. **Checkout lifecycle (`SalesService`, `MpesaPaymentDialog`, schema v5)**:
+   - `startMpesaSale` validates whole shillings (`Money.isWholeShillings`) and inserts `Sales` with
+     `SaleStatus.awaitingPayment` without deducting stock yet.
+   - `MpesaPaymentDialog` normalises Kenyan phone numbers (`normaliseKenyanPhone`), starts the STK push, stores
+     `sales.mpesa_request_id`, and polls `/v1/payments/stk/{request_id}` every 3 s.
+   - `completeMpesaSale` marks the sale `paid`, writes `PaymentMethod.mpesa` with the M-Pesa receipt code, and
+     deducts stock; `abandonAwaitingSale` voids unpaid attempts without returning phantom stock.
+   - `SaleDetailScreen` lets staff re-check status on any `awaitingPayment` sale.
+
 ---
 
 ## Later parts
-Phase 2b M-Pesa → 2c receipts → Phase 3 KRA → … → Shipping to the customer.
+Phase 3 KRA → … → Shipping to the customer.
+

@@ -22,9 +22,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   Uses pdf 3.13.1, printing 5.15.1 (PDF to picture) and share_plus 13.3.1.
 - Sale-complete dialog shows the change in large numbers, with the receipt buttons and **New sale**.
 - Database schema v4: shop phone, location, KRA PIN and receipt message (Shop settings), with upgrade test.
+- **M-Pesa STK Push (Phase 2b)**:
+  - Hub backend (`hub/`): SQLite schema with Fernet-encrypted per-shop Daraja Paybill/Till credentials,
+    per-shop `X-Api-Key` auth, STK Push + STK Query fallback, secret callback URL masked in access logs,
+    admin CLI (`create-shop`, `set-daraja`, `rotate-callback-secret`), and local dev runner (`app.local`).
+  - Client app: Hub address & Shop API key stored in OS secure storage (`flutter_secure_storage`) under
+    **Shop settings** with **Test connection**; **M-Pesa** button on **Sell** screen (phone prompt, STK push,
+    polling, retry on cancel/fail, M-Pesa receipt code on receipt & sale details, and **Check M-Pesa status**
+    for pending sales).
+  - Database schema v5: `sales.mpesa_request_id` with upgrade test.
 
 ### Known gaps
-- No M-Pesa yet (Phase 2b). No receipt printer support yet (waiting for printer models).
+- M-Pesa is tested against the Daraja sandbox; live production go-live still needs official Daraja docs
+  verification (`VERIFY AGAINST OFFICIAL DOCS` notes in `hub/app/daraja.py` and `hub/app/payments.py`).
+- No receipt printer support yet (waiting for printer models).
 - Receipts are not KRA eTIMS invoices yet (Phase 3).
 - Emoji and scripts outside Latin/Greek/Cyrillic print as "?" on receipts.
 

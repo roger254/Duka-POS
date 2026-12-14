@@ -173,10 +173,14 @@ Open **Sell**. The search box is always ready for the scanner.
    Quantity **0** or the **✕** removes the item. The 🛒 button at the top clears the whole sale.
 3. A **red line** ("Only 2 pc in stock") means the stock count is lower than what you're selling.
    The sale is still allowed, because the goods are in the customer's hand, but tell the owner: the count needs checking.
-4. Tap **Cash**. Type the amount the customer gave you, or tap a quick button (**Exact**, 500, 1,000…).
-   The app shows the **change**. Tap **Complete sale**.
-5. The **Sale complete** window shows the **change** in large numbers. Give it to the customer.
-6. If the customer wants a receipt, tap **Receipt (picture)** and choose **WhatsApp** (or tap **Receipt (PDF)**
+4. To pay by **Cash**: tap **Cash**, type the amount the customer gave you (or tap **Exact**, 500, 1,000…),
+   check the **change**, and tap **Complete sale**.
+5. To pay by **M-Pesa** (once the Hub is set up in **Shop settings**): tap **M-Pesa**, type the customer's
+   Safaricom number (e.g. `0712 345678`), and tap **Send prompt**. Ask the customer to enter their M-Pesa PIN.
+   When Safaricom confirms, the sale completes automatically and shows the M-Pesa receipt code.
+   *(Note: M-Pesa only accepts whole shillings with no cents.)*
+6. The **Sale complete** window shows the **change** (for cash) or the **M-Pesa receipt code**.
+7. If the customer wants a receipt, tap **Receipt (picture)** and choose **WhatsApp** (or tap **Receipt (PDF)**
    for email or saving). Then tap **New sale** (or press Enter).
 
 You can also send a receipt later: open **Sales**, tap the sale, then tap a receipt button.
@@ -191,7 +195,8 @@ Open **Sales** to see today's sales: number, time, cashier, items and amount. Us
 A cashier sees **only their own sales**. The owner, and anyone given **"See every cashier's sales"** (Managers
 have it), sees everyone's.
 The line at the top shows the number of sales and the day's total. Cancelled sales stay in the list (crossed out)
-but are not counted. Tap a sale to see its items, VAT, and the cash received and change given.
+and unpaid M-Pesa prompts show as **Awaiting M-Pesa**; neither is counted in the day's total. Tap a sale to see
+its items, VAT, and how it was paid (cash or M-Pesa receipt code), or to tap **Check M-Pesa status** on a pending M-Pesa sale.
 
 **Cancelling** (needs "Cancel sales and refund"; Managers have it): open the sale, tap **Cancel sale**, type the
 **reason** and confirm. The items go **back into stock** and you give the money back to the customer.
@@ -199,9 +204,18 @@ The sale is never erased: it shows who cancelled it, and why.
 
 ---
 
-## 12. Where is my data?
+## 12. Setting up M-Pesa (Owner / Manager)
 
-Everything is saved **on this device**. Nothing needs the internet yet.
+1. On the Hub server, your shop is created and given a **Shop API key** (and its Safaricom Paybill/Till credentials
+   are saved encrypted on the Hub).
+2. In the app, open **Shop settings**, scroll to **M-Pesa Hub**, enter the **Hub address** and **Shop API key**,
+   tap **Test connection**, and tap **Save**.
+
+---
+
+## 13. Where is my data?
+
+Everything is saved **on this device** (and M-Pesa payment requests go through your Hub).
 Backups are coming in Phase 6. Until then, **do not uninstall the app**: uninstalling deletes the shop data.
 
 ---
