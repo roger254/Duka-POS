@@ -133,6 +133,7 @@
   "permAdjustStock": "Adjust stock (damage, loss, count)",
   "permViewStockLevels": "View stock levels",
   "permViewReports": "View reports and metrics",
+  "permCancelSales": "Cancel sales and refund",
   "permManageUsers": "Manage staff and permissions",
   "permBackupRestore": "Back up and restore data",
 

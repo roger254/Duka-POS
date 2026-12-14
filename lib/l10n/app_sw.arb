@@ -113,6 +113,7 @@
   "permAdjustStock": "Kurekebisha stoo (kuharibika, kupotea, hesabu)",
   "permViewStockLevels": "Kuona kiasi cha stoo",
   "permViewReports": "Kuona ripoti na takwimu",
+  "permCancelSales": "Kufuta mauzo na kurudisha pesa",
   "permManageUsers": "Kusimamia wafanyakazi na ruhusa",
   "permBackupRestore": "Kuhifadhi nakala na kurejesha data",
 

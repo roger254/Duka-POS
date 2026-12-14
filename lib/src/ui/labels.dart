@@ -17,6 +17,7 @@ extension L10nContext on BuildContext {
 extension Labels on AppLocalizations {
   String permission(Permission p) => switch (p) {
     Permission.sell => permSell,
+    Permission.cancelSales => permCancelSales,
     Permission.manageProducts => permManageProducts,
     Permission.stockIn => permStockIn,
     Permission.adjustStock => permAdjustStock,
