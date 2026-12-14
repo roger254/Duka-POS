@@ -60,21 +60,66 @@ Then open http://127.0.0.1:8000/healthz.
 ### 0.4 CI/CD (`.github/workflows/`)
 
 - **`ci.yml`**: runs on every push. Job `hub`: ruff then pytest on Python 3.12. Job `flutter`:
-  `pub get` → `build_runner` → `analyze` → `test`. A guard step skips Flutter while `pubspec.yaml`
-  doesn't exist. `workflow_call` lets other workflows reuse it, so a release can't skip the tests.
-- **`release.yml`**: runs when you push a tag `v*.*.*`. It runs CI, then builds Android (AAB), Windows (zip)
-  and macOS (zip). The desktop zips come with a `.sha256` file; in Phase 6 the app will check this hash before
+  `pub get` → `build_runner` → `analyze` → `test`, pinned to Flutter 3.47.5 (same as the dev machine).
+  `workflow_call` lets other workflows reuse it, so a release can't skip the tests.
+- **`release.yml`**: runs when you push a tag `v*.*.*`. A small `version` job turns `v0.1.0-alpha` into
+  build-name `0.1.0` (platforms need plain numbers) and display version `0.1.0-alpha` (passed to the app with
+  `--dart-define=DUKA_VERSION=...`). It then builds Android (AAB), Windows (zip) and macOS (zip). The desktop zips come
+  with a `.sha256` file; in Phase 6 the app will check this hash before
   installing. Steps that need secrets check `env.X != ''` and skip themselves until you add the secret.
+  **Android release builds are still signed with the debug key**; that must be fixed before the first Play upload.
 - **`deploy-hub.yml`**: manual. It SSHes to the VPS with a *pinned* host key (it refuses an
   impostor server), checks out the exact commit, rebuilds the containers, then polls `/healthz`.
 
 How to diagnose a red CI run: open the run in the GitHub Actions tab, expand the first red step, and read
 the last 20 lines. Reproduce the same command locally (they are the same commands as in this guide).
 
-### 0.5 Flutter app (pending)
-Added once `flutter create` runs. Covers `pubspec.yaml` (≈ `requirements.txt`), `main.dart`
-(entry point, like `public static void main`), `ProviderScope` (Riverpod's container) and the first
-widget test.
+### 0.5 Flutter app
+
+Created with `flutter create --org ke.dukapos --project-name duka_pos --platforms windows,macos,android,ios .`
+on Flutter 3.47.5. The platform folders (`android/`, `ios/`, `macos/`, `windows/`) are mostly generated "runner"
+projects that host the Dart code; you rarely edit them. The first commit on that branch is the *unmodified*
+output, so `git diff` shows exactly what we changed afterwards.
+
+Minimum OS versions (set by Flutter 3.47.5, see `*.pbxproj` and `build.gradle.kts`):
+Android API 24 (written explicitly), **iOS 15.0** (Flutter's floor; the plan said 13), macOS 12.0, Windows 10.
+
+Read in this order:
+
+1. **`pubspec.yaml`**: Dart's `requirements.txt` / `pom.xml`. `^3.5.0` means "3.5.0 or newer, below 4.0.0".
+   `pubspec.lock` (committed) records the exact versions, like a pip freeze. Packages:
+   `flutter_riverpod` (state), `drift` + `drift_flutter` (SQLite), `dio` (HTTP), `path_provider`
+   (OS folders such as application support), `intl` + `flutter_localizations` (languages).
+   Dev only: `build_runner` + `drift_dev` (code generators), `flutter_lints`.
+   `generate: true` makes `flutter pub get` also generate the translation classes.
+2. **`analysis_options.yaml`**: settings for `flutter analyze`. `strict-casts`/`strict-inference`/`strict-raw-types`
+   make Dart behave more like strict Java generics, so fewer `dynamic` surprises. Generated files are excluded.
+3. **`l10n.yaml` + `lib/l10n/app_en.arb`, `app_sw.arb`**: translations as JSON. `app_en.arb` is the template;
+   `{version}` is a typed placeholder. Generated `app_localizations*.dart` are git-ignored and rebuilt by `pub get`.
+   The Swahili strings are a first draft; have a native speaker review them.
+4. **`lib/main.dart`**: `main()` calls `runApp(ProviderScope(child: DukaPosApp()))`. `ProviderScope` is
+   Riverpod's container (think: a small dependency-injection container) and must wrap the whole app once.
+5. **`lib/src/app_info.dart`**: `String.fromEnvironment('DUKA_VERSION')` is a *compile-time* constant filled by
+   `--dart-define`. `appVersionProvider` is a plain `Provider`, the simplest Riverpod type: a value others can read,
+   and tests can replace with `overrideWithValue`.
+6. **`lib/src/app.dart`**: `DukaPosApp` builds `MaterialApp` (theme, translations, first screen). `const` constructors
+   let Flutter skip rebuilding unchanged widgets. The optional `locale` lets tests force a language.
+7. **`lib/src/hello_screen.dart`**: a `ConsumerWidget`, a widget that can `ref.watch` providers and rebuilds when
+   they change (like an observer in Java, but wired automatically).
+8. **`test/app_test.dart`**: `testWidgets` builds the app in a fake screen (no device needed), `pumpAndSettle`
+   waits for animations, and `find.text` plus `expect` check what's shown. The last test uses a `ProviderContainer`
+   directly, which is how you test providers without any UI.
+
+Commands:
+```
+flutter pub get
+dart run build_runner build
+flutter analyze
+flutter test
+flutter run -d windows
+```
+Note: build_runner 2.17 removed `--delete-conflicting-outputs`; it now prints a warning and ignores it.
+Local Android builds need JDK 17+. Android Studio's bundled JDK works; the `java` on your PATH is 11.
 
 ---
 

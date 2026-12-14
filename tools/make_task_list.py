@@ -1,8 +1,12 @@
-"""Create or extend Duka_POS_Task_List.xlsx (task, phase, estimated h, actual h, status).
+"""Create or update Duka_POS_Task_List.xlsx (task, phase, estimated h, actual h, status, notes).
 
 Usage: tools/.venv/Scripts/python tools/make_task_list.py
-If the file exists, tasks already present (same phase + task text) are kept with whatever
-actual hours / status you typed in Excel; only new tasks are appended.
+
+This script is the source of truth while Claude maintains the tracker:
+- rows are matched by (phase, task text);
+- matched rows get Estimated / Actual / Status / Notes refreshed from TASKS;
+- new tasks are appended; the TOTAL row is always rebuilt at the bottom.
+If you start editing the spreadsheet by hand, tell Claude so this script stops overwriting it.
 """
 
 from pathlib import Path
@@ -14,21 +18,27 @@ from openpyxl.worksheet.datavalidation import DataValidation
 OUT = Path(__file__).resolve().parent.parent / "Duka_POS_Task_List.xlsx"
 HEADERS = ["Task", "Phase", "Estimated hours", "Actual hours", "Status", "Notes"]
 STATUSES = "Todo,In progress,Blocked,Done"
+TOTAL = "TOTAL"
 
 # (task, phase, estimate, actual, status, notes)
 TASKS = [
     ("Confirm plan, ambiguities, accounts (step 8.1)", "0", 1, 1, "Done", ""),
     ("Move old KMP template to DukaPos_old_kmp", "0", 0.25, 0.25, "Done", "Nothing deleted"),
-    ("git init, branch phase-0-foundation", "0", 0.25, 0.25, "Done", "No commits yet"),
-    ("Hub stub: FastAPI /healthz + pytest + ruff", "0", 2, 1, "Done", "3 tests pass locally (Py 3.15)"),
+    ("git init, branch phase-0-foundation", "0", 0.25, 0.25, "Done", "Identity: Rogerbrian (repo-local)"),
+    ("Hub stub: FastAPI /healthz + pytest + ruff", "0", 2, 1, "Done", "3 tests pass, CI on Python 3.12.16"),
     ("Hub Dockerfile, compose, Caddyfile, .env.example", "0", 2, 1, "Done", "docker build not run yet"),
-    ("ci.yml / release.yml / deploy-hub.yml skeleton", "0", 4, 2, "Done", "Not run on GitHub yet"),
-    ("Docs: Guide, Secrets, Accounts, CHANGELOG", "0", 2, 1.5, "Done", ""),
-    ("Fix local Flutter SDK (git safe.directory) + flutter doctor", "0", 1, None, "Blocked", "Needs user"),
-    ("flutter create (windows, macos, android, ios), minSdk 24, iOS 13", "0", 1.5, None, "Todo", ""),
-    ("Add Riverpod, Drift, Dio, build_runner, lints (versions from pub.dev)", "0", 1.5, None, "Todo", ""),
-    ("Hello World screen + widget test", "0", 1, None, "Todo", ""),
-    ("Create private GitHub repo, push, green CI, PR", "0", 1, None, "Todo", "Needs user: repo + gh/login"),
+    ("ci.yml / release.yml / deploy-hub.yml skeleton", "0", 4, 3, "Done",
+     "ci green on GitHub; release/deploy not run yet"),
+    ("Docs: Guide, Secrets, Accounts, CHANGELOG", "0", 2, 2, "Done", ""),
+    ("Fix local Flutter SDK (git safe.directory) + flutter doctor", "0", 1, 0.5, "Done",
+     "Fixed by user; Flutter 3.47.5. flutter doctor not run yet"),
+    ("flutter create (windows, macos, android, ios), minSdk 24, iOS 13", "0", 1.5, 1, "Done",
+     "iOS floor is 15.0 in Flutter 3.47"),
+    ("Add Riverpod, Drift, Dio, build_runner, lints (versions from pub.dev)", "0", 1.5, 1, "Done",
+     "Resolved by flutter pub add"),
+    ("Hello World screen + widget test", "0", 1, 1, "Done", "3 tests pass; EN + draft SW"),
+    ("Create private GitHub repo, push, green CI, PR", "0", 1, 1, "In progress",
+     "PR #1 merged; Flutter PR pending"),
     ("Tag v0.1.0-alpha (ask first)", "0", 0.5, None, "Todo", ""),
     ("Phase 1: inventory, scanning, PIN login, permissions", "1", 40, None, "Todo", "Break down at phase start"),
     ("Phase 2: checkout, cash, delayed M-Pesa, receipts", "2", 50, None, "Todo", ""),
@@ -39,41 +49,55 @@ TASKS = [
 ]
 
 
-def main() -> None:
-    if OUT.exists():
-        wb = load_workbook(OUT)
-        ws = wb.active
-        existing = {(str(r[1]), str(r[0])) for r in ws.iter_rows(min_row=2, values_only=True) if r[0]}
-    else:
-        wb = Workbook()
-        ws = wb.active
-        ws.title = "Tasks"
-        ws.append(HEADERS)
-        for cell in ws[1]:
-            cell.font = Font(bold=True, color="FFFFFF")
-            cell.fill = PatternFill("solid", fgColor="1F6F43")
-        ws.freeze_panes = "A2"
-        for col, width in zip("ABCDEF", (62, 8, 16, 14, 13, 40), strict=True):
-            ws.column_dimensions[col].width = width
-        dv = DataValidation(type="list", formula1=f'"{STATUSES}"', allow_blank=True)
-        ws.add_data_validation(dv)
-        dv.add("E2:E1000")
-        existing = set()
+def new_workbook():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Tasks"
+    ws.append(HEADERS)
+    for cell in ws[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="1F6F43")
+    ws.freeze_panes = "A2"
+    for col, width in zip("ABCDEF", (62, 8, 16, 14, 13, 45), strict=True):
+        ws.column_dimensions[col].width = width
+    dv = DataValidation(type="list", formula1=f'"{STATUSES}"', allow_blank=True)
+    ws.add_data_validation(dv)
+    dv.add("E2:E1000")
+    return wb, ws
 
-    added = 0
-    for task in TASKS:
-        if (task[1], task[0]) not in existing:
-            ws.append(list(task))
+
+def main() -> None:
+    wb, ws = (load_workbook(OUT), None) if OUT.exists() else new_workbook()
+    ws = ws or wb.active
+
+    # Drop old TOTAL row(s); rebuilt below.
+    for row in range(ws.max_row, 1, -1):
+        if ws.cell(row=row, column=1).value == TOTAL:
+            ws.delete_rows(row)
+
+    index = {
+        (str(ws.cell(row=r, column=2).value), str(ws.cell(row=r, column=1).value)): r
+        for r in range(2, ws.max_row + 1)
+        if ws.cell(row=r, column=1).value
+    }
+
+    added = updated = 0
+    for task, phase, est, actual, status, notes in TASKS:
+        row = index.get((phase, task))
+        if row is None:
+            ws.append([task, phase, est, actual, status, notes])
             added += 1
+        else:
+            for col, value in zip((3, 4, 5, 6), (est, actual, status, notes), strict=True):
+                ws.cell(row=row, column=col, value=value)
+            updated += 1
 
     last = ws.max_row
-    totals_label = "TOTAL"
-    if ws.cell(row=last, column=1).value != totals_label:
-        ws.append([totals_label, "", f"=SUM(C2:C{last})", f"=SUM(D2:D{last})", "", ""])
-        ws.cell(row=ws.max_row, column=1).font = Font(bold=True)
+    ws.append([TOTAL, "", f"=SUM(C2:C{last})", f"=SUM(D2:D{last})", "", ""])
+    ws.cell(row=ws.max_row, column=1).font = Font(bold=True)
 
     wb.save(OUT)
-    print(f"{OUT.name}: {added} task(s) added, {ws.max_row - 1} data rows")
+    print(f"{OUT.name}: {added} added, {updated} updated, {ws.max_row - 2} task rows")
 
 
 if __name__ == "__main__":
