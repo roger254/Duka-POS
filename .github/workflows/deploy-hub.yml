@@ -1,0 +1,49 @@
+# Deploy the Hub to the VPS over SSH. Manual trigger only for now
+# (Actions tab -> deploy-hub -> Run workflow). Later we can trigger it on merge to main.
+#
+# The server must already have: Docker, the repo cloned at HUB_DEPLOY_PATH, and hub/.env filled in.
+# Secrets used (see docs/Secrets.md): HUB_SSH_HOST, HUB_SSH_USER, HUB_SSH_KEY,
+# HUB_SSH_KNOWN_HOSTS, HUB_DEPLOY_PATH, HUB_URL.
+name: deploy-hub
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hub
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production   # lets you require a manual approval in repo settings
+    steps:
+      - name: Configure SSH (pinned host key, no blind trust)
+        env:
+          HUB_SSH_KEY: ${{ secrets.HUB_SSH_KEY }}
+          HUB_SSH_KNOWN_HOSTS: ${{ secrets.HUB_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$HUB_SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$HUB_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Pull and restart containers
+        env:
+          HOST: ${{ secrets.HUB_SSH_HOST }}
+          USER: ${{ secrets.HUB_SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.HUB_DEPLOY_PATH }}
+          REF: ${{ github.sha }}
+        run: |
+          ssh "$USER@$HOST" "set -e; cd '$DEPLOY_PATH' && git fetch --quiet origin && git checkout --quiet '$REF' && cd hub && docker compose up -d --build"
+      - name: Health check
+        env:
+          HUB_URL: ${{ secrets.HUB_URL }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$HUB_URL/healthz"; then exit 0; fi
+            sleep 10
+          done
+          echo "Hub did not become healthy" && exit 1

@@ -1,0 +1,128 @@
+# Release: runs when you push a tag like v0.1.0-alpha or v0.2.0.
+# 1) runs the full CI, 2) builds Android / Windows / macOS, 3) optional steps that
+#    need secrets SKIP THEMSELVES until those secrets exist (see docs/Secrets.md).
+#
+# COST WARNING: macOS runners consume private-repo Actions minutes at a much higher
+# rate than Linux (Windows too). VERIFY AGAINST OFFICIAL DOCS: GitHub Actions billing.
+# That is why this only runs on tags, not on every push.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write   # needed to create the GitHub Release with the build artifacts
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  android:
+    needs: ci
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"   # VERIFY against the Android Gradle Plugin version flutter create generates
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - name: Decode upload keystore
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storeFile=../upload-keystore.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+      - name: Build app bundle
+        run: flutter build appbundle --release --build-name="${GITHUB_REF_NAME#v}" --build-number="${GITHUB_RUN_NUMBER}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-aab
+          path: build/app/outputs/bundle/release/*.aab
+      - name: Upload to Play internal track
+        # Skipped until (a) you uploaded the FIRST release by hand in Play Console and
+        # (b) PLAY_SERVICE_ACCOUNT_JSON exists. Implemented in a later phase.
+        if: env.PLAY_SERVICE_ACCOUNT_JSON != ''
+        run: echo "::warning::Play upload step not implemented yet (planned once the first manual upload is done)."
+
+  windows:
+    needs: ci
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: flutter build windows --release
+      - name: Zip build and compute SHA-256
+        shell: pwsh
+        run: |
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath duka_pos_windows.zip
+          (Get-FileHash duka_pos_windows.zip -Algorithm SHA256).Hash.ToLower() | Out-File -Encoding ascii duka_pos_windows.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: duka_pos_windows.zip*
+
+  macos:
+    needs: ci
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: flutter build macos --release
+      # Unsigned, not notarized until there is an Apple Developer account (Gatekeeper will warn).
+      - name: Zip build and compute SHA-256
+        run: |
+          cd build/macos/Build/Products/Release
+          ditto -c -k --keepParent *.app "$GITHUB_WORKSPACE/duka_pos_macos.zip"
+          cd "$GITHUB_WORKSPACE"
+          shasum -a 256 duka_pos_macos.zip | cut -d' ' -f1 > duka_pos_macos.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: duka_pos_macos.zip*
+
+  publish:
+    needs: [android, windows, macos]
+    runs-on: ubuntu-latest
+    env:
+      HUB_URL: ${{ secrets.HUB_URL }}
+      HUB_ADMIN_KEY: ${{ secrets.HUB_ADMIN_KEY }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Create GitHub Release (private repo, visible only to you)
+        uses: softprops/action-gh-release@v2   # VERIFY latest major on GitHub Marketplace
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/**/*
+      - name: Register installers on the Hub
+        # The Hub upload endpoint arrives in Phase 6. Skips until HUB_ADMIN_KEY exists.
+        if: env.HUB_ADMIN_KEY != ''
+        run: echo "::warning::Hub registration not implemented yet (Phase 6)."
