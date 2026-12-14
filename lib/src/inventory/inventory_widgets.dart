@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database.dart';
+import '../ui/labels.dart';
 import 'camera_scan.dart';
 import 'inventory_providers.dart';
 import 'inventory_service.dart';
@@ -41,17 +42,20 @@ class ScanSearchField extends StatelessWidget {
     required this.onChanged,
     this.onSubmitted,
     this.focusNode,
-    this.hint = 'Search by name or code, or scan a barcode',
+    this.hint,
   });
 
   final TextEditingController controller;
   final FocusNode? focusNode;
   final ValueChanged<String> onChanged;
   final ValueChanged<String>? onSubmitted;
-  final String hint;
+
+  /// Null = the standard "Search by name or code, or scan a barcode".
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return TextField(
       key: const Key('scan-search'),
       controller: controller,
@@ -64,7 +68,7 @@ class ScanSearchField extends StatelessWidget {
         prefixIcon: cameraScanSupported
             ? IconButton(
                 key: const Key('scan-camera'),
-                tooltip: 'Scan with camera',
+                tooltip: l10n.scanWithCamera,
                 icon: const Icon(Icons.photo_camera_outlined),
                 onPressed: () async {
                   final code = await scanWithCamera(context);
@@ -75,10 +79,10 @@ class ScanSearchField extends StatelessWidget {
                 },
               )
             : const Icon(Icons.qr_code_scanner),
-        hintText: hint,
+        hintText: hint ?? l10n.searchHint,
         border: const OutlineInputBorder(),
         suffixIcon: IconButton(
-          tooltip: 'Clear',
+          tooltip: l10n.commonClear,
           icon: const Icon(Icons.clear),
           onPressed: () {
             controller.clear();

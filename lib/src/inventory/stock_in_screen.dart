@@ -6,6 +6,7 @@ import '../auth/session.dart';
 import '../core/money.dart';
 import '../core/quantity.dart';
 import '../ui/common.dart';
+import '../ui/labels.dart';
 import 'inventory_providers.dart';
 import 'inventory_service.dart';
 import 'inventory_widgets.dart';
@@ -75,9 +76,10 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
   }
 
   Future<void> _offerCreate(String text) async {
+    final l10n = context.l10n;
     final session = ref.read(sessionProvider)!;
     if (!session.can(Permission.manageProducts)) {
-      showMessage(context, 'No product found for "$text". Ask someone who can add products.');
+      showMessage(context, l10n.stockInAskSomeone(text));
       return;
     }
     // No spaces = probably a scanned barcode; otherwise treat it as a name.
@@ -85,14 +87,14 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
     final create = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Product not found'),
-        content: Text('No product has ${looksLikeBarcode ? 'barcode' : 'the name'} "$text". Create a new product?'),
+        title: Text(l10n.stockInNotFoundTitle),
+        content: Text(looksLikeBarcode ? l10n.stockInNotFoundBarcode(text) : l10n.stockInNotFoundName(text)),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(l10n.commonCancel)),
           FilledButton(
             key: const Key('create-from-scan'),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Create product'),
+            child: Text(l10n.stockInCreateProduct),
           ),
         ],
       ),
@@ -115,6 +117,7 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
   static final _looksScanned = RegExp(r'^\d{8,}$');
 
   Future<void> _receive() async {
+    final l10n = context.l10n;
     final v = _selected;
     if (v == null) return;
     // The cursor sits in the quantity box after picking a product. If the next item
@@ -127,11 +130,11 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
       return;
     }
     final qty = Quantity.tryParse(_qty.text);
-    if (qty == null || !qty.isPositive) return showMessage(context, 'Enter how many came in.');
+    if (qty == null || !qty.isPositive) return showMessage(context, l10n.stockInEnterQty);
     Money? cost;
     if (_cost.text.trim().isNotEmpty) {
       cost = Money.tryParse(_cost.text);
-      if (cost == null) return showMessage(context, 'The buying price is not a valid amount.');
+      if (cost == null) return showMessage(context, l10n.productInvalidBuyingPrice);
     }
     setState(() => _saving = true);
     final inv = ref.read(inventoryServiceProvider);
@@ -144,17 +147,18 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
     if (!ok) return;
     final now = await inv.getProduct(v.product.id);
     if (!mounted) return;
-    final line = '+${qty.format()} ${v.product.unit}  ${v.product.name}  (now ${now == null ? '?' : stockText(now)})';
-    setState(() => _received.insert(0, line));
-    showMessage(context, 'Added. ${v.product.name} now ${now == null ? '' : stockText(now)}.');
+    final stock = now == null ? '?' : stockText(now);
+    setState(() => _received.insert(0, l10n.stockInReceivedLine('${qty.format()} ${v.product.unit}', v.product.name, stock)));
+    showMessage(context, l10n.stockInAdded(v.product.name, stock));
     // Keep the delivery note number: one delivery usually has many items.
     _clearSelection();
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Receive stock')),
+      appBar: AppBar(title: Text(l10n.tileStockIn)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: FormWidth(
@@ -166,16 +170,16 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
                 key: const Key('stockin-reference'),
                 controller: _reference,
                 maxLength: 80,
-                decoration: const InputDecoration(
-                  labelText: 'Delivery note / invoice number (optional)',
-                  prefixIcon: Icon(Icons.receipt_long_outlined),
+                decoration: InputDecoration(
+                  labelText: l10n.stockInDeliveryNote,
+                  prefixIcon: const Icon(Icons.receipt_long_outlined),
                 ),
               ),
               const SizedBox(height: 8),
               if (_selected == null) ..._pickProduct(context) else _quantityCard(context, _selected!),
               if (_received.isNotEmpty) ...[
                 const SizedBox(height: 24),
-                Text('Received now', style: Theme.of(context).textTheme.titleSmall),
+                Text(l10n.stockInReceivedNow, style: Theme.of(context).textTheme.titleSmall),
                 for (final line in _received)
                   ListTile(dense: true, leading: const Icon(Icons.check_circle_outline), title: Text(line)),
               ],
@@ -187,6 +191,7 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
   }
 
   List<Widget> _pickProduct(BuildContext context) {
+    final l10n = context.l10n;
     final text = _search.text.trim();
     return [
       ScanSearchField(
@@ -199,21 +204,21 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
         ref.watch(productListProvider((search: text, includeInactive: false, lowOnly: false))).when(
           skipLoadingOnReload: true,
           loading: () => const LinearProgressIndicator(),
-          error: (e, _) => Text('Search failed: $e'),
+          error: (e, _) => Text(l10n.loadFailed('$e')),
           data: (list) => Column(
             children: [
               for (final v in list.take(20))
                 ListTile(
                   key: Key('stockin-pick-${v.product.id}'),
                   title: Text(v.product.name),
-                  subtitle: Text('${stockText(v)} in stock'),
+                  subtitle: Text(l10n.productInStock(stockText(v))),
                   onTap: () => _select(v),
                 ),
               if (list.isEmpty)
                 ListTile(
                   leading: const Icon(Icons.search_off),
-                  title: Text('Nothing matches "$text".'),
-                  subtitle: const Text('Press Enter to create a new product.'),
+                  title: Text(l10n.stockInNothingMatches(text)),
+                  subtitle: Text(l10n.stockInPressEnter),
                 ),
             ],
           ),
@@ -222,6 +227,7 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
   }
 
   Widget _quantityCard(BuildContext context, ProductView v) {
+    final l10n = context.l10n;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -233,13 +239,13 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
                 Expanded(child: Text(v.product.name, style: Theme.of(context).textTheme.titleMedium)),
                 IconButton(
                   key: const Key('stockin-change'),
-                  tooltip: 'Choose another product',
+                  tooltip: l10n.stockInChooseAnother,
                   icon: const Icon(Icons.close),
                   onPressed: _clearSelection,
                 ),
               ],
             ),
-            Text('In stock now: ${stockText(v)}'),
+            Text(l10n.stockInNow(stockText(v))),
             const SizedBox(height: 8),
             // Autofocus so the next keystrokes after a scan go straight into the quantity.
             TextField(
@@ -247,13 +253,13 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
               controller: _qty,
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: 'Quantity received', suffixText: v.product.unit),
+              decoration: InputDecoration(labelText: l10n.stockInQty, suffixText: v.product.unit),
               onSubmitted: (_) => _receive(),
             ),
             NumberField(
               key: const Key('stockin-cost'),
               controller: _cost,
-              label: 'Buying price per ${v.product.unit} (optional)',
+              label: l10n.stockInBuyingPricePer(v.product.unit),
               prefix: 'KES ',
             ),
             const SizedBox(height: 16),
@@ -261,7 +267,7 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
               key: const Key('stockin-save'),
               onPressed: _saving ? null : _receive,
               icon: const Icon(Icons.add_box_outlined),
-              label: const Text('Add to stock'),
+              label: Text(l10n.stockInAddToStock),
             ),
           ],
         ),

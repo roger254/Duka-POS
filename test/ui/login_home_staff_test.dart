@@ -52,6 +52,30 @@ void main() {
     await closeApp(tester, db);
   });
 
+  testWidgets('a person switches to Kiswahili; it is remembered after locking', (tester) async {
+    final db = memoryDb();
+    final ids = await tester.runAsync(() => seedShop(db));
+    await pumpApp(tester, db);
+    await loginAs(tester, ids!.cashierId, '1357');
+    expect(find.text('Sell'), findsOneWidget);
+
+    await tapKey(tester, 'home-user-menu');
+    await tapKey(tester, 'lang-sw');
+    expect(find.text('Uza'), findsOneWidget);
+    expect(find.text('Sell'), findsNothing);
+
+    // Lock: the login screen goes back to the device/default language...
+    await tapKey(tester, 'home-lock');
+    expect(find.text('Who is using the till?'), findsOneWidget);
+    // ...and Brian gets Kiswahili again as soon as he logs in.
+    await loginAs(tester, ids.cashierId, '1357');
+    expect(find.text('Uza'), findsOneWidget);
+
+    final brian = await (db.select(db.users)..where((u) => u.id.equals(ids.cashierId))).getSingle();
+    expect(brian.languageCode, 'sw');
+    await closeApp(tester, db);
+  });
+
   testWidgets('a barcode scanned into the PIN pad is ignored, not counted as a wrong PIN', (tester) async {
     final db = memoryDb();
     final ids = await tester.runAsync(() => seedShop(db));

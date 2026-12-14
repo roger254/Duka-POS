@@ -7,6 +7,7 @@ import '../core/quantity.dart';
 import '../core/tax.dart';
 import '../data/database.dart';
 import '../ui/common.dart';
+import '../ui/labels.dart';
 import 'camera_scan.dart';
 import 'inventory_providers.dart';
 import 'inventory_service.dart';
@@ -80,17 +81,18 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
   }
 
   Future<void> _save(List<TaxClass> taxClasses) async {
+    final l10n = context.l10n;
     final price = Money.tryParse(_price.text);
-    if (price == null) return showMessage(context, 'Enter the selling price, e.g. 120 or 99.50');
+    if (price == null) return showMessage(context, l10n.productInvalidPrice);
     Money? cost;
     if (_cost.text.trim().isNotEmpty) {
       cost = Money.tryParse(_cost.text);
-      if (cost == null) return showMessage(context, 'The buying price is not a valid amount.');
+      if (cost == null) return showMessage(context, l10n.productInvalidBuyingPrice);
     }
     var reorder = Quantity.zero;
     if (_reorder.text.trim().isNotEmpty) {
       final q = Quantity.tryParse(_reorder.text);
-      if (q == null) return showMessage(context, 'The low-stock level is not a valid number.');
+      if (q == null) return showMessage(context, l10n.productInvalidReorder);
       reorder = q;
     }
     // A code typed but not yet added with Enter still counts.
@@ -131,23 +133,25 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final taxes = ref.watch(taxClassesProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(_isNew ? 'New product' : 'Edit product')),
+      appBar: AppBar(title: Text(_isNew ? l10n.productNew : l10n.productEditTitle)),
       body: taxes.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Could not load tax classes: $e')),
+        error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
         data: (list) => _form(context, list),
       ),
     );
   }
 
   Widget _form(BuildContext context, List<TaxClass> taxClasses) {
+    final l10n = context.l10n;
     final tax = taxClasses.where((t) => t.id == _taxClassId).firstOrNull ?? _defaultTax(taxClasses);
     final price = Money.tryParse(_price.text);
     final vatHint = price == null || tax.rateBp == 0
-        ? 'Price the customer pays, VAT included'
-        : 'Includes VAT ${vatInInclusive(price, tax.rateBp).format()}';
+        ? l10n.productVatIncluded
+        : l10n.productIncludesVat(vatInInclusive(price, tax.rateBp).format());
     final units = {...kUnits, _unit}.toList(); // keep an old custom unit selectable
 
     return SingleChildScrollView(
@@ -162,12 +166,12 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
               autofocus: _isNew && widget.initialName == null,
               maxLength: 120,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Product name', hintText: 'e.g. Cable 2.5mm red'),
+              decoration: InputDecoration(labelText: l10n.productName, hintText: l10n.productNameHint),
             ),
             NumberField(
               key: const Key('product-price'),
               controller: _price,
-              label: 'Selling price',
+              label: l10n.productSellingPrice,
               prefix: 'KES ',
               helper: vatHint,
               onChanged: (_) => setState(() {}),
@@ -179,8 +183,9 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
                   child: DropdownButtonFormField<int>(
                     key: const Key('product-tax'),
                     initialValue: tax.id,
-                    decoration: const InputDecoration(labelText: 'Tax class'),
+                    decoration: InputDecoration(labelText: l10n.productTaxClass),
                     items: [
+                      // Tax class names stay as KRA writes them (seeded data).
                       for (final t in taxClasses)
                         DropdownMenuItem(value: t.id, child: Text('${t.code} - ${t.name}')),
                     ],
@@ -193,7 +198,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
                   child: DropdownButtonFormField<String>(
                     key: const Key('product-unit'),
                     initialValue: _unit,
-                    decoration: const InputDecoration(labelText: 'Sold per'),
+                    decoration: InputDecoration(labelText: l10n.productSoldPer),
                     items: [for (final u in units) DropdownMenuItem(value: u, child: Text(u))],
                     onChanged: (v) => setState(() => _unit = v ?? 'pc'),
                   ),
@@ -204,25 +209,25 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             NumberField(
               key: const Key('product-cost'),
               controller: _cost,
-              label: 'Buying price (optional)',
+              label: l10n.productBuyingPrice,
               prefix: 'KES ',
-              helper: 'Used later for profit reports',
+              helper: l10n.productBuyingPriceHelper,
             ),
             NumberField(
               key: const Key('product-reorder'),
               controller: _reorder,
-              label: 'Warn when stock falls to (optional)',
+              label: l10n.productReorder,
               suffix: _unit,
-              helper: 'Shows the product in "Low stock". Leave empty for no warning.',
+              helper: l10n.productReorderHelper,
             ),
             TextField(
               key: const Key('product-sku'),
               controller: _sku,
               maxLength: 40,
-              decoration: const InputDecoration(labelText: 'Shop code / SKU (optional)'),
+              decoration: InputDecoration(labelText: l10n.productSku),
             ),
             const SizedBox(height: 8),
-            Text('Barcodes', style: Theme.of(context).textTheme.titleSmall),
+            Text(l10n.productBarcodes, style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 4),
             Wrap(
               spacing: 8,
@@ -241,10 +246,10 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
               controller: _barcode,
               focusNode: _barcodeFocus,
               decoration: InputDecoration(
-                labelText: 'Scan or type a barcode, then Enter',
+                labelText: l10n.productBarcodeField,
                 prefixIcon: cameraScanSupported
                     ? IconButton(
-                        tooltip: 'Scan with camera',
+                        tooltip: l10n.scanWithCamera,
                         icon: const Icon(Icons.photo_camera_outlined),
                         onPressed: () async {
                           final code = await scanWithCamera(context);
@@ -253,7 +258,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
                       )
                     : const Icon(Icons.qr_code),
                 suffixIcon: IconButton(
-                  tooltip: 'Add barcode',
+                  tooltip: l10n.productAddBarcode,
                   icon: const Icon(Icons.add),
                   onPressed: () => _addBarcode(_barcode.text),
                 ),
@@ -264,8 +269,8 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
               SwitchListTile(
                 key: const Key('product-active'),
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Active'),
-                subtitle: const Text('Deactivated products are hidden from sales and lists, but their history stays.'),
+                title: Text(l10n.commonActive),
+                subtitle: Text(l10n.productActiveHelper),
                 value: _active,
                 onChanged: (v) => setState(() => _active = v),
               ),
@@ -273,7 +278,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             FilledButton(
               key: const Key('product-save'),
               onPressed: _saving ? null : () => _save(taxClasses),
-              child: Text(_isNew ? 'Add product' : 'Save'),
+              child: Text(_isNew ? l10n.productAdd : l10n.commonSave),
             ),
           ],
         ),

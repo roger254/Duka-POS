@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../auth/session.dart';
 import '../core/errors.dart';
+import 'labels.dart';
 
 /// Shows a short message at the bottom of the screen.
 void showMessage(BuildContext context, String text) {
@@ -16,6 +17,9 @@ void showMessage(BuildContext context, String text) {
 ///
 /// Dart idea: `on X catch (e)` is Java's `catch (X e)`. Anything else is rethrown
 /// so real bugs still surface during testing.
+///
+/// Known gap: [UserInputException] messages come from the services in English;
+/// translating them needs message codes (planned, see CHANGELOG "Known gaps").
 Future<bool> runGuarded(BuildContext context, Future<void> Function() action) async {
   try {
     await action();
@@ -23,7 +27,10 @@ Future<bool> runGuarded(BuildContext context, Future<void> Function() action) as
   } on UserInputException catch (e) {
     if (context.mounted) showMessage(context, e.message);
   } on PermissionDenied catch (e) {
-    if (context.mounted) showMessage(context, 'You are not allowed to: ${e.permission.label}.');
+    if (context.mounted) {
+      final l10n = context.l10n;
+      showMessage(context, l10n.errorNotAllowed(l10n.permission(e.permission)));
+    }
   } on ArgumentError catch (e) {
     if (context.mounted) showMessage(context, '${e.message}');
   }
@@ -62,7 +69,7 @@ class PinField extends StatelessWidget {
       keyboardType: TextInputType.number,
       maxLength: 6,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      decoration: InputDecoration(labelText: label, helperText: '4 to 6 digits', counterText: ''),
+      decoration: InputDecoration(labelText: label, helperText: context.l10n.pinHelper, counterText: ''),
       onSubmitted: onSubmitted,
     );
   }

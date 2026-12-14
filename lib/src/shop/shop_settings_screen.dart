@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
 import '../ui/common.dart';
+import '../ui/labels.dart';
 import 'branding_widgets.dart';
 import 'shop_settings_repository.dart';
 
@@ -45,8 +46,9 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
     setState(() => _saving = false);
     if (ok) {
       final messenger = ScaffoldMessenger.of(context);
+      final saved = context.l10n.shopSettingsSaved;
       Navigator.of(context).pop();
-      messenger.showSnackBar(const SnackBar(content: Text('Shop settings saved.')));
+      messenger.showSnackBar(SnackBar(content: Text(saved)));
     }
   }
 
@@ -62,10 +64,11 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
       _logo = settings.logo;
     }
 
+    final l10n = context.l10n;
     return Theme(
       data: buildShopTheme(_colour!),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Shop settings')),
+        appBar: AppBar(title: Text(l10n.tileShopSettings)),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: FormWidth(
@@ -77,14 +80,14 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                   controller: _name,
                   maxLength: 80,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Shop name'),
+                  decoration: InputDecoration(labelText: l10n.shopNameLabel),
                 ),
                 const SizedBox(height: 16),
-                Text('Theme colour', style: Theme.of(context).textTheme.titleSmall),
+                Text(l10n.themeColourLabel, style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 8),
                 ThemeColourPicker(selected: _colour!, onChanged: (c) => setState(() => _colour = c)),
                 const SizedBox(height: 24),
-                Text('Logo', style: Theme.of(context).textTheme.titleSmall),
+                Text(l10n.logoLabel, style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 8),
                 LogoPicker(
                   bytes: _logo,
@@ -97,7 +100,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                 FilledButton(
                   key: const Key('settings-save'),
                   onPressed: _saving ? null : _save,
-                  child: const Text('Save'),
+                  child: Text(l10n.commonSave),
                 ),
               ],
             ),

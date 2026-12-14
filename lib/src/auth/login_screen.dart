@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../l10n/app_localizations.dart';
 import '../app_info.dart';
 import '../data/database.dart';
 import '../shop/branding_widgets.dart';
+import '../ui/labels.dart';
 import 'auth_providers.dart';
 import 'auth_service.dart';
 import 'pin_pad.dart';
@@ -28,30 +28,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (userId == null) return;
     final result = await ref.read(authServiceProvider).login(userId, pin);
     if (!mounted) return;
+    final l10n = context.l10n;
     // A switch over a sealed class: the compiler makes sure every case is handled.
     switch (result) {
       case LoginOk(:final session):
         ref.read(sessionProvider.notifier).signIn(session);
       case LoginWrongPin(:final attemptsLeft):
-        setState(() => _error = 'Wrong PIN. $attemptsLeft attempt${attemptsLeft == 1 ? '' : 's'} left.');
+        setState(() => _error = l10n.loginWrongPin(attemptsLeft));
       case LoginLockedOut(:final remaining):
-        setState(() => _error = 'Too many wrong PINs. Try again in ${_describe(remaining)}.');
+        setState(() => _error = l10n.loginLockedOut(l10n.waitTime(remaining)));
       case LoginUnknownUser():
         setState(() {
-          _error = 'That account is no longer active.';
+          _error = l10n.loginInactive;
           _selectedId = null;
         });
     }
   }
 
-  static String _describe(Duration d) {
-    final s = d.inSeconds + (d.inMilliseconds % 1000 > 0 ? 1 : 0);
-    return s >= 60 ? '${(s / 60).ceil()} min' : '$s s';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    final l10n = context.l10n;
     final users = ref.watch(loginUsersProvider);
 
     return Scaffold(
@@ -67,7 +63,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 const SizedBox(height: 24),
                 users.when(
                   loading: () => const CircularProgressIndicator(),
-                  error: (e, _) => Text('Could not load staff: $e'),
+                  error: (e, _) => Text(l10n.loadFailed('$e')),
                   data: (list) => _body(context, list),
                 ),
                 const SizedBox(height: 24),
@@ -81,6 +77,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _body(BuildContext context, List<User> users) {
+    final l10n = context.l10n;
     // Only one account (just the owner)? Skip the "who are you" step.
     final selectedId = _selectedId ?? (users.length == 1 ? users.single.id : null);
     final selected = users.where((u) => u.id == selectedId).firstOrNull;
@@ -88,7 +85,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (selected == null) {
       return Column(
         children: [
-          Text('Who is using the till?', style: Theme.of(context).textTheme.titleMedium),
+          Text(l10n.loginWhoIsUsing, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 16),
           Wrap(
             spacing: 12,
@@ -113,7 +110,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             CircleAvatar(child: Text(u.name.characters.first.toUpperCase())),
                             const SizedBox(height: 8),
                             Text(u.name, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis),
-                            if (u.isOwner) Text('Owner', style: Theme.of(context).textTheme.bodySmall),
+                            if (u.isOwner) Text(l10n.loginOwner, style: Theme.of(context).textTheme.bodySmall),
                           ],
                         ),
                       ),
@@ -128,7 +125,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     return Column(
       children: [
-        Text('Hello ${selected.name}, enter your PIN', style: Theme.of(context).textTheme.titleMedium),
+        Text(l10n.loginEnterPin(selected.name), style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 12),
         // A new key per user resets the pad's typed digits when switching user.
         PinPad(key: ValueKey('pin-pad-${selected.id}'), onSubmit: _login, errorText: _error),
@@ -139,7 +136,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               _selectedId = null;
               _error = null;
             }),
-            child: const Text('Not you? Choose another person'),
+            child: Text(l10n.loginNotYou),
           ),
       ],
     );
