@@ -24,12 +24,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - Scanner safety: scans into the PIN pad are ignored (no lockout); scans into a quantity box switch product;
   one stock movement is capped at 100,000 units.
 
+- All screens in English and Kiswahili (draft); each person picks a language in the account menu,
+  remembered per user (`users.language_code`). Test guards that both translation files stay in sync.
+
 ### Removed
 - Phase 0 Hello screen.
 
 ### Known gaps
-- New screens are English-only (translation pass pending).
+- Error messages raised by checks (e.g. "Enter the product name.") are English only.
+- Swahili text is a draft; needs review by a native speaker.
 - Permission changes apply at the person's next login.
+- USB scanner and camera scanning not yet tried on real hardware (deferred until the scanner arrives).
 
 ## [0.1.0-alpha] - Phase 0
 

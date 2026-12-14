@@ -56,6 +56,9 @@ You only see the buttons you are allowed to use. A cashier, for example, sees **
 
 **Top right:**
 - 👤 **Account menu → Change my PIN**: type your current PIN, then the new PIN twice.
+- 👤 **Account menu → Language**: choose **English** or **Kiswahili**. Each person's choice is remembered and
+  comes back every time they log in. The login screen itself follows the computer's language.
+  (Some error messages are still English only.)
 - 🔒 **Lock**: logs you out. **Always lock the till when you walk away.**
 
 ---
