@@ -182,6 +182,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
                 Expanded(
                   child: DropdownButtonFormField<int>(
                     key: const Key('product-tax'),
+                    isExpanded: true,
                     initialValue: tax.id,
                     decoration: InputDecoration(labelText: l10n.productTaxClass),
                     items: [
@@ -197,6 +198,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
                   width: 120,
                   child: DropdownButtonFormField<String>(
                     key: const Key('product-unit'),
+                    isExpanded: true,
                     initialValue: _unit,
                     decoration: InputDecoration(labelText: l10n.productSoldPer),
                     items: [for (final u in units) DropdownMenuItem(value: u, child: Text(u))],

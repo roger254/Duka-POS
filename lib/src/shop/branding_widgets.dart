@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../ui/labels.dart';
+import '../ui/theme.dart';
 import 'shop_settings_repository.dart';
 
 /// Logos are stored inside the database, so keep them small.
@@ -118,5 +119,6 @@ class ThemeColourPicker extends StatelessWidget {
   }
 }
 
-/// Builds the app theme from the shop's chosen colour.
-ThemeData buildShopTheme(int seedArgb) => ThemeData(colorSchemeSeed: Color(seedArgb));
+/// Builds the app theme from the shop's chosen colour (see ui/theme.dart). Dark unless [brightness] says otherwise.
+ThemeData buildShopTheme(int seedArgb, [Brightness brightness = Brightness.dark]) =>
+    buildShopThemeFor(seedArgb, brightness);

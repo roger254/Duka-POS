@@ -98,7 +98,10 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
     if (ok) {
       final messenger = ScaffoldMessenger.of(context);
       final saved = context.l10n.shopSettingsSaved;
-      Navigator.of(context).pop();
+      // Opened on top of home (phones): close. Shown inside the side rail (wide
+      // screens): there is nothing to go back to, so stay and just confirm.
+      final nav = Navigator.of(context);
+      if (nav.canPop()) nav.pop();
       messenger.showSnackBar(SnackBar(content: Text(saved)));
     }
   }
@@ -128,7 +131,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
 
     final l10n = context.l10n;
     return Theme(
-      data: buildShopTheme(_colour!),
+      data: buildShopTheme(_colour!, Theme.of(context).brightness),
       child: Scaffold(
         appBar: AppBar(title: Text(l10n.tileShopSettings)),
         body: SingleChildScrollView(

@@ -53,7 +53,9 @@ Future<void> pumpApp(
   HubConfigStore? hubStore,
   HubClient? hubClient,
 }) async {
-  tester.view.physicalSize = const Size(1200, 1800);
+  // Narrower than kRailBreakpoint (840): phone layout, screens open on top with a back
+  // button. Wide-window (sidebar) tests set their own size.
+  tester.view.physicalSize = const Size(820, 1800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(

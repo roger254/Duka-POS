@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/).
 
+## [Unreleased] - New look: light/dark and sidebar
+
+### Added
+- Database schema v6: `users.theme_choice`. Each person picks **Light** or **Dark** (dark until they choose);
+  the new look spreads out in a circle from where they tapped.
+- Wide screens (840 px or wider) use a labelled **sidebar** (Menu / Account) that can shrink to icons only;
+  screens open beside it with a short fade. Owners and managers start on Reports.
+- Light theme, rounded cards and fade-in page transitions, all tinted with the shop's colour.
+
+### Fixed
+- Product editor tax/unit boxes no longer overflow on narrow windows.
+
 ## [Unreleased] - Phase 2a: checkout and cash sales
 
 ### Added

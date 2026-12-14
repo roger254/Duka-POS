@@ -358,6 +358,13 @@
   "saleAwaitingMpesaInfo": "Waiting for M-Pesa confirmation.",
   "saleCheckMpesaStatus": "Check M-Pesa status",
 
+  "navMenu": "Menu",
+  "navAccount": "Account",
+  "navCollapse": "Collapse menu",
+  "navExpand": "Expand menu",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+
   "reportRangeDay": "Day",
   "reportRangeWeek": "Week",
   "reportRangeMonth": "Month",
