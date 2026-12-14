@@ -48,8 +48,9 @@ class AppDatabase extends _$AppDatabase {
   ///   1  first schema (Phase 1)
   ///   2  users.language_code (per-person screen language)
   ///   3  sales, sale_lines, payments (Phase 2 checkout)
+  ///   4  shop_settings.phone, location, kra_pin, receipt_footer (receipts)
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   /// Default tax class for new products. Shops are VAT-registered by default (16%).
   static const String defaultTaxCode = 'B';
@@ -73,7 +74,7 @@ class AppDatabase extends _$AppDatabase {
     // Runs once when an older database file is opened by a newer app.
     // Steps run in order, so a v1 file upgrading straight to v5 gets 2, 3, 4, 5.
     onUpgrade: (m, from, to) async {
-      if (from < 1 || to > 3) {
+      if (from < 1 || to > 4) {
         throw UnsupportedError('No migration path from schema $from to $to');
       }
       if (from < 2) {
@@ -84,6 +85,12 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(saleLines);
         await m.createTable(payments);
         await _createSalesExtras();
+      }
+      if (from < 4) {
+        final s = shopSettingsTable;
+        for (final column in [s.phone, s.location, s.kraPin, s.receiptFooter]) {
+          await m.addColumn(s, column);
+        }
       }
     },
     beforeOpen: (details) async {

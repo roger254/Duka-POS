@@ -19,6 +19,10 @@ class ShopSettingsScreen extends ConsumerStatefulWidget {
 
 class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
   final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _location = TextEditingController();
+  final _kraPin = TextEditingController();
+  final _footer = TextEditingController();
   int? _colour;
   Uint8List? _logo;
   bool _logoChanged = false;
@@ -27,7 +31,9 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
 
   @override
   void dispose() {
-    _name.dispose();
+    for (final c in [_name, _phone, _location, _kraPin, _footer]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -40,6 +46,10 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
         themeSeedArgb: _colour,
         logo: _logoChanged ? _logo : null,
         removeLogo: _logoChanged && _logo == null,
+        phone: _phone.text,
+        location: _location.text,
+        kraPin: _kraPin.text,
+        receiptFooter: _footer.text,
       );
     });
     if (!mounted) return;
@@ -62,6 +72,10 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
       _name.text = settings.shopName;
       _colour = settings.themeSeedArgb;
       _logo = settings.logo;
+      _phone.text = settings.phone ?? '';
+      _location.text = settings.location ?? '';
+      _kraPin.text = settings.kraPin ?? '';
+      _footer.text = settings.receiptFooter ?? '';
     }
 
     final l10n = context.l10n;
@@ -95,6 +109,35 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                     _logo = b;
                     _logoChanged = true;
                   }),
+                ),
+                const SizedBox(height: 24),
+                Text(l10n.receiptDetailsLabel, style: Theme.of(context).textTheme.titleSmall),
+                Text(l10n.receiptDetailsHint, style: Theme.of(context).textTheme.bodySmall),
+                TextField(
+                  key: const Key('settings-phone'),
+                  controller: _phone,
+                  maxLength: 20,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(labelText: l10n.shopPhoneLabel),
+                ),
+                TextField(
+                  key: const Key('settings-location'),
+                  controller: _location,
+                  maxLength: 80,
+                  decoration: InputDecoration(labelText: l10n.shopLocationLabel),
+                ),
+                TextField(
+                  key: const Key('settings-kra-pin'),
+                  controller: _kraPin,
+                  maxLength: 11,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: InputDecoration(labelText: l10n.shopKraPinLabel, hintText: 'P051234567X'),
+                ),
+                TextField(
+                  key: const Key('settings-receipt-footer'),
+                  controller: _footer,
+                  maxLength: 120,
+                  decoration: InputDecoration(labelText: l10n.receiptFooterLabel),
                 ),
                 const SizedBox(height: 32),
                 FilledButton(
