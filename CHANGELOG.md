@@ -16,8 +16,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - **Cancel sale** with a required reason: new permission "Cancel sales and refund" (in the Manager preset); goods
   go back into stock as new ledger lines.
 
+- **Receipts** (Phase 2c): after each sale, and from any sale's details, share the receipt as a **picture**
+  (for WhatsApp) or a **PDF** through the system share sheet. Laid out as an 80 mm till slip with logo, shop
+  details, items with tax class, total, VAT per tax class, cash and change, and a footer message.
+  Uses pdf 3.13.1, printing 5.15.1 (PDF to picture) and share_plus 13.3.1.
+- Sale-complete dialog shows the change in large numbers, with the receipt buttons and **New sale**.
+- Database schema v4: shop phone, location, KRA PIN and receipt message (Shop settings), with upgrade test.
+
 ### Known gaps
-- No receipts yet (Phase 2c: PDF and WhatsApp image; printing later). No M-Pesa yet (Phase 2b).
+- No M-Pesa yet (Phase 2b). No receipt printer support yet (waiting for printer models).
+- Receipts are not KRA eTIMS invoices yet (Phase 3).
+- Receipt PDF uses the built-in font: letters outside Western European (e.g. emoji) print as "?".
+- A barcode scanned while the sale-complete dialog is open closes it; scan that item again.
 
 ### Changed
 - Cashiers see only their own sales. New permission "See every cashier's sales" (in the Manager preset);
