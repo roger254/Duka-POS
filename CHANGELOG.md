@@ -31,6 +31,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
     polling, retry on cancel/fail, M-Pesa receipt code on receipt & sale details, and **Check M-Pesa status**
     for pending sales).
   - Database schema v5: `sales.mpesa_request_id` with upgrade test.
+- **Reports (Phase 4a)**: new **Reports** screen (permission "View reports and metrics") for a day, week
+  (Monday–Sunday) or month: total sales, number of sales, average sale, VAT included, sales excluding VAT,
+  cancelled and awaiting-M-Pesa counts, takings by payment method, by cashier, and the top 10 best sellers.
+  Totals are summed by SQLite and refresh live. No schema change.
 
 ### Known gaps
 - M-Pesa is tested against the Daraja sandbox; live production go-live still needs official Daraja docs
@@ -38,6 +42,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - No receipt printer support yet (waiting for printer models).
 - Receipts are not KRA eTIMS invoices yet (Phase 3).
 - Emoji and scripts outside Latin/Greek/Cyrillic print as "?" on receipts.
+- Reports show takings, not profit: sale lines don't yet record the buying price at the time of sale
+  (needs a schema change).
+- NCBA bank paybill (880100) STK push: waiting for NCBA API access; only Safaricom Daraja is supported.
 
 ### Fixed
 - "Helvetica has no Unicode support" warnings on every receipt: receipts now use the bundled Noto Sans font

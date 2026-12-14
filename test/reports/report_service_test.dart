@@ -1,0 +1,204 @@
+import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/native.dart';
+import 'package:duka_pos/src/auth/auth_service.dart';
+import 'package:duka_pos/src/auth/permission.dart';
+import 'package:duka_pos/src/auth/session.dart';
+import 'package:duka_pos/src/core/money.dart';
+import 'package:duka_pos/src/core/quantity.dart';
+import 'package:duka_pos/src/data/database.dart';
+import 'package:duka_pos/src/inventory/inventory_service.dart';
+import 'package:duka_pos/src/reports/report_service.dart';
+import 'package:duka_pos/src/sales/sales_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fakes.dart';
+
+void main() {
+  group('ReportPeriod', () {
+    test('a week runs Monday to Monday', () {
+      // 17 Dec 2026 is a Thursday.
+      final week = ReportPeriod.containing(ReportRange.week, DateTime(2026, 12, 17, 15, 30));
+      expect(week.from, DateTime(2026, 12, 14));
+      expect(week.to, DateTime(2026, 12, 21));
+      expect(week.lastDay, DateTime(2026, 12, 20));
+    });
+
+    test('months and weeks cross year ends correctly', () {
+      final dec = ReportPeriod.containing(ReportRange.month, DateTime(2026, 12, 31));
+      expect((dec.from, dec.to), (DateTime(2026, 12), DateTime(2027)));
+      expect(dec.shift(1).from, DateTime(2027));
+      expect(dec.shift(-12).from, DateTime(2025, 12));
+
+      // The week of Thu 1 Jan 2027 starts on Mon 28 Dec 2026.
+      final week = ReportPeriod.containing(ReportRange.week, DateTime(2027));
+      expect(week.from, DateTime(2026, 12, 28));
+      expect(week.shift(-1).from, DateTime(2026, 12, 21));
+    });
+
+    test('a day contains its own midnight but not the next', () {
+      final day = ReportPeriod.containing(ReportRange.day, DateTime(2026, 3, 1, 9));
+      expect(day.contains(DateTime(2026, 3, 1)), isTrue);
+      expect(day.contains(DateTime(2026, 3, 1, 23, 59, 59)), isTrue);
+      expect(day.contains(DateTime(2026, 3, 2)), isFalse);
+      expect(day.shift(-1).from, DateTime(2026, 2, 28)); // 2026 is not a leap year
+    });
+  });
+
+  group('ReportService', () {
+    late AppDatabase db;
+    late InventoryService inv;
+    late SalesService sales;
+    late ReportService reports;
+    late Session owner;
+    late Session cashier;
+    late Session manager;
+    late ProductView bulb; // KES 150
+    late ProductView cable; // KES 120 per metre
+
+    Future<Session> staff(String name, Set<Permission> perms) async {
+      final id = await StaffService(db, const FakePinHasher())
+          .addStaff(owner, name: name, pin: '2468', permissions: perms);
+      final user = await (db.select(db.users)..where((u) => u.id.equals(id))).getSingle();
+      return Session(user: user, permissions: perms);
+    }
+
+    Future<ProductView> product(String name, int shillings, {String unit = 'pc'}) async {
+      final tax = await inv.defaultTaxClass();
+      final id = await inv.createProduct(
+        owner,
+        ProductInput(name: name, taxClassId: tax.id, sellPrice: Money.shillings(shillings), unit: unit),
+      );
+      await inv.stockIn(owner, id, Quantity.units(500));
+      return (await inv.getProduct(id))!;
+    }
+
+    Future<int> cash(Session who, Cart cart) => sales.checkoutCash(who, cart, tendered: cart.total);
+
+    Future<void> moveTo(int saleId, DateTime when) =>
+        (db.update(db.sales)..where((s) => s.id.equals(saleId))).write(SalesCompanion(createdAt: Value(when)));
+
+    final today = ReportPeriod.containing(ReportRange.day, DateTime.now());
+
+    setUp(() async {
+      db = AppDatabase(NativeDatabase.memory());
+      inv = InventoryService(db);
+      sales = SalesService(db);
+      reports = ReportService(db);
+      owner = await AuthService(db, const FakePinHasher()).completeSetup(
+        shopName: 'Test Duka',
+        themeSeedArgb: 0xFF1F6F43,
+        ownerName: 'Amina',
+        pin: '2580',
+      );
+      cashier = await staff('Brian', RolePreset.cashier.permissions);
+      manager = await staff('Wanjiru', RolePreset.manager.permissions);
+      bulb = await product('Bulb 9W', 150);
+      cable = await product('Cable 2.5mm', 120, unit: 'm');
+    });
+    tearDown(() => db.close());
+
+    test('an empty period reports zeros', () async {
+      final r = await reports.salesReport(owner, today);
+      expect(r.isEmpty, isTrue);
+      expect((r.saleCount, r.total, r.averageSale), (0, Money.zero, Money.zero));
+      expect(r.byCashier, isEmpty);
+      expect(r.topProducts, isEmpty);
+    });
+
+    test('totals, VAT, payment methods, cashiers and best sellers', () async {
+      // Brian: 2 bulbs (300) in cash. Wanjiru: 2.5 m cable (300) + 1 bulb (150) by M-Pesa.
+      await cash(cashier, const Cart().add(bulb, Quantity.units(2)));
+      final mpesa = await sales.startMpesaSale(
+        manager,
+        const Cart().add(cable, Quantity.tryParse('2.5')!).add(bulb),
+      );
+      await sales.completeMpesaSale(manager, mpesa.saleId, receipt: 'ULE2U6A2ZJ');
+
+      final r = await reports.salesReport(owner, today);
+      expect(r.saleCount, 2);
+      expect(r.total, Money.shillings(750));
+      // VAT 16 % inclusive per line: 300 -> 41.38, 300 -> 41.38, 150 -> 20.69
+      expect(r.vat, Money.cents(10345));
+      expect(r.netOfVat, Money.cents(64655));
+      expect(r.averageSale, Money.shillings(375));
+      expect(r.byMethod, {PaymentMethod.cash: Money.shillings(300), PaymentMethod.mpesa: Money.shillings(450)});
+
+      expect(r.byCashier.map((c) => (c.name, c.saleCount, c.total)), [
+        ('Wanjiru', 1, Money.shillings(450)),
+        ('Brian', 1, Money.shillings(300)),
+      ]);
+
+      // Bulb: 3 pcs = 450; cable: 2.5 m = 300.
+      expect(r.topProducts.map((p) => (p.name, p.quantity, p.total, p.unit)), [
+        ('Bulb 9W', Quantity.units(3), Money.shillings(450), 'pc'),
+        ('Cable 2.5mm', Quantity.tryParse('2.5')!, Money.shillings(300), 'm'),
+      ]);
+    });
+
+    test('cancelled and awaiting sales are counted but not added to takings', () async {
+      await cash(cashier, const Cart().add(bulb));
+      final cancelled = await cash(cashier, const Cart().add(cable, Quantity.units(2)));
+      await sales.cancelSale(owner, cancelled, reason: 'Wrong item');
+      await sales.startMpesaSale(cashier, const Cart().add(bulb)); // never paid
+
+      final r = await reports.salesReport(owner, today);
+      expect((r.saleCount, r.total), (1, Money.shillings(150)));
+      expect((r.cancelledCount, r.cancelledTotal), (1, Money.shillings(240)));
+      expect(r.awaitingCount, 1);
+      expect(r.byMethod, {PaymentMethod.cash: Money.shillings(150)}); // cancelled cash not counted
+      expect(r.topProducts.single.name, 'Bulb 9W');
+    });
+
+    test('a sale belongs to the day it was started; week and month include it', () async {
+      final yesterday = today.shift(-1);
+      final old = await cash(cashier, const Cart().add(bulb));
+      await moveTo(old, yesterday.from.add(const Duration(hours: 18)));
+      await cash(cashier, const Cart().add(cable));
+
+      expect((await reports.salesReport(owner, today)).total, Money.shillings(120));
+      expect((await reports.salesReport(owner, yesterday)).total, Money.shillings(150));
+
+      final now = DateTime.now();
+      final month = await reports.salesReport(owner, ReportPeriod.containing(ReportRange.month, now));
+      final expected = yesterday.from.month == now.month ? 270 : 120;
+      expect(month.total, Money.shillings(expected));
+    });
+
+    test('best sellers stop at ten and use the current product name', () async {
+      var cart = const Cart();
+      for (var i = 1; i <= 12; i++) {
+        cart = cart.add(await product('Item $i', i));
+      }
+      await cash(cashier, cart);
+      await inv.updateProduct(
+        owner,
+        bulb.product.id,
+        ProductInput(name: 'Bulb 9W LED', taxClassId: bulb.taxClass.id, sellPrice: Money.shillings(150)),
+      );
+      await cash(cashier, const Cart().add(bulb));
+
+      final top = (await reports.salesReport(owner, today)).topProducts;
+      expect(top, hasLength(ReportService.topProductLimit));
+      expect(top.first.name, 'Bulb 9W LED');
+      expect(top.map((p) => p.name), isNot(contains('Item 2'))); // the two smallest drop off
+      expect(top.map((p) => p.name), isNot(contains('Item 1')));
+    });
+
+    test('needs the reports permission', () async {
+      expect(() => reports.salesReport(cashier, today), throwsA(isA<PermissionDenied>()));
+      expect((await reports.salesReport(manager, today)).isEmpty, isTrue);
+    });
+
+    test('the live report updates after a new sale', () async {
+      final stream = reports.watchSalesReport(owner, today);
+      final seen = <Money>[];
+      final sub = stream.listen((r) => seen.add(r.total));
+      await pumpEventQueue();
+      await cash(cashier, const Cart().add(bulb));
+      await pumpEventQueue();
+      await sub.cancel();
+      expect(seen.first, Money.zero);
+      expect(seen.last, Money.shillings(150));
+    });
+  });
+}

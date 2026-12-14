@@ -11,6 +11,7 @@ import '../data/database.dart';
 import '../inventory/products_screen.dart';
 import '../inventory/stock_in_screen.dart';
 import '../inventory/stock_levels_screen.dart';
+import '../reports/reports_screen.dart';
 import '../sales/sales_screen.dart';
 import '../sales/sell_screen.dart';
 import '../shop/branding_widgets.dart';
@@ -39,7 +40,7 @@ final List<_Tile> _tiles = [
   _Tile('products', (l) => l.tileProducts, Icons.inventory_2_outlined, Permission.manageProducts, open: ProductsScreen.new),
   _Tile('stock-in', (l) => l.tileStockIn, Icons.local_shipping_outlined, Permission.stockIn, open: StockInScreen.new),
   _Tile('stock-levels', (l) => l.tileStockLevels, Icons.bar_chart, Permission.viewStockLevels, open: StockLevelsScreen.new),
-  _Tile('reports', (l) => l.tileReports, Icons.insights_outlined, Permission.viewReports, comingInPhase: 4),
+  _Tile('reports', (l) => l.tileReports, Icons.insights_outlined, Permission.viewReports, open: ReportsScreen.new),
   _Tile('staff', (l) => l.tileStaff, Icons.people_outline, Permission.manageUsers, open: StaffScreen.new),
   _Tile('shop', (l) => l.tileShopSettings, Icons.storefront_outlined, Permission.manageUsers, open: ShopSettingsScreen.new),
   _Tile('backup', (l) => l.tileBackup, Icons.backup_outlined, Permission.backupRestore, comingInPhase: 6),

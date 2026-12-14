@@ -288,5 +288,26 @@
   "salePaidMpesaNoRef": "M-Pesa",
   "saleAwaitingPaymentBadge": "Inasubiri M-Pesa",
   "saleAwaitingMpesaInfo": "Inasubiri uthibitisho wa M-Pesa.",
-  "saleCheckMpesaStatus": "Angalia hali ya M-Pesa"
+  "saleCheckMpesaStatus": "Angalia hali ya M-Pesa",
+
+  "reportRangeDay": "Siku",
+  "reportRangeWeek": "Wiki",
+  "reportRangeMonth": "Mwezi",
+  "reportPrevious": "Iliyopita",
+  "reportNext": "Inayofuata",
+  "reportNoPermission": "Huna ruhusa ya kuona ripoti.",
+  "reportNoSales": "Hakuna mauzo katika kipindi hiki.",
+  "reportSummary": "Muhtasari",
+  "reportTotalSales": "Jumla ya mauzo (pamoja na VAT)",
+  "reportSaleCount": "Idadi ya mauzo",
+  "reportAverageSale": "Wastani wa mauzo",
+  "reportVat": "VAT iliyojumuishwa",
+  "reportNetOfVat": "Mauzo bila VAT",
+  "reportCancelled": "{count, plural, =1{Mauzo 1 yamefutwa} other{Mauzo {count} yamefutwa}}",
+  "reportAwaiting": "Bado yanasubiri M-Pesa",
+  "reportByMethod": "Kwa njia ya malipo",
+  "reportByCashier": "Kwa keshia",
+  "reportSalesCount": "{count, plural, =1{Mauzo 1} other{Mauzo {count}}}",
+  "reportBestSellers": "Zinazouzwa zaidi",
+  "reportFootnote": "Mauzo huhesabiwa siku yalipoanzishwa. Mauzo yaliyolipwa pekee ndiyo yanajumlishwa; mauzo yaliyofutwa na yanayosubiri M-Pesa yanaonyeshwa kando."
 }
