@@ -1,0 +1,128 @@
+// Drift's documented way to write a CHECK constraint refers to the column's own
+// getter (e.g. `integer().check(rateBp.isBiggerOrEqualValue(0))`). The analyzer sees
+// that as recursion, but drift's generator only *reads* these getters; they are never
+// called at runtime. So this one lint is switched off for this file only.
+// ignore_for_file: recursive_getters
+
+import 'package:drift/drift.dart';
+
+import '../auth/permission.dart';
+
+// Drift tables. Each class describes one SQLite table; `dart run build_runner build`
+// generates typed row classes (Product, TaxClass, ...) and query helpers into
+// database.g.dart. Think of it as JPA entities, but checked at compile time.
+//
+// Column naming: Dart camelCase -> SQL snake_case (sellPriceCents -> sell_price_cents).
+// Money columns end in `Cents`, quantity columns end in `Milli` (see core/money.dart,
+// core/quantity.dart). Every check() becomes a SQL CHECK constraint, so bad data is
+// refused by the database itself, not just by the UI.
+
+/// KRA tax classes. Rates are in basis points: 1600 = 16.00 %.
+@DataClassName('TaxClass')
+class TaxClasses extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get code => text().withLength(min: 1, max: 4).unique()();
+  TextColumn get name => text().withLength(min: 1, max: 60)();
+  IntColumn get rateBp =>
+      integer().check(rateBp.isBiggerOrEqualValue(0) & rateBp.isSmallerOrEqualValue(10000))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+}
+
+@DataClassName('Product')
+class Products extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 120)();
+
+  /// Optional shop code, e.g. "CBL-2.5-RED".
+  TextColumn get sku => text().withLength(min: 1, max: 40).nullable().unique()();
+  IntColumn get taxClassId => integer().references(TaxClasses, #id)();
+
+  /// Selling price per unit, VAT-inclusive, in cents.
+  IntColumn get sellPriceCents => integer().check(sellPriceCents.isBiggerOrEqualValue(0))();
+
+  /// Buying price per unit in cents (for profit reports later). Optional.
+  IntColumn get costPriceCents =>
+      integer().nullable().check(costPriceCents.isBiggerOrEqualValue(0))();
+
+  /// Unit label: "pc", "m", "roll", "pack"...
+  TextColumn get unit => text().withLength(min: 1, max: 12).withDefault(const Constant('pc'))();
+
+  /// Show in "low stock" when stock <= this level (milli-units). 0 = never warn.
+  IntColumn get reorderLevelMilli => integer()
+      .check(reorderLevelMilli.isBiggerOrEqualValue(0))
+      .withDefault(const Constant(0))();
+
+  /// Products are never deleted (the ledger points at them); they are deactivated.
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// One product can have several barcodes (e.g. maker's EAN + our own label).
+/// A barcode belongs to at most one product (UNIQUE).
+@DataClassName('ProductBarcode')
+class ProductBarcodes extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get productId => integer().references(Products, #id)();
+  TextColumn get barcode => text().withLength(min: 1, max: 64).unique()();
+}
+
+/// Why stock moved. Stored by name; never rename values after release.
+enum LedgerReason {
+  stockIn,
+  sale,
+  saleCancelled,
+  adjustment,
+  returnIn,
+  stocktake,
+}
+
+/// Append-only stock ledger. Stock on hand = SUM(qty_delta_milli) per product.
+/// Database triggers (see database.dart) refuse every UPDATE and DELETE: a mistake
+/// is corrected by adding a new opposite entry, so history can never be rewritten.
+@DataClassName('LedgerEntry')
+class StockLedger extends Table {
+  @override
+  String get tableName => 'stock_ledger';
+
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get productId => integer().references(Products, #id)();
+
+  /// + for stock coming in, - for stock going out. Never 0.
+  IntColumn get qtyDeltaMilli => integer().check(qtyDeltaMilli.isNotValue(0))();
+  TextColumn get reason => textEnum<LedgerReason>()();
+
+  /// Links the movement to a document: sale id, delivery note, stocktake id...
+  TextColumn get reference => text().withLength(max: 80).nullable()();
+
+  /// Unit cost for stock-in lines (cents), used later for valuation reports.
+  IntColumn get unitCostCents =>
+      integer().nullable().check(unitCostCents.isBiggerOrEqualValue(0))();
+  IntColumn get userId => integer().nullable().references(Users, #id)();
+  TextColumn get note => text().withLength(max: 200).nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+@DataClassName('User')
+class Users extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 40).unique()();
+
+  /// bcrypt hash of the PIN. The PIN itself is never stored.
+  TextColumn get pinHash => text()();
+
+  /// The owner has every permission and cannot be locked out by others.
+  BoolColumn get isOwner => boolean().withDefault(const Constant(false))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// Which permissions each (non-owner) user has. Composite primary key = no duplicates.
+@DataClassName('UserPermission')
+class UserPermissions extends Table {
+  IntColumn get userId => integer().references(Users, #id, onDelete: KeyAction.cascade)();
+  TextColumn get permission => textEnum<Permission>()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {userId, permission};
+}
