@@ -7,8 +7,9 @@ name: ci
 
 on:
   push:
-    # Branches only: tag pushes already run CI inside release.yml (avoids a duplicate run).
-    branches: ["**"]
+    # main and release already run CI inside test-build.yml / release.yml (no duplicate runs).
+    # Tags never trigger this workflow because only `branches-ignore` is listed.
+    branches-ignore: [main, release]
   pull_request:
   workflow_call:
 

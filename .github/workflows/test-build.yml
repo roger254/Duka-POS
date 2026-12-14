@@ -1,0 +1,65 @@
+# TEST app for testers: every push to `main` (= code that passed testing on development)
+# builds a Windows zip and an installable Android APK and publishes them as a private
+# GitHub *pre-release* named test-v<version>-b<run>. Testers download with:
+#   gh release download <tag> --repo roger254/Duka-POS
+#
+# Cost: Windows runners use Actions minutes ~2x faster than Linux; no macOS here.
+name: test-build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # create the pre-release
+
+concurrency:
+  group: test-build
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      numeric: ${{ steps.v.outputs.numeric }}
+      display: ${{ steps.v.outputs.display }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: |
+          numeric=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          echo "numeric=$numeric" >> "$GITHUB_OUTPUT"
+          echo "display=$numeric-test.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [ci, version]
+    uses: ./.github/workflows/build.yml
+    with:
+      version_numeric: ${{ needs.version.outputs.numeric }}
+      version_display: ${{ needs.version.outputs.display }}
+      android_apk: true
+      windows: true
+      macos: false
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: test-v${{ needs.version.outputs.numeric }}-b${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: "TEST build ${{ needs.version.outputs.display }}"
+          prerelease: true
+          body: |
+            Test build from `main` @ ${{ github.sha }}. NOT for customers.
+            Android: install the .apk (allow "install unknown apps"). Windows: unzip, run duka_pos.exe.
+          files: dist/*

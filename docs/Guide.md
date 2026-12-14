@@ -59,15 +59,19 @@ Then open http://127.0.0.1:8000/healthz.
 
 ### 0.4 CI/CD (`.github/workflows/`)
 
-- **`ci.yml`**: runs on every push. Job `hub`: ruff then pytest on Python 3.12. Job `flutter`:
-  `pub get` → `build_runner` → `analyze` → `test`, pinned to Flutter 3.47.5 (same as the dev machine).
-  `workflow_call` lets other workflows reuse it, so a release can't skip the tests.
-- **`release.yml`**: runs when you push a tag `v*.*.*`. A small `version` job turns `v0.1.0-alpha` into
-  build-name `0.1.0` (platforms need plain numbers) and display version `0.1.0-alpha` (passed to the app with
-  `--dart-define=DUKA_VERSION=...`). It then builds Android (AAB), Windows (zip) and macOS (zip). The desktop zips come
-  with a `.sha256` file; in Phase 6 the app will check this hash before
-  installing. Steps that need secrets check `env.X != ''` and skip themselves until you add the secret.
-  **Android release builds are still signed with the debug key**; that must be fixed before the first Play upload.
+Branch flow: `feature/*` → `development` (untested, for testers) → `main` (tested; test app) → `release`
+(customers). Everything goes through pull requests; see the table in README.md.
+
+- **`ci.yml`**: runs on pushes to every branch except `main`/`release`, and on pull requests. Job `hub`: ruff then
+  pytest on Python 3.12. Job `flutter`: `pub get` → `build_runner` → `analyze` → `test`, pinned to Flutter 3.47.5.
+  `workflow_call` lets other workflows reuse it, so a build can never skip the tests.
+- **`build.yml`**: a *reusable* workflow (like a shared function). Inputs choose the platforms (APK, AAB, Windows,
+  macOS) and the version. Every file gets a `.sha256` next to it; in Phase 6 the app checks this hash before installing.
+- **`test-build.yml`**: push to `main` → CI → Windows zip + Android APK → private pre-release
+  `test-v<version>-b<run>`. The app shows `0.1.0-test.<run>` so testers can report exactly which build they used.
+- **`release.yml`**: push to `release` → reads `version:` from pubspec.yaml → refuses if tag `v<version>` exists
+  (you forgot to bump) → CI → all platforms → GitHub Release + tag. Store uploads come later (paid accounts).
+  **Android builds are still signed with the debug key**; fine for testers, must change before any Play upload.
 - **`deploy-hub.yml`**: manual. It SSHes to the VPS with a *pinned* host key (it refuses an
   impostor server), checks out the exact commit, rebuilds the containers, then polls `/healthz`.
 
