@@ -1,8 +1,8 @@
 # CI: runs on every push and pull request. Cheap Linux runners only.
-# Also callable from release.yml (workflow_call) so a release can never skip the tests.
+# Also callable from release.yml / deploy-hub.yml (workflow_call) so they can never skip the tests.
 #
-# VERIFY AGAINST OFFICIAL DOCS: GitHub Marketplace pages for actions/checkout,
-# actions/setup-python and subosito/flutter-action. Bump the @vN tags to the latest major.
+# Action versions = latest releases checked with `gh api repos/<owner>/<action>/releases/latest`
+# on 2026-12-14. Flutter version = the one on the dev machine (`flutter --version`).
 name: ci
 
 on:
@@ -11,8 +11,11 @@ on:
   workflow_call:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.47.5"
 
 jobs:
   hub:
@@ -22,8 +25,8 @@ jobs:
       run:
         working-directory: hub
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -36,22 +39,14 @@ jobs:
     name: Flutter (build_runner + analyze + test)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Skip until the Flutter project exists
-        id: guard
-        run: |
-          if [ -f pubspec.yaml ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; echo "::warning::pubspec.yaml not found - Flutter job skipped"; fi
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
-        if: steps.guard.outputs.present == 'true'
         with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
-          # TODO(phase-0): pin to the exact version from `flutter --version` on the dev machine.
           cache: true
-      - if: steps.guard.outputs.present == 'true'
-        run: flutter pub get
-      - if: steps.guard.outputs.present == 'true'
-        run: dart run build_runner build --delete-conflicting-outputs
-      - if: steps.guard.outputs.present == 'true'
-        run: flutter analyze
-      - if: steps.guard.outputs.present == 'true'
-        run: flutter test
+      - run: flutter pub get
+      # NOTE: build_runner 2.17 removed --delete-conflicting-outputs (it prints a warning and ignores it).
+      - run: dart run build_runner build
+      - run: flutter analyze
+      - run: flutter test
