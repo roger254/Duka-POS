@@ -17,6 +17,27 @@ import '../auth/permission.dart';
 // core/quantity.dart). Every check() becomes a SQL CHECK constraint, so bad data is
 // refused by the database itself, not just by the UI.
 
+/// The shop's own details and branding. Exactly one row (id = 1) once setup is done;
+/// no row at all means "first start: show the setup wizard".
+@DataClassName('ShopSettings')
+class ShopSettingsTable extends Table {
+  @override
+  String get tableName => 'shop_settings';
+
+  IntColumn get id => integer().check(id.equals(1))();
+  TextColumn get shopName => text().withLength(min: 1, max: 80)();
+
+  /// Theme colour as 0xAARRGGBB; the whole app's colour scheme is generated from it.
+  IntColumn get themeSeedArgb => integer().withDefault(const Constant(0xFF1F6F43))();
+
+  /// Logo image bytes (PNG/JPG), shown on login, home and (later) receipts.
+  BlobColumn get logo => blob().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 /// KRA tax classes. Rates are in basis points: 1600 = 16.00 %.
 @DataClassName('TaxClass')
 class TaxClasses extends Table {

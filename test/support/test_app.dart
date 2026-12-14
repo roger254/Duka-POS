@@ -1,0 +1,61 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
+import 'package:duka_pos/src/app.dart';
+import 'package:duka_pos/src/app_info.dart';
+import 'package:duka_pos/src/auth/auth_providers.dart';
+import 'package:duka_pos/src/data/database.dart';
+import 'package:duka_pos/src/data/database_provider.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fakes.dart';
+
+/// Fresh in-memory database. `closeStreamsSynchronously` stops drift leaving a
+/// pending timer behind when the widget tree is torn down (widget tests fail on
+/// leftover timers).
+AppDatabase memoryDb() =>
+    AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+
+/// The real app, wired to a test DB, an instant fake PIN hasher and a fixed version.
+Widget buildTestApp(AppDatabase db, {Locale? locale}) {
+  return ProviderScope(
+    overrides: [
+      appDatabaseProvider.overrideWithValue(db),
+      pinHasherProvider.overrideWithValue(const FakePinHasher()),
+      appVersionProvider.overrideWithValue('9.9.9-test'),
+    ],
+    child: DukaPosApp(locale: locale ?? const Locale('en')),
+  );
+}
+
+/// Starts the app on a tall "tablet" sized screen so nothing needs scrolling.
+Future<void> pumpApp(WidgetTester tester, AppDatabase db, {Locale? locale}) async {
+  tester.view.physicalSize = const Size(1200, 1800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(buildTestApp(db, locale: locale));
+  await tester.pumpAndSettle();
+}
+
+/// Removes the app and closes the DB at the end of a test.
+Future<void> closeApp(WidgetTester tester, AppDatabase db) async {
+  await tester.pumpWidget(const SizedBox());
+  await db.close();
+}
+
+/// Types a PIN on the on-screen keypad and presses OK.
+Future<void> typePin(WidgetTester tester, String pin) async {
+  for (final digit in pin.split('')) {
+    await tester.tap(find.byKey(Key('pin-digit-$digit')));
+    await tester.pump();
+  }
+  await tester.tap(find.byKey(const Key('pin-ok')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapKey(WidgetTester tester, String key) async {
+  await tester.ensureVisible(find.byKey(Key(key)));
+  await tester.tap(find.byKey(Key(key)));
+  await tester.pumpAndSettle();
+}
