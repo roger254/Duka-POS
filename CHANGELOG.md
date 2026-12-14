@@ -15,6 +15,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - Staff screen: add staff, role presets (Cashier, Storekeeper, Manager), per-permission ticks, reset PIN,
   deactivate/reactivate. Shop settings screen.
 - `docs/User_Guide.md` for onboarding shop staff.
+- Products: list/search (name, SKU, barcode), editor with tax class (default B), unit, VAT-included hint,
+  buying price, low-stock level, multiple barcodes, deactivate.
+- Receive stock: scan or search, create a product from an unknown barcode, delivery note reference.
+- Stock levels with low-stock filter, per-product movement history, adjustments with a required reason.
+- Barcode scanning: USB keyboard-wedge scanners (e.g. Metrologic MS9540) everywhere a search box is shown;
+  camera scanning on Android/iOS/macOS via mobile_scanner 7.5.1 (not available on Windows).
+- Scanner safety: scans into the PIN pad are ignored (no lockout); scans into a quantity box switch product;
+  one stock movement is capped at 100,000 units.
 
 ### Removed
 - Phase 0 Hello screen.

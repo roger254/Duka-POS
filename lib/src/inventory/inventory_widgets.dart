@@ -1,0 +1,132 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/database.dart';
+import 'camera_scan.dart';
+import 'inventory_providers.dart';
+import 'inventory_service.dart';
+
+/// Filter for a product list. A Dart *record* has value equality, so two equal
+/// filters share one cached query in the provider family below.
+typedef ProductFilter = ({String search, bool includeInactive, bool lowOnly});
+
+/// `family` = one provider per filter value (like a cache keyed by the filter).
+/// `autoDispose` = drop the query when no screen is using it.
+final productListProvider = StreamProvider.autoDispose.family<List<ProductView>, ProductFilter>(
+  (ref, f) => ref
+      .watch(inventoryServiceProvider)
+      .watchProducts(search: f.search, includeInactive: f.includeInactive, lowOnly: f.lowOnly),
+);
+
+final productProvider = StreamProvider.autoDispose.family<ProductView?, int>(
+  (ref, id) => ref.watch(inventoryServiceProvider).watchProduct(id),
+);
+
+final stockHistoryProvider = StreamProvider.autoDispose.family<List<(LedgerEntry, String?)>, int>(
+  (ref, id) => ref.watch(inventoryServiceProvider).watchHistory(id),
+);
+
+/// "25.5 m", "3 pc".
+String stockText(ProductView v) => '${v.onHand.format()} ${v.product.unit}';
+
+/// Search box that also receives USB barcode scanners.
+///
+/// A USB scanner behaves like a keyboard: it types the code and presses Enter.
+/// So this field just needs focus; [onSubmitted] fires on Enter (or the scanner).
+class ScanSearchField extends StatelessWidget {
+  const ScanSearchField({
+    super.key,
+    required this.controller,
+    required this.onChanged,
+    this.onSubmitted,
+    this.focusNode,
+    this.hint = 'Search by name or code, or scan a barcode',
+  });
+
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      key: const Key('scan-search'),
+      controller: controller,
+      focusNode: focusNode,
+      autofocus: true,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        // Camera button only where the camera plugin works (phones, Mac).
+        // Elsewhere the icon is a hint that a USB scanner can be used here.
+        prefixIcon: cameraScanSupported
+            ? IconButton(
+                key: const Key('scan-camera'),
+                tooltip: 'Scan with camera',
+                icon: const Icon(Icons.photo_camera_outlined),
+                onPressed: () async {
+                  final code = await scanWithCamera(context);
+                  if (code == null) return;
+                  controller.text = code;
+                  onChanged(code);
+                  onSubmitted?.call(code);
+                },
+              )
+            : const Icon(Icons.qr_code_scanner),
+        hintText: hint,
+        border: const OutlineInputBorder(),
+        suffixIcon: IconButton(
+          tooltip: 'Clear',
+          icon: const Icon(Icons.clear),
+          onPressed: () {
+            controller.clear();
+            onChanged('');
+            focusNode?.requestFocus();
+          },
+        ),
+      ),
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+    );
+  }
+}
+
+/// Text field for an amount in KES (up to 2 decimals) or a quantity (up to 3).
+class NumberField extends StatelessWidget {
+  const NumberField({
+    super.key,
+    required this.controller,
+    required this.label,
+    this.prefix,
+    this.suffix,
+    this.helper,
+    this.onChanged,
+    this.allowNegative = false,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String? prefix;
+  final String? suffix;
+  final String? helper;
+  final ValueChanged<String>? onChanged;
+  final bool allowNegative;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      keyboardType: TextInputType.numberWithOptions(decimal: true, signed: allowNegative),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(allowNegative ? r'[0-9.,\-]' : r'[0-9.,]'))],
+      decoration: InputDecoration(
+        labelText: label,
+        prefixText: prefix,
+        suffixText: suffix,
+        helperText: helper,
+      ),
+      onChanged: onChanged,
+    );
+  }
+}

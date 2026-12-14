@@ -46,9 +46,9 @@ You only see the buttons you are allowed to use. A cashier, for example, sees **
 | Button | Who sees it | Status |
 |---|---|---|
 | Sell | "Make sales" | *(coming soon — Phase 2)* |
-| Products | "Add and edit products" | *(coming soon)* |
-| Receive stock | "Receive stock" | *(coming soon)* |
-| Stock levels | "View stock levels" | *(coming soon)* |
+| Products | "Add and edit products" | Available |
+| Receive stock | "Receive stock" | Available |
+| Stock levels | "View stock levels" | Available |
 | Reports | "View reports and metrics" | *(coming soon — Phase 4)* |
 | Staff | "Manage staff and permissions" | Available |
 | Shop settings | "Manage staff and permissions" | Available |
@@ -94,7 +94,70 @@ Open **Shop settings** to change the shop name, theme colour or logo, then tap *
 
 ---
 
-## 6. Where is my data?
+## 6. Barcode scanner
+
+Duka POS works with any **USB barcode scanner that acts like a keyboard**. The first shop uses a
+**Metrologic MS9540 VoyagerCG** (it reads normal 1D product barcodes, not QR codes).
+
+**Setting it up (once):**
+1. Plug the scanner into a USB port on the till. No driver or software is needed.
+2. Open Notepad and scan any product. The number should appear, **and the cursor should jump to a new line**.
+   - If the number appears but the cursor doesn't move to a new line, the scanner isn't sending "Enter" after each scan.
+     Duka POS still works, but you'll have to press Enter yourself after every scan.
+     The scanner's manual has setup barcodes to turn on the Enter ("CR") suffix.
+   - If wrong characters appear, the scanner's keyboard country must match the computer's (usually US).
+
+**Using it:** in Duka POS, scan whenever you see the search box with the 🔍/barcode icon. The box
+is selected automatically. On a phone or Mac, tap the 📷 camera button in that box to scan with the camera instead.
+
+**Safety:** if someone accidentally scans on the login screen, Duka POS ignores it (it doesn't count as a wrong PIN).
+If a barcode is scanned into a quantity box, Duka POS switches to that product instead of using the number as a quantity.
+
+---
+
+## 7. Products ("Add and edit products")
+
+Open **Products**, then tap **New product**.
+
+| Field | What to enter |
+|---|---|
+| Product name | As customers and staff know it, e.g. *Cable 2.5mm red* |
+| Selling price | The price the customer pays, **VAT included**. The app shows how much of it is VAT. |
+| Tax class | Leave **B – VAT 16%** for normal goods. Ask your accountant about exempt or zero-rated items. |
+| Sold per | `pc` (piece), `m` (metre), `kg`, `roll`, `pack`… Decimals are allowed, e.g. 2.5 m. |
+| Buying price | Optional. Used later for profit reports. |
+| Warn when stock falls to | Optional. The product appears under **Low stock** when it gets this low. |
+| Shop code / SKU | Optional. Your own code. |
+| Barcodes | Scan the product (or type the number and press Enter). A product can have several barcodes. |
+
+To **change** a product, tap it in the list. Products are never deleted, because their history must stay.
+Instead, switch **Active** off. It then disappears from lists. Tick **Show deactivated products** to find it again.
+
+---
+
+## 8. Receiving stock ("Receive stock")
+
+Use this when a delivery arrives.
+1. Optional: type the supplier's **delivery note / invoice number**. It stays filled in for every item of this delivery.
+2. **Scan** an item (or type part of its name and tap it).
+   - If nobody has that barcode yet, the app offers to **create the product** with the barcode filled in.
+3. Type the **quantity received** and, if you know it, the **buying price**. Press **Add to stock**.
+4. Scan the next item. Everything received appears under **Received now**.
+
+---
+
+## 9. Stock levels ("View stock levels")
+
+Shows how much of every product is in the shop. Tap **Low stock** to see only what needs reordering.
+Tap a product to see **every movement** (received, adjusted, and later sold), with who did it and when.
+
+**Adjusting stock** (needs "Adjust stock"): for damage, loss, theft or a counting mistake.
+Open the product, tap **Adjust**, choose **Remove** or **Add**, type the quantity and a **reason**, then tap **Save**.
+Nothing is ever erased. A correction is a new line in the history, so the owner can always see what happened.
+
+---
+
+## 10. Where is my data?
 
 Everything is saved **on this device**. Nothing needs the internet yet.
 Backups are coming in Phase 6. Until then, **do not uninstall the app**: uninstalling deletes the shop data.

@@ -7,6 +7,9 @@ import '../auth/permission.dart';
 import '../auth/session.dart';
 import '../auth/staff_screen.dart';
 import '../data/database.dart';
+import '../inventory/products_screen.dart';
+import '../inventory/stock_in_screen.dart';
+import '../inventory/stock_levels_screen.dart';
 import '../shop/branding_widgets.dart';
 import '../shop/shop_settings_screen.dart';
 import '../ui/common.dart';
@@ -25,9 +28,9 @@ class _Tile {
 
 final List<_Tile> _tiles = [
   const _Tile('sell', 'Sell', Icons.point_of_sale, Permission.sell, comingIn: 'Phase 2'),
-  const _Tile('products', 'Products', Icons.inventory_2_outlined, Permission.manageProducts, comingIn: 'the next update'),
-  const _Tile('stock-in', 'Receive stock', Icons.local_shipping_outlined, Permission.stockIn, comingIn: 'the next update'),
-  const _Tile('stock-levels', 'Stock levels', Icons.bar_chart, Permission.viewStockLevels, comingIn: 'the next update'),
+  _Tile('products', 'Products', Icons.inventory_2_outlined, Permission.manageProducts, open: ProductsScreen.new),
+  _Tile('stock-in', 'Receive stock', Icons.local_shipping_outlined, Permission.stockIn, open: StockInScreen.new),
+  _Tile('stock-levels', 'Stock levels', Icons.bar_chart, Permission.viewStockLevels, open: StockLevelsScreen.new),
   const _Tile('reports', 'Reports', Icons.insights_outlined, Permission.viewReports, comingIn: 'Phase 4'),
   _Tile('staff', 'Staff', Icons.people_outline, Permission.manageUsers, open: StaffScreen.new),
   _Tile('shop', 'Shop settings', Icons.storefront_outlined, Permission.manageUsers, open: ShopSettingsScreen.new),

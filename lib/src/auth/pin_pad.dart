@@ -32,6 +32,12 @@ class _PinPadState extends State<PinPad> {
   bool _busy = false;
   final FocusNode _focus = FocusNode(debugLabel: 'PinPad');
 
+  /// True when more digits were typed than a PIN can have. That is almost always
+  /// a barcode scanner (it types like a keyboard and ends with Enter), so the
+  /// input is thrown away instead of being counted as a wrong PIN.
+  bool _overflow = false;
+  String? _notice;
+
   @override
   void dispose() {
     _focus.dispose();
@@ -41,17 +47,36 @@ class _PinPadState extends State<PinPad> {
   bool get _active => widget.enabled && !_busy;
 
   void _add(String digit) {
-    if (!_active || _pin.length >= widget.maxLength) return;
-    setState(() => _pin += digit);
+    if (!_active) return;
+    if (_pin.length >= widget.maxLength) {
+      _overflow = true;
+      return;
+    }
+    setState(() {
+      _pin += digit;
+      _notice = null;
+    });
   }
 
   void _backspace() {
     if (!_active || _pin.isEmpty) return;
-    setState(() => _pin = _pin.substring(0, _pin.length - 1));
+    setState(() {
+      _pin = _pin.substring(0, _pin.length - 1);
+      if (_pin.isEmpty) _overflow = false;
+    });
   }
 
   Future<void> _submit() async {
-    if (!_active || _pin.length < widget.minLength) return;
+    if (!_active) return;
+    if (_overflow) {
+      setState(() {
+        _pin = '';
+        _overflow = false;
+        _notice = 'That looked like a barcode scan, not a PIN. Type your PIN.';
+      });
+      return;
+    }
+    if (_pin.length < widget.minLength) return;
     final pin = _pin;
     setState(() => _busy = true);
     try {
@@ -115,10 +140,10 @@ class _PinPadState extends State<PinPad> {
           ),
           SizedBox(
             height: 28,
-            child: widget.errorText == null
+            child: (_notice ?? widget.errorText) == null
                 ? null
                 : Text(
-                    widget.errorText!,
+                    (_notice ?? widget.errorText)!,
                     key: const Key('pin-error'),
                     style: TextStyle(color: scheme.error),
                     textAlign: TextAlign.center,

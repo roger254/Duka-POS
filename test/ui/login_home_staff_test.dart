@@ -1,30 +1,9 @@
-import 'package:duka_pos/src/auth/auth_service.dart';
 import 'package:duka_pos/src/auth/permission.dart';
-import 'package:duka_pos/src/data/database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support/fakes.dart';
 import '../support/test_app.dart';
-
-/// Owner "Amina" (PIN 2580) and cashier "Brian" (PIN 1357).
-Future<({int ownerId, int cashierId})> seedShop(AppDatabase db) async {
-  const hasher = FakePinHasher();
-  final owner = await AuthService(db, hasher).completeSetup(
-    shopName: 'Test Duka',
-    themeSeedArgb: 0xFF1F6F43,
-    ownerName: 'Amina',
-    pin: '2580',
-  );
-  final cashierId = await StaffService(db, hasher).addStaff(
-    owner,
-    name: 'Brian',
-    pin: '1357',
-    permissions: RolePreset.cashier.permissions,
-  );
-  return (ownerId: owner.user.id, cashierId: cashierId);
-}
 
 void main() {
   testWidgets('cashier: wrong PIN message, then sees only cashier tiles, then locks', (tester) async {
@@ -73,6 +52,26 @@ void main() {
     await closeApp(tester, db);
   });
 
+  testWidgets('a barcode scanned into the PIN pad is ignored, not counted as a wrong PIN', (tester) async {
+    final db = memoryDb();
+    final ids = await tester.runAsync(() => seedShop(db));
+    await pumpApp(tester, db);
+    await tapKey(tester, 'login-user-${ids!.cashierId}');
+
+    // USB scanner = keyboard: 13 digits of an EAN-13, then Enter.
+    for (final ch in '6001234567890'.split('')) {
+      await tester.sendKeyEvent(LogicalKeyboardKey(LogicalKeyboardKey.digit0.keyId + int.parse(ch)));
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('That looked like a barcode scan, not a PIN. Type your PIN.'), findsOneWidget);
+
+    // Still 5 attempts: the first real wrong PIN leaves 4.
+    await typePin(tester, '9999');
+    expect(find.text('Wrong PIN. 4 attempts left.'), findsOneWidget);
+    await closeApp(tester, db);
+  });
+
   testWidgets('owner adds a storekeeper from the Staff screen', (tester) async {
     final db = memoryDb();
     final ids = await tester.runAsync(() => seedShop(db));
@@ -85,15 +84,15 @@ void main() {
     expect(find.text('Cashier'), findsOneWidget);
 
     await tapKey(tester, 'staff-add');
-    await tester.enterText(find.byKey(const Key('staff-name')), 'Wanjiru');
-    await tester.enterText(find.byKey(const Key('staff-pin')), '1470');
+    await tester.enterText(find.byKey(const Key('staff-name')), 'Otieno');
+    await tester.enterText(find.byKey(const Key('staff-pin')), '3690');
     await tapKey(tester, 'preset-storekeeper');
     await tapKey(tester, 'staff-save');
 
-    expect(find.text('Wanjiru'), findsOneWidget);
-    expect(find.text('Storekeeper'), findsOneWidget);
+    expect(find.text('Otieno'), findsOneWidget);
+    expect(find.text('Storekeeper'), findsNWidgets(2)); // seeded Wanjiru + Otieno
 
-    final user = await (db.select(db.users)..where((u) => u.name.equals('Wanjiru'))).getSingle();
+    final user = await (db.select(db.users)..where((u) => u.name.equals('Otieno'))).getSingle();
     final perms = await (db.select(db.userPermissions)..where((p) => p.userId.equals(user.id))).get();
     expect(perms.map((p) => p.permission).toSet(), RolePreset.storekeeper.permissions);
     await closeApp(tester, db);
@@ -114,8 +113,9 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tapKey(tester, 'home-lock');
-    // Only the owner is left, so the login screen goes straight to the PIN pad.
-    expect(find.text('Hello Amina, enter your PIN'), findsOneWidget);
+    expect(find.text('Who is using the till?'), findsOneWidget);
+    expect(find.byKey(Key('login-user-${ids.cashierId}')), findsNothing);
+    expect(find.byKey(Key('login-user-${ids.storekeeperId}')), findsOneWidget);
     await closeApp(tester, db);
   });
 }

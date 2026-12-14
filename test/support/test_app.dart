@@ -3,6 +3,8 @@ import 'package:drift/native.dart';
 import 'package:duka_pos/src/app.dart';
 import 'package:duka_pos/src/app_info.dart';
 import 'package:duka_pos/src/auth/auth_providers.dart';
+import 'package:duka_pos/src/auth/auth_service.dart';
+import 'package:duka_pos/src/auth/permission.dart';
 import 'package:duka_pos/src/data/database.dart';
 import 'package:duka_pos/src/data/database_provider.dart';
 import 'package:flutter/material.dart';
@@ -36,6 +38,32 @@ Future<void> pumpApp(WidgetTester tester, AppDatabase db, {Locale? locale}) asyn
   addTearDown(tester.view.reset);
   await tester.pumpWidget(buildTestApp(db, locale: locale));
   await tester.pumpAndSettle();
+}
+
+/// Owner "Amina" (PIN 2580), cashier "Brian" (PIN 1357), storekeeper "Wanjiru" (PIN 1470).
+Future<({int ownerId, int cashierId, int storekeeperId})> seedShop(AppDatabase db) async {
+  const hasher = FakePinHasher();
+  final owner = await AuthService(db, hasher).completeSetup(
+    shopName: 'Test Duka',
+    themeSeedArgb: 0xFF1F6F43,
+    ownerName: 'Amina',
+    pin: '2580',
+  );
+  final staff = StaffService(db, hasher);
+  final cashierId = await staff.addStaff(owner, name: 'Brian', pin: '1357', permissions: RolePreset.cashier.permissions);
+  final storekeeperId = await staff.addStaff(
+    owner,
+    name: 'Wanjiru',
+    pin: '1470',
+    permissions: RolePreset.storekeeper.permissions,
+  );
+  return (ownerId: owner.user.id, cashierId: cashierId, storekeeperId: storekeeperId);
+}
+
+/// Picks the user on the login screen and types their PIN.
+Future<void> loginAs(WidgetTester tester, int userId, String pin) async {
+  await tapKey(tester, 'login-user-$userId');
+  await typePin(tester, pin);
 }
 
 /// Removes the app and closes the DB at the end of a test.
