@@ -177,6 +177,27 @@ what you're allowed to do. Products, stock-in and scanning come next.
 - **`ui/common.dart`**: `runGuarded` turns `AuthInputException` and `PermissionDenied` into a message bar
   instead of a crash.
 
+### 1.5 Inventory (`lib/src/inventory/`)
+
+1. **`core/errors.dart`**: `UserInputException`, the one error type screens show as a message.
+   `AuthInputException` now extends it.
+2. **`core/tax.dart`**: `vatInInclusive` works out the VAT inside a VAT-inclusive price using integer maths.
+3. **`inventory_service.dart`**: products, barcodes and the ledger. Stock on hand is a `SUM()` over the ledger,
+   computed in SQL by a `LEFT JOIN … GROUP BY`. Searching passes the text as a *bound parameter*, never pasted
+   into SQL. `_validate` turns DB rules into friendly messages *before* writing. `stockIn`/`adjust` only
+   ever INSERT; the triggers refuse anything else.
+4. **`inventory_widgets.dart`**: `StreamProvider.autoDispose.family` creates one live query per filter. The filter is a
+   *record* `({search, includeInactive, lowOnly})`, and records compare by value, so equal filters share one query.
+   `ScanSearchField` is where USB scanners type.
+5. **`camera_scan.dart`**: `mobile_scanner` camera screen. `cameraScanSupported` hides the button on Windows,
+   which the plugin doesn't support.
+6. **Screens**: `products_screen.dart`, `product_editor.dart`, `stock_in_screen.dart`, `stock_levels_screen.dart`.
+
+**Barcode scanners (keyboard wedge).** The pilot shop's Metrologic MS9540 acts as a USB keyboard: it types the
+digits and then Enter. So scanning needs no code, just a focused text field with `onSubmitted`. The danger is the
+opposite case: a scan landing in a field that isn't meant for barcodes. That's why the PIN pad drops more than
+6 digits, the quantity box treats 8+ digits as a scan, and the service caps one movement at 100,000 units.
+
 Widget tests (`test/app_test.dart`, `test/ui/`) run the **real app** against an in-memory DB with a fake
 (instant) PIN hasher. They tap buttons by `Key` and check what's on screen. See `test/support/test_app.dart`.
 
