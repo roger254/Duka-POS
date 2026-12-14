@@ -38,10 +38,14 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// Bump this on EVERY schema change and add a step in [migration].onUpgrade.
-  /// Exception: until a schema version reaches `main` (the tested branch that
-  /// testers install from), nobody has it on a device, so it may still be edited.
+  /// No exceptions: even before a release, test databases exist on real machines
+  /// (editing v1 in place broke the owner's local test DB, Dec 2026).
+  ///
+  /// History:
+  ///   1  first schema (Phase 1)
+  ///   2  users.language_code (per-person screen language)
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   /// Default tax class for new products. Shops are VAT-registered by default (16%).
   static const String defaultTaxCode = 'B';
@@ -61,9 +65,15 @@ class AppDatabase extends _$AppDatabase {
         ]);
       });
     },
+    // Runs once when an older database file is opened by a newer app.
+    // Steps run in order, so a v1 file upgrading straight to v5 gets 2, 3, 4, 5.
     onUpgrade: (m, from, to) async {
-      // Future versions: `if (from < 2) { ... }` steps go here, in order.
-      throw UnsupportedError('No migration path from schema $from to $to');
+      if (from < 1 || to > 2) {
+        throw UnsupportedError('No migration path from schema $from to $to');
+      }
+      if (from < 2) {
+        await m.addColumn(users, users.languageCode);
+      }
     },
     beforeOpen: (details) async {
       // SQLite ignores FOREIGN KEY constraints unless this is switched on per connection.

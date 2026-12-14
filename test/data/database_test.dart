@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:duka_pos/src/auth/permission.dart';
@@ -138,7 +140,50 @@ void main() {
     });
   });
 
-  test('schemaVersion is 1 (bump it with a migration on every schema change)', () {
-    expect(db.schemaVersion, 1);
+  test('schemaVersion is 2 (bump it with a migration on every schema change)', () {
+    expect(db.schemaVersion, 2);
+  });
+
+  // Reproduces the real bug: a test shop created with schema v1 crashed with
+  // "no such column: language_code" after the app gained that column.
+  test('a v1 database file is upgraded to v2 and keeps its data', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    // Build a v1-shaped file: today's schema, with `users` swapped back to its v1
+    // definition (no language_code), and user_version set to 1.
+    final old = AppDatabase(NativeDatabase(file));
+    await old.customStatement('PRAGMA foreign_keys = OFF');
+    await old.customStatement('DROP TABLE user_permissions');
+    await old.customStatement('DROP TABLE users');
+    await old.customStatement(
+      'CREATE TABLE "users" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
+      '"name" TEXT NOT NULL UNIQUE CHECK(length("name") >= 1 AND length("name") <= 40), '
+      '"pin_hash" TEXT NOT NULL, '
+      '"is_owner" INTEGER NOT NULL DEFAULT 0 CHECK ("is_owner" IN (0, 1)), '
+      '"active" INTEGER NOT NULL DEFAULT 1 CHECK ("active" IN (0, 1)), '
+      '"created_at" INTEGER NOT NULL DEFAULT (CAST(strftime(\'%s\', CURRENT_TIMESTAMP) AS INTEGER)))',
+    );
+    await old.customStatement(
+      'CREATE TABLE "user_permissions" ("user_id" INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE, '
+      '"permission" TEXT NOT NULL, PRIMARY KEY ("user_id", "permission"))',
+    );
+    await old.customStatement("INSERT INTO users (name, pin_hash, is_owner) VALUES ('Amina', 'h', 1)");
+    await old.customStatement('PRAGMA user_version = 1');
+    await old.close();
+
+    // Open with the current app: onUpgrade must add the column.
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final amina = await upgraded.select(upgraded.users).getSingle();
+    expect((amina.name, amina.isOwner, amina.languageCode), ('Amina', true, null));
+
+    await (upgraded.update(upgraded.users)..where((u) => u.id.equals(amina.id)))
+        .write(const UsersCompanion(languageCode: Value('sw')));
+    expect((await upgraded.select(upgraded.users).getSingle()).languageCode, 'sw');
+
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, 2);
   });
 }
