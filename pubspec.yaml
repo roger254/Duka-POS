@@ -42,6 +42,8 @@ dependencies:
   intl: ^0.20.3
   flutter_localizations:
     sdk: flutter
+  bcrypt: ^1.2.2
+  file_picker: ^13.6.3
 
 dev_dependencies:
   flutter_test:
