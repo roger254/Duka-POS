@@ -5,6 +5,8 @@ Public (no API key): GET /healthz, and the payment callback Safaricom calls
 API key in the `X-Api-Key` header.
 """
 
+import logging
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
@@ -21,6 +23,31 @@ from app.db import connect, migrate
 from app.keys import Vault, token_hash
 from app.payments import CALLBACK_PATH, PaymentError, Payments
 
+_SECRET_IN_PATH = re.compile(re.escape(CALLBACK_PATH) + r"/[^/?\s\"]+")
+
+
+class HideCallbackSecret(logging.Filter):
+    """Masks the secret in callback URLs before uvicorn writes its access log.
+
+    Without this every Safaricom callback would print the shop's secret, and anyone
+    who can read the logs could send fake "paid" callbacks.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _SECRET_IN_PATH.sub(CALLBACK_PATH + "/***", a) if isinstance(a, str) else a
+                for a in record.args
+            )
+        record.msg = _SECRET_IN_PATH.sub(CALLBACK_PATH + "/***", str(record.msg))
+        return True
+
+
+def _hide_secrets_in_access_log() -> None:
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, HideCallbackSecret) for f in access.filters):
+        access.addFilter(HideCallbackSecret())
+
 
 class StkPushIn(BaseModel):
     sale_ref: str = Field(min_length=1, max_length=64)
@@ -33,6 +60,7 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
     settings = settings or load_settings()
     daraja = daraja or DarajaClient()
     vault = Vault(settings.encryption_key) if settings.encryption_key else None
+    _hide_secrets_in_access_log()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):

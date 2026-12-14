@@ -4,6 +4,7 @@
     python -m app.admin create-shop "Mama Njeri Hardware"
     python -m app.admin set-daraja 1 --type paybill
     python -m app.admin set-daraja 1 --type till --party-b 5123456
+    python -m app.admin rotate-callback-secret 1
 
 set-daraja reads the secrets from environment variables (DARAJA_CONSUMER_KEY,
 DARAJA_CONSUMER_SECRET, DARAJA_PASSKEY, DARAJA_SHORTCODE, DARAJA_ENV) so they never
@@ -18,7 +19,7 @@ import sys
 from app.config import load_settings
 from app.db import connect, migrate
 from app.keys import Vault, new_encryption_key
-from app.payments import create_shop, set_daraja
+from app.payments import create_shop, rotate_callback_secret, set_daraja
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,6 +32,10 @@ def main(argv: list[str] | None = None) -> int:
     dj.add_argument("shop_id", type=int)
     dj.add_argument("--type", choices=["paybill", "till"], required=True)
     dj.add_argument("--party-b", help="till number (till only; a paybill pays itself)")
+    rot = sub.add_parser(
+        "rotate-callback-secret", help="give a shop a new M-Pesa callback URL secret"
+    )
+    rot.add_argument("shop_id", type=int)
     args = parser.parse_args(argv)
 
     if args.command == "new-encryption-key":
@@ -47,6 +52,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Shop {shop_id} created.")
             print("API key (shown ONCE; enter it in the till's Hub settings, then forget it):")
             print(api_key)
+            return 0
+
+        if args.command == "rotate-callback-secret":
+            if not rotate_callback_secret(conn, vault, args.shop_id):
+                print(f"Shop {args.shop_id} not found.", file=sys.stderr)
+                return 2
+            print(f"Callback secret rotated for shop {args.shop_id}.")
             return 0
 
         env = {

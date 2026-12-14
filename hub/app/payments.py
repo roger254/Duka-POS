@@ -58,6 +58,18 @@ def create_shop(conn: sqlite3.Connection, vault: Vault, name: str) -> tuple[int,
     return int(cur.lastrowid), api_key
 
 
+def rotate_callback_secret(conn: sqlite3.Connection, vault: Vault, shop_id: int) -> bool:
+    """Gives a shop a new callback secret (e.g. if the old one leaked into a log).
+    Payments started before this keep their old callback URL, so their callbacks are
+    ignored; the status query still settles them."""
+    secret = new_token("cb")
+    cur = conn.execute(
+        "UPDATE shops SET callback_secret_hash = ?, callback_secret_enc = ? WHERE id = ?",
+        (token_hash(secret), vault.seal(secret), shop_id),
+    )
+    return cur.rowcount == 1
+
+
 def set_daraja(
     conn: sqlite3.Connection,
     vault: Vault,
@@ -205,12 +217,14 @@ class Payments:
         # Different outcome: never overwrite, keep it for the owner to look at.
         filled = self.conn.execute(
             """UPDATE stk_requests SET mpesa_receipt = COALESCE(mpesa_receipt, ?),
-                 paid_amount = COALESCE(paid_amount, ?), paid_phone = COALESCE(paid_phone, ?)
+                 paid_amount = COALESCE(paid_amount, ?), paid_phone = COALESCE(paid_phone, ?),
+                 updated_at = ?
                WHERE id = ? AND status = ?""",
             (
                 _text(meta.get("MpesaReceiptNumber")),
                 _int(meta.get("Amount")),
                 _text(meta.get("PhoneNumber")),
+                _now(),
                 row["id"],
                 _status_for(code),
             ),

@@ -286,3 +286,53 @@ def test_conflicting_late_callback_is_kept_not_applied(hub):
     assert (status["status"], status["mpesa_receipt"]) == ("cancelled", None)
     kept = hub["conn"].execute("SELECT checkout_request_id FROM unmatched_payments").fetchall()
     assert [r[0] for r in kept] == ["ws_CO_191220191020363925"]
+
+
+def test_access_log_never_shows_the_callback_secret():
+    import logging
+
+    from app.main import HideCallbackSecret
+
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        "",
+        0,
+        '%s - "%s %s HTTP/%s" %d',
+        ("1.2.3.4:0", "POST", "/v1/payments/callback/cb_s3cret-Value_1", "1.1", 200),
+        None,
+    )
+    assert HideCallbackSecret().filter(record)
+    line = record.getMessage()
+    assert "cb_s3cret" not in line and "/v1/payments/callback/***" in line
+
+
+def test_rotated_callback_secret_rejects_old_url_and_accepts_new(hub):
+    from app.payments import rotate_callback_secret
+
+    old_secret = hub["secret"]
+    assert rotate_callback_secret(hub["conn"], hub["vault"], hub["shop_id"])
+    new_secret = hub["vault"].open(
+        hub["conn"]
+        .execute("SELECT callback_secret_enc FROM shops WHERE id = ?", (hub["shop_id"],))
+        .fetchone()[0]
+    )
+    assert new_secret != old_secret
+
+    request_id = push(hub).json()["request_id"]
+    sent = hub["safaricom"].last_json("/mpesa/stkpush/v1/processrequest")
+    assert sent["CallBackURL"].endswith(f"/v1/payments/callback/{new_secret}")
+
+    # Old leaked secret is ignored (not even kept as unmatched).
+    hub["client"].post(
+        f"/v1/payments/callback/{old_secret}", json=callback_body("ws_CO_191220191020363925", 0)
+    )
+    status = hub["client"].get(f"/v1/payments/stk/{request_id}", headers=hub["headers"]).json()
+    assert status["status"] == "pending"
+
+    # New secret settles the payment.
+    hub["client"].post(
+        f"/v1/payments/callback/{new_secret}", json=callback_body("ws_CO_191220191020363925", 0)
+    )
+    status = hub["client"].get(f"/v1/payments/stk/{request_id}", headers=hub["headers"]).json()
+    assert status["status"] == "paid"
