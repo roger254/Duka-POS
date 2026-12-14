@@ -7,6 +7,7 @@ import '../core/quantity.dart';
 import '../core/tax.dart';
 import '../data/database.dart';
 import '../ui/common.dart';
+import 'camera_scan.dart';
 import 'inventory_providers.dart';
 import 'inventory_service.dart';
 import 'inventory_widgets.dart';
@@ -241,7 +242,16 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
               focusNode: _barcodeFocus,
               decoration: InputDecoration(
                 labelText: 'Scan or type a barcode, then Enter',
-                prefixIcon: const Icon(Icons.qr_code),
+                prefixIcon: cameraScanSupported
+                    ? IconButton(
+                        tooltip: 'Scan with camera',
+                        icon: const Icon(Icons.photo_camera_outlined),
+                        onPressed: () async {
+                          final code = await scanWithCamera(context);
+                          if (code != null) _addBarcode(code);
+                        },
+                      )
+                    : const Icon(Icons.qr_code),
                 suffixIcon: IconButton(
                   tooltip: 'Add barcode',
                   icon: const Icon(Icons.add),

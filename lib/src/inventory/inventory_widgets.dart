@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database.dart';
+import 'camera_scan.dart';
 import 'inventory_providers.dart';
 import 'inventory_service.dart';
 
@@ -58,7 +59,22 @@ class ScanSearchField extends StatelessWidget {
       autofocus: true,
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
-        prefixIcon: const Icon(Icons.qr_code_scanner),
+        // Camera button only where the camera plugin works (phones, Mac).
+        // Elsewhere the icon is a hint that a USB scanner can be used here.
+        prefixIcon: cameraScanSupported
+            ? IconButton(
+                key: const Key('scan-camera'),
+                tooltip: 'Scan with camera',
+                icon: const Icon(Icons.photo_camera_outlined),
+                onPressed: () async {
+                  final code = await scanWithCamera(context);
+                  if (code == null) return;
+                  controller.text = code;
+                  onChanged(code);
+                  onSubmitted?.call(code);
+                },
+              )
+            : const Icon(Icons.qr_code_scanner),
         hintText: hint,
         border: const OutlineInputBorder(),
         suffixIcon: IconButton(

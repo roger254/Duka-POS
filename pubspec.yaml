@@ -44,6 +44,7 @@ dependencies:
     sdk: flutter
   bcrypt: ^1.2.2
   file_picker: ^13.6.3
+  mobile_scanner: 7.5.1
 
 dev_dependencies:
   flutter_test:
