@@ -82,7 +82,7 @@ void main() {
       final cart = const Cart().add(bulb, Quantity.units(3)).add(cable, Quantity.tryParse('2.5')!);
       final id = await sales.checkoutCash(cashier, cart, tendered: Money.shillings(1000));
 
-      final view = (await sales.getSale(id))!;
+      final view = (await sales.getSale(owner, id))!;
       expect(view.sale.status, SaleStatus.paid);
       expect(view.total, Money.shillings(750));
       expect(view.cashierName, 'Brian');
@@ -107,7 +107,7 @@ void main() {
         bulb.product.id,
         ProductInput(name: 'Bulb 9W LED', taxClassId: tax.id, sellPrice: Money.shillings(200)),
       );
-      final line = (await sales.getSale(id))!.lines.single;
+      final line = (await sales.getSale(owner, id))!.lines.single;
       expect((line.productName, line.unitPriceCents), ('Bulb 9W', 15000));
     });
 
@@ -158,13 +158,25 @@ void main() {
       final id = await sales.checkoutCash(cashier, const Cart().add(bulb, Quantity.units(4)), tendered: Money.shillings(600));
       await sales.cancelSale(manager, id, reason: 'Customer changed mind');
 
-      final view = (await sales.getSale(id))!;
+      final view = (await sales.getSale(owner, id))!;
       expect(view.isCancelled, isTrue);
       expect((view.cancelledByName, view.sale.cancelReason), ('Otieno', 'Customer changed mind'));
       expect(view.lines, hasLength(1));
       expect(await onHand(bulb), Quantity.units(10));
 
       expect(() => sales.cancelSale(manager, id, reason: 'again'), throwsA(isA<UserInputException>()));
+    });
+
+    test('cancelling someone else\'s sale also needs "See every cashier\'s sales"', () async {
+      final supervisor = await staff('Njeri', {Permission.sell, Permission.cancelSales});
+      final id = await sales.checkoutCash(cashier, const Cart().add(bulb), tendered: Money.shillings(150));
+      await expectLater(
+        sales.cancelSale(supervisor, id, reason: 'oops'),
+        throwsA(isA<PermissionDenied>().having((e) => e.permission, 'permission', Permission.viewAllSales)),
+      );
+      final ownId = await sales.checkoutCash(supervisor, const Cart().add(bulb), tendered: Money.shillings(150));
+      await sales.cancelSale(supervisor, ownId, reason: 'Rang it twice');
+      expect((await sales.getSale(supervisor, ownId))!.isCancelled, isTrue);
     });
 
     test('needs the Cancel sales permission and a reason', () async {
@@ -179,10 +191,16 @@ void main() {
     final b = await sales.checkoutCash(owner, const Cart().add(bulb).add(cable), tendered: Money.shillings(270));
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final list = await sales.watchSales(from: today, to: today.add(const Duration(days: 1))).first;
+    final list = await sales.watchSales(owner, from: today, to: today.add(const Duration(days: 1))).first;
     expect(list.map((s) => (s.sale.id, s.cashierName, s.lineCount)), [(b, 'Amina', 2), (a, 'Brian', 1)]);
 
-    final yesterday = await sales.watchSales(from: today.subtract(const Duration(days: 1)), to: today).first;
+    // A cashier sees only their own sales, in the list and when opening one.
+    final own = await sales.watchSales(cashier, from: today, to: today.add(const Duration(days: 1))).first;
+    expect(own.map((s) => s.sale.id), [a]);
+    expect(await sales.getSale(cashier, b), isNull);
+    expect(await sales.getSale(cashier, a), isNotNull);
+
+    final yesterday = await sales.watchSales(owner, from: today.subtract(const Duration(days: 1)), to: today).first;
     expect(yesterday, isEmpty);
   });
 }

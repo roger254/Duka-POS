@@ -196,6 +196,7 @@ class SalesService {
     await _db.transaction(() async {
       final sale = await (_db.select(_db.sales)..where((s) => s.id.equals(saleId))).getSingleOrNull();
       if (sale == null) throw const UserInputException('That sale no longer exists.');
+      if (!canSee(actor, sale)) throw const PermissionDenied(Permission.viewAllSales);
       if (sale.status == SaleStatus.cancelled) throw const UserInputException('This sale is already cancelled.');
 
       await (_db.update(_db.sales)..where((s) => s.id.equals(saleId))).write(
@@ -222,16 +223,21 @@ class SalesService {
     });
   }
 
-  /// Sales made between [from] (inclusive) and [to] (exclusive), newest first.
-  Stream<List<SaleSummary>> watchSales({required DateTime from, required DateTime to}) {
+  /// Cashiers see only their own sales; [Permission.viewAllSales] (and the owner) see everyone's.
+  static bool canSee(Session actor, Sale sale) => actor.can(Permission.viewAllSales) || sale.userId == actor.user.id;
+
+  /// Sales made between [from] (inclusive) and [to] (exclusive), newest first,
+  /// limited to the ones [actor] may see.
+  Stream<List<SaleSummary>> watchSales(Session actor, {required DateTime from, required DateTime to}) {
     final s = _db.sales;
     final lineCount = _db.saleLines.id.count();
+    final ownOnly = actor.can(Permission.viewAllSales) ? const Constant(true) : s.userId.equals(actor.user.id);
     final query = _db.select(s).join([
       innerJoin(_db.users, _db.users.id.equalsExp(s.userId)),
       leftOuterJoin(_db.saleLines, _db.saleLines.saleId.equalsExp(s.id), useColumns: false),
     ])
       ..addColumns([lineCount])
-      ..where(s.createdAt.isBiggerOrEqualValue(from) & s.createdAt.isSmallerThanValue(to))
+      ..where(s.createdAt.isBiggerOrEqualValue(from) & s.createdAt.isSmallerThanValue(to) & ownOnly)
       ..groupBy([s.id])
       ..orderBy([OrderingTerm.desc(s.id)]);
     return query.watch().map(
@@ -243,10 +249,11 @@ class SalesService {
   }
 
   /// One sale with its lines and payments, kept up to date (e.g. after cancelling).
-  Stream<SaleView?> watchSale(int saleId) {
+  /// Null if it doesn't exist or [actor] may not see it.
+  Stream<SaleView?> watchSale(Session actor, int saleId) {
     final query = _db.select(_db.sales)..where((s) => s.id.equals(saleId));
     return query.watchSingleOrNull().asyncMap((sale) async {
-      if (sale == null) return null;
+      if (sale == null || !canSee(actor, sale)) return null;
       final lines = await (_db.select(_db.saleLines)
             ..where((l) => l.saleId.equals(saleId))
             ..orderBy([(l) => OrderingTerm.asc(l.id)]))
@@ -262,7 +269,7 @@ class SalesService {
     });
   }
 
-  Future<SaleView?> getSale(int saleId) => watchSale(saleId).first;
+  Future<SaleView?> getSale(Session actor, int saleId) => watchSale(actor, saleId).first;
 
   /// Text written on stock-ledger lines so stock history links back to the sale.
   static String saleReference(int saleId) => 'sale:$saleId';

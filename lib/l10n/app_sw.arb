@@ -114,6 +114,7 @@
   "permViewStockLevels": "Kuona kiasi cha stoo",
   "permViewReports": "Kuona ripoti na takwimu",
   "permCancelSales": "Kufuta mauzo na kurudisha pesa",
+  "permViewAllSales": "Kuona mauzo ya kila keshia",
   "permManageUsers": "Kusimamia wafanyakazi na ruhusa",
   "permBackupRestore": "Kuhifadhi nakala na kurejesha data",
 
