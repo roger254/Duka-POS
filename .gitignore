@@ -1,0 +1,56 @@
+# ---------- Secrets: NEVER commit ----------
+.env
+*.env
+!.env.example
+*.jks
+*.keystore
+key.properties
+android/key.properties
+*service-account*.json
+*.p12
+*.mobileprovision
+
+# ---------- Flutter / Dart ----------
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.g.dart.bak
+coverage/
+
+# ---------- Android / Gradle ----------
+.gradle/
+local.properties
+android/app/debug
+android/app/profile
+android/app/release
+*.iml
+
+# ---------- iOS / macOS ----------
+**/Pods/
+**/xcuserdata/
+**/DerivedData/
+.DS_Store
+
+# ---------- IDE ----------
+.idea/
+.vscode/
+
+# ---------- Python Hub ----------
+hub/.venv/
+tools/.venv/
+~$*.xlsx
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.sqlite3
+*.sqlite3-*
+
+# ---------- Local data / backups ----------
+*.db
+*.db-*
+backups/
