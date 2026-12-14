@@ -296,6 +296,10 @@
   "navExpand": "Panua menyu",
   "themeLight": "Mwanga",
   "themeDark": "Giza",
+  "demoLoad": "Pakia data ya majaribio (majaribio tu)",
+  "demoConfirmTitle": "Pakia data ya majaribio?",
+  "demoConfirmBody": "Inaongeza bidhaa 12 za majaribio, keshia 2 wa majaribio (PIN 4826 na 7319) na mauzo ya kubuni ya takriban wiki 6 kwenye database HII. Haiwezi kuondolewa. Itumie kwenye till ya majaribio tu.",
+  "demoLoaded": "Data ya majaribio imepakiwa: mauzo {count}.",
 
   "reportRangeDay": "Siku",
   "reportRangeWeek": "Wiki",

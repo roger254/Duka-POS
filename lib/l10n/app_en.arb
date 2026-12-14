@@ -364,6 +364,11 @@
   "navExpand": "Expand menu",
   "themeLight": "Light",
   "themeDark": "Dark",
+  "demoLoad": "Load demo data (test builds only)",
+  "demoConfirmTitle": "Load demo data?",
+  "demoConfirmBody": "Adds 12 demo products, 2 demo cashiers (PINs 4826 and 7319) and about 6 weeks of made-up sales to THIS database. It cannot be removed. Only use it on a test till.",
+  "demoLoaded": "Demo data loaded: {count} sales.",
+  "@demoLoaded": { "placeholders": { "count": { "type": "int" } } },
 
   "reportRangeDay": "Day",
   "reportRangeWeek": "Week",
