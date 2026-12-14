@@ -1,0 +1,6 @@
+# Runtime dependencies for the Duka POS Hub.
+# Versions are the latest on PyPI as checked with `pip index versions` on 2026-12-13.
+# Pinned exactly (==) so every machine and the Docker image install the same thing.
+fastapi==0.168.0
+uvicorn==0.56.0
+httpx==0.29.0

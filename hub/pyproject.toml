@@ -1,0 +1,23 @@
+[project]
+name = "duka-hub"
+version = "0.1.0"
+description = "Duka POS Hub: M-Pesa, KRA, chat, licensing and update hosting for Duka POS shops"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is how pytest works; S101 would flag every test.
+"**/tests/*" = ["S101"]
