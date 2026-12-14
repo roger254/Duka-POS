@@ -258,6 +258,28 @@ same idea as Flyway/Alembic numbered migrations in Java/Python.
 Tests: `test/sales/sales_service_test.dart` (maths, atomicity, snapshot, permissions, cancel),
 `test/ui/sell_screen_test.dart`, `test/ui/sales_screen_test.dart`. `test/support/seed_products.dart` is shared.
 
+### 2.2 Who sees which sales
+
+`Permission.viewAllSales` (Manager preset; the owner always has it). Without it, `SalesService.watchSales` adds
+`WHERE user_id = me` in SQL and `watchSale` returns null for someone else's sale, so a cashier can't reach another
+cashier's sale even by id. `cancelSale` checks the same rule.
+
+### 2.3 Receipts (Phase 2c, `lib/src/sales/receipt.dart`)
+
+1. **`buildReceipt`** turns a `SaleView` + `ShopSettings` into a `Receipt`: plain text rows, nothing drawn yet.
+   Tests check that text; the PDF, the picture and (later) a thermal printer all print the same rows.
+   VAT is grouped per tax class from the stored line VAT.
+2. **`receiptPdf`** lays it out with the `pdf` package on `PdfPageFormat.roll80`: 80 mm wide, height grows with
+   the content, like a till roll. `receiptSafe` replaces characters the built-in font can't draw.
+3. **`ReceiptSharer`** is an *interface* with a real implementation (writes a temp file, then
+   `SharePlus.instance.share`; for the picture, `Printing.raster` renders page 1 to PNG at 200 dpi) and a fake in
+   tests. Same idea as `PinHasher`: platform plugins don't exist under `flutter test`, so they sit behind an
+   interface that a Riverpod override swaps out.
+4. **Testing gotcha:** the pdf package compresses on a background isolate. Widget tests run on a fake clock, so
+   the test gives it real time with `tester.runAsync(...)` and then pumps (`letPdfFinish` in `sell_screen_test.dart`).
+5. **Schema v4** adds `phone`, `location`, `kra_pin`, `receipt_footer` to `shop_settings`. The upgrade tests now
+   share a `downgradeTo(db, version)` helper that strips newer tables/columns from a fresh DB.
+
 ---
 
 ## Later parts

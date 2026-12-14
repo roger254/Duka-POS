@@ -8,6 +8,7 @@ import '../core/quantity.dart';
 import '../data/database.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import 'receipt_actions.dart';
 import 'sales_providers.dart';
 import 'sales_service.dart';
 
@@ -216,6 +217,8 @@ class SaleDetailScreen extends ConsumerWidget {
                   ),
                   textAlign: TextAlign.end,
                 ),
+            const SizedBox(height: 24),
+            ReceiptButtons(saleId: view.sale.id),
             if (canCancel && !view.isCancelled) ...[
               const SizedBox(height: 24),
               OutlinedButton.icon(

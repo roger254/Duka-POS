@@ -2,6 +2,7 @@ import 'package:duka_pos/src/data/database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/fakes.dart';
 import '../support/seed_products.dart';
 import '../support/test_app.dart';
 
@@ -12,12 +13,23 @@ Future<void> scan(WidgetTester tester, String code) async {
   await tester.pumpAndSettle();
 }
 
+/// The pdf package compresses on a background isolate (`Isolate.run`) and yields
+/// with short real delays. Widget tests run on a fake clock, so give it some real
+/// time, then pump the fake clock so the waiting code continues.
+Future<void> letPdfFinish(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump(const Duration(milliseconds: 10));
+  }
+}
+
 void main() {
   testWidgets('cashier scans, edits quantity, pays cash and gets change', (tester) async {
     final db = memoryDb();
     final ids = await tester.runAsync(() => seedShop(db));
     final bulbId = await tester.runAsync(() => seedBulb(db, ids!.ownerId));
-    await pumpApp(tester, db);
+    final sharer = FakeReceiptSharer();
+    await pumpApp(tester, db, sharer: sharer);
     await loginAs(tester, ids!.cashierId, '1357');
     await tapKey(tester, 'tile-sell');
 
@@ -53,7 +65,17 @@ void main() {
     expect(find.text('Change: KES 200.00'), findsOneWidget);
     await tapKey(tester, 'cash-complete');
 
-    expect(find.text('Sale complete. Give change KES 200.00.'), findsOneWidget);
+    // Sale-complete dialog: big change amount and receipt buttons.
+    expect(find.text('Give change'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('done-change'))).data, 'KES 200.00');
+    await tapKey(tester, 'done-share-image');
+    await letPdfFinish(tester);
+    await tapKey(tester, 'done-share-pdf');
+    await letPdfFinish(tester);
+    expect(sharer.shared.map((s) => s.$1), ['receipt-1.png', 'receipt-1.pdf']);
+    expect(String.fromCharCodes(sharer.shared.last.$2.take(5)), '%PDF-');
+
+    await tapKey(tester, 'done-new-sale');
     expect(find.text('Scan or search for a product to start a sale.'), findsOneWidget);
 
     final sale = await db.select(db.sales).getSingle();
@@ -82,7 +104,8 @@ void main() {
     await tapKey(tester, 'sell-pay-cash');
     await tapKey(tester, 'cash-quick-0');
     await tapKey(tester, 'cash-complete');
-    expect(find.text('Sale complete.'), findsOneWidget);
+    expect(find.text('No change to give'), findsOneWidget);
+    await tapKey(tester, 'done-new-sale');
     await closeApp(tester, db);
   });
 }

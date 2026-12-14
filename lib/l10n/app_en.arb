@@ -294,5 +294,30 @@
   "saleCancelReason": "Reason for cancelling",
   "saleCancelConfirm": "The items go back into stock. Give {amount} back to the customer.",
   "@saleCancelConfirm": { "placeholders": { "amount": { "type": "String" } } },
-  "saleCancelDone": "Sale cancelled. The items are back in stock."
+  "saleCancelDone": "Sale cancelled. The items are back in stock.",
+
+  "saleDoneTitle": "Sale complete",
+  "saleDoneGiveChange": "Give change",
+  "saleDoneNoChange": "No change to give",
+  "saleDoneNewSale": "New sale",
+  "receiptSharePdf": "Receipt (PDF)",
+  "receiptShareImage": "Receipt (picture)",
+  "receiptShareFailed": "Could not share the receipt: {error}",
+  "@receiptShareFailed": { "placeholders": { "error": { "type": "String" } } },
+  "receiptPhone": "Tel: {phone}",
+  "@receiptPhone": { "placeholders": { "phone": { "type": "String" } } },
+  "receiptKraPin": "KRA PIN: {pin}",
+  "@receiptKraPin": { "placeholders": { "pin": { "type": "String" } } },
+  "receiptVatLine": "VAT {code} {rate}: {amount}",
+  "@receiptVatLine": {
+    "placeholders": { "code": { "type": "String" }, "rate": { "type": "String" }, "amount": { "type": "String" } }
+  },
+  "receiptPricesIncludeVat": "Prices include VAT",
+
+  "receiptDetailsLabel": "Receipt details",
+  "receiptDetailsHint": "Printed on every receipt. All optional.",
+  "shopPhoneLabel": "Phone",
+  "shopLocationLabel": "Location (street, town)",
+  "shopKraPinLabel": "KRA PIN",
+  "receiptFooterLabel": "Message at the bottom of receipts"
 }

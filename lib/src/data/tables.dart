@@ -34,6 +34,16 @@ class ShopSettingsTable extends Table {
   BlobColumn get logo => blob().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
+  // v4: printed on receipts (all optional).
+  TextColumn get phone => text().withLength(max: 20).nullable()();
+  TextColumn get location => text().withLength(max: 80).nullable()();
+
+  /// KRA PIN, e.g. P051234567X (format VERIFY AGAINST OFFICIAL DOCS: KRA iTax PIN format).
+  TextColumn get kraPin => text().withLength(max: 11).nullable()();
+
+  /// Last line on every receipt, e.g. "Goods once sold are not returnable".
+  TextColumn get receiptFooter => text().withLength(max: 120).nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }

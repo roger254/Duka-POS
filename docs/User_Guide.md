@@ -96,6 +96,9 @@ Open **Staff** from the home screen.
 
 Open **Shop settings** to change the shop name, theme colour or logo, then tap **Save**.
 
+**Receipt details** (all optional) are printed at the top and bottom of every receipt: **phone**, **location**,
+**KRA PIN** (looks like P051234567X), and a **message** for the bottom (e.g. *Karibu tena*).
+
 ---
 
 ## 6. Barcode scanner
@@ -172,7 +175,11 @@ Open **Sell**. The search box is always ready for the scanner.
    The sale is still allowed, because the goods are in the customer's hand, but tell the owner: the count needs checking.
 4. Tap **Cash**. Type the amount the customer gave you, or tap a quick button (**Exact**, 500, 1,000…).
    The app shows the **change**. Tap **Complete sale**.
-5. Give the change shown in the message. The screen is ready for the next customer.
+5. The **Sale complete** window shows the **change** in large numbers. Give it to the customer.
+6. If the customer wants a receipt, tap **Receipt (picture)** and choose **WhatsApp** (or tap **Receipt (PDF)**
+   for email or saving). Then tap **New sale** (or press Enter).
+
+You can also send a receipt later: open **Sales**, tap the sale, then tap a receipt button.
 
 Prices already **include VAT**; the total shows how much of it is VAT.
 
