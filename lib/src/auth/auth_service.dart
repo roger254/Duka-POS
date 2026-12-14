@@ -241,6 +241,17 @@ class StaffService {
         .write(UsersCompanion(pinHash: Value(hash)));
   }
 
+  /// Everyone may choose their own screen language; nobody else's.
+  /// Returns the updated user so the caller can refresh the session.
+  Future<User> setOwnLanguage(Session actor, String? languageCode) async {
+    if (languageCode != null && !const {'en', 'sw'}.contains(languageCode)) {
+      throw const AuthInputException('Unsupported language.');
+    }
+    await (_db.update(_db.users)..where((u) => u.id.equals(actor.user.id)))
+        .write(UsersCompanion(languageCode: Value(languageCode)));
+    return _get(actor.user.id);
+  }
+
   Future<User> _get(int userId) =>
       (_db.select(_db.users)..where((u) => u.id.equals(userId))).getSingle();
 

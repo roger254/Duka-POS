@@ -25,6 +25,15 @@ class SessionNotifier extends Notifier<Session?> {
   void signIn(Session session) => state = session;
 
   void signOut() => state = null;
+
+  /// Replace the logged-in user's row (e.g. after changing their language),
+  /// keeping the same permissions.
+  void updateUser(User user) {
+    final current = state;
+    if (current != null && current.user.id == user.id) {
+      state = Session(user: user, permissions: current.permissions);
+    }
+  }
 }
 
 final sessionProvider = NotifierProvider<SessionNotifier, Session?>(SessionNotifier.new);
