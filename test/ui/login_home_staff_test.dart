@@ -52,6 +52,26 @@ void main() {
     await closeApp(tester, db);
   });
 
+  testWidgets('a barcode scanned into the PIN pad is ignored, not counted as a wrong PIN', (tester) async {
+    final db = memoryDb();
+    final ids = await tester.runAsync(() => seedShop(db));
+    await pumpApp(tester, db);
+    await tapKey(tester, 'login-user-${ids!.cashierId}');
+
+    // USB scanner = keyboard: 13 digits of an EAN-13, then Enter.
+    for (final ch in '6001234567890'.split('')) {
+      await tester.sendKeyEvent(LogicalKeyboardKey(LogicalKeyboardKey.digit0.keyId + int.parse(ch)));
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('That looked like a barcode scan, not a PIN. Type your PIN.'), findsOneWidget);
+
+    // Still 5 attempts: the first real wrong PIN leaves 4.
+    await typePin(tester, '9999');
+    expect(find.text('Wrong PIN. 4 attempts left.'), findsOneWidget);
+    await closeApp(tester, db);
+  });
+
   testWidgets('owner adds a storekeeper from the Staff screen', (tester) async {
     final db = memoryDb();
     final ids = await tester.runAsync(() => seedShop(db));

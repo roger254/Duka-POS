@@ -111,9 +111,21 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
     if (created != null && mounted) _select(created);
   }
 
+  /// 8+ digits with no decimal point is a barcode (EAN-8, EAN-13, UPC...), not a quantity.
+  static final _looksScanned = RegExp(r'^\d{8,}$');
+
   Future<void> _receive() async {
     final v = _selected;
     if (v == null) return;
+    // The cursor sits in the quantity box after picking a product. If the next item
+    // is scanned straight away, the scanner types its barcode HERE. Treat that as
+    // "switch to the scanned product" instead of receiving 6 trillion units.
+    final typed = _qty.text.trim();
+    if (_looksScanned.hasMatch(typed)) {
+      _qty.clear();
+      await _onSubmitted(typed);
+      return;
+    }
     final qty = Quantity.tryParse(_qty.text);
     if (qty == null || !qty.isPositive) return showMessage(context, 'Enter how many came in.');
     Money? cost;

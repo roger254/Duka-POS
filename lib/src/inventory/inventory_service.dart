@@ -300,6 +300,7 @@ class InventoryService {
   }) async {
     _require(actor, Permission.stockIn);
     if (!quantity.isPositive) throw const UserInputException('Enter how many came in (more than 0).');
+    _checkSane(quantity);
     if (unitCost?.isNegative ?? false) throw const UserInputException('The buying price cannot be negative.');
     await _activeProduct(productId);
     await _db.into(_db.stockLedger).insert(
@@ -320,6 +321,7 @@ class InventoryService {
   Future<void> adjust(Session actor, int productId, Quantity delta, {required String reason}) async {
     _require(actor, Permission.adjustStock);
     if (delta.isZero) throw const UserInputException('Enter a quantity other than 0.');
+    _checkSane(delta.isNegative ? -delta : delta);
     final why = _optional(reason, 200, 'Reason');
     if (why == null) throw const UserInputException('Say why the stock is being adjusted.');
     await _activeProduct(productId);
@@ -332,6 +334,16 @@ class InventoryService {
         userId: Value(actor.user.id),
       ),
     );
+  }
+
+  /// Largest single stock movement accepted. Mainly catches a barcode accidentally
+  /// scanned into a quantity box ("6001234567890 pc").
+  static const Quantity maxMovement = Quantity.units(100000);
+
+  static void _checkSane(Quantity q) {
+    if (q > maxMovement) {
+      throw UserInputException('${q.format()} looks wrong. One entry can be at most ${maxMovement.format()}.');
+    }
   }
 
   Future<Product> _activeProduct(int productId) async {

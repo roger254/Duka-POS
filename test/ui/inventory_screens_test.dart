@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fakes.dart';
 import '../support/test_app.dart';
 
-/// Adds "Bulb 9W" (reorder at 5) with 3 in stock, as the owner.
+/// Adds "Bulb 9W" (reorder at 5, 3 in stock) and "Socket double" (no stock), as the owner.
 Future<int> seedBulb(AppDatabase db, int ownerId) async {
   final inv = InventoryService(db);
   final user = await (db.select(db.users)..where((u) => u.id.equals(ownerId))).getSingle();
@@ -22,10 +22,19 @@ Future<int> seedBulb(AppDatabase db, int ownerId) async {
       taxClassId: (await inv.defaultTaxClass()).id,
       sellPrice: Money.shillings(150),
       reorderLevel: Quantity.units(5),
-      barcodes: ['6001111'],
+      barcodes: ['6001111000017'],
     ),
   );
   await inv.stockIn(owner, id, Quantity.units(3));
+  await inv.createProduct(
+    owner,
+    ProductInput(
+      name: 'Socket double',
+      taxClassId: (await inv.defaultTaxClass()).id,
+      sellPrice: Money.shillings(350),
+      barcodes: ['6002222000014'],
+    ),
+  );
   return id;
 }
 
@@ -87,6 +96,30 @@ void main() {
 
     final ledger = await db.select(db.stockLedger).getSingle();
     expect((ledger.qtyDeltaMilli, ledger.reference), (12000, 'DN-7'));
+    await closeApp(tester, db);
+  });
+
+  testWidgets('stock in: scanning the next item into the quantity box switches product', (tester) async {
+    final db = memoryDb();
+    final ids = await tester.runAsync(() => seedShop(db));
+    final bulbId = await tester.runAsync(() => seedBulb(db, ids!.ownerId));
+    await pumpApp(tester, db);
+    await loginAs(tester, ids!.ownerId, '2580');
+    await tapKey(tester, 'tile-stock-in');
+
+    await tester.enterText(find.byKey(const Key('scan-search')), 'Bulb');
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'stockin-pick-$bulbId');
+    expect(find.text('In stock now: 3 pc'), findsOneWidget);
+
+    // Scanner types the NEXT item's EAN-13 into the focused quantity box + Enter.
+    await tester.enterText(find.byKey(const Key('stockin-qty')), '6002222000014');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Socket double'), findsOneWidget); // switched product
+    expect(find.text('In stock now: 0 pc'), findsOneWidget);
+    expect(await db.select(db.stockLedger).get(), hasLength(1)); // only the seeded 3 bulbs
     await closeApp(tester, db);
   });
 

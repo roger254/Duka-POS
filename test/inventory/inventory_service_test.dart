@@ -160,6 +160,15 @@ void main() {
     test('validation and permissions', () async {
       final id = await inv.createProduct(owner, cable());
       await expectLater(inv.stockIn(owner, id, Quantity.zero), throwsA(isA<UserInputException>()));
+      // A barcode scanned into a quantity box must never become stock.
+      await expectLater(
+        inv.stockIn(owner, id, Quantity.units(6001234567890)),
+        throwsA(isA<UserInputException>().having((e) => e.message, 'message', contains('looks wrong'))),
+      );
+      await expectLater(
+        inv.adjust(owner, id, -Quantity.units(200000), reason: 'x'),
+        throwsA(isA<UserInputException>()),
+      );
       await expectLater(inv.adjust(owner, id, Quantity.units(1), reason: '  '), throwsA(isA<UserInputException>()));
 
       final storekeeper = await staff('Wanjiru', RolePreset.storekeeper.permissions);
