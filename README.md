@@ -11,6 +11,22 @@ KRA eTIMS filing, owner metrics and customer chat.
 Start reading at [docs/Guide.md](docs/Guide.md). Secrets: [docs/Secrets.md](docs/Secrets.md).
 Accounts and costs: [docs/Accounts.md](docs/Accounts.md).
 
+## Branches
+
+```
+feature/<name> ──PR──► development ──PR──► main ──PR──► release
+ (all coding)          (untested,          (tested;     (customer
+                        for testers)        TEST app)    release)
+```
+
+| Branch | What runs on push | Output |
+|---|---|---|
+| `feature/*`, `development` | `ci.yml` (analyze + tests) | pass/fail only |
+| `main` | `test-build.yml` (CI + Windows zip + Android APK) | pre-release `test-v<ver>-b<run>` |
+| `release` | `release.yml` (CI + Android APK/AAB, Windows, macOS) | release + tag `v<ver>` (fails if tag exists: bump `version:` in pubspec.yaml) |
+
+Rules: never commit directly to `development`, `main` or `release`; one small commit per sub-step.
+
 ## Quick commands
 
 ```bash
