@@ -45,7 +45,8 @@ You only see the buttons you are allowed to use. A cashier, for example, sees **
 
 | Button | Who sees it | Status |
 |---|---|---|
-| Sell | "Make sales" | *(coming soon — Phase 2)* |
+| Sell | "Make sales" | Available (cash; M-Pesa coming in Phase 2) |
+| Sales | "Make sales" | Available |
 | Products | "Add and edit products" | Available |
 | Receive stock | "Receive stock" | Available |
 | Stock levels | "View stock levels" | Available |
@@ -160,7 +161,36 @@ Nothing is ever erased. A correction is a new line in the history, so the owner 
 
 ---
 
-## 10. Where is my data?
+## 10. Selling ("Make sales")
+
+Open **Sell**. The search box is always ready for the scanner.
+1. **Scan** each item. Scanning the same item again adds one more.
+   Without a barcode: type part of the name and tap the product.
+2. To change a quantity (e.g. 2.5 m of cable), **tap the line**, type the quantity and tap **Save**.
+   Quantity **0** or the **✕** removes the item. The 🛒 button at the top clears the whole sale.
+3. A **red line** ("Only 2 pc in stock") means the stock count is lower than what you're selling.
+   The sale is still allowed, because the goods are in the customer's hand, but tell the owner: the count needs checking.
+4. Tap **Cash**. Type the amount the customer gave you, or tap a quick button (**Exact**, 500, 1,000…).
+   The app shows the **change**. Tap **Complete sale**.
+5. Give the change shown in the message. The screen is ready for the next customer.
+
+Prices already **include VAT**; the total shows how much of it is VAT.
+
+---
+
+## 11. Sales and cancelling a sale
+
+Open **Sales** to see today's sales: number, time, cashier, items and amount. Use **‹ ›** to see other days.
+The line at the top shows the number of sales and the day's total. Cancelled sales stay in the list (crossed out)
+but are not counted. Tap a sale to see its items, VAT, and the cash received and change given.
+
+**Cancelling** (needs "Cancel sales and refund"; Managers have it): open the sale, tap **Cancel sale**, type the
+**reason** and confirm. The items go **back into stock** and you give the money back to the customer.
+The sale is never erased: it shows who cancelled it, and why.
+
+---
+
+## 12. Where is my data?
 
 Everything is saved **on this device**. Nothing needs the internet yet.
 Backups are coming in Phase 6. Until then, **do not uninstall the app**: uninstalling deletes the shop data.

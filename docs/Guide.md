@@ -127,7 +127,7 @@ Local Android builds need JDK 17+. Android Studio's bundled JDK works; the `java
 
 ---
 
-## Part 1: Inventory, login, permissions (Phase 1, in progress)
+## Part 1: Inventory, login, permissions (Phase 1, v0.2.0)
 
 Phase 1 replaces the Hello screen with: first-run shop setup → staff login → a home screen that only shows
 what you're allowed to do. Products, stock-in and scanning come next.
@@ -226,5 +226,39 @@ same idea as Flyway/Alembic numbered migrations in Java/Python.
 
 ---
 
+## Part 2: Checkout and payments (Phase 2)
+
+### 2.1 Cash sales (Phase 2a, `lib/src/sales/`)
+
+1. **Schema v3** (`tables.dart`, `database.dart`): `sales` (header: status, cashier, total, VAT, times, cancel info),
+   `sale_lines` (a *snapshot* of name, unit, price, tax code and rate at the moment of sale), `payments`.
+   Lines and payments get the same append-only triggers as the stock ledger. Two foreign keys from `sales` to
+   `users` (cashier, canceller) need `@ReferenceName`, or Drift can't name the reverse lookups.
+   The upgrade step is `if (from < 3) { createTable(...) }`, with its own v2→v3 test.
+2. **`sales_service.dart`**:
+   - `Cart` / `CartLine` are immutable values: `add` returns a *new* cart (like Java records or Python frozen
+     dataclasses). That makes the Riverpod `CartNotifier` trivial: `state = state.add(p)`.
+   - `checkoutCash` re-reads every product **inside the transaction**, so the price saved is the price in the
+     database right now, not what a screen cached. Sale, lines, payment and `-qty` ledger lines are written in
+     **one** `transaction`: if anything throws, SQLite rolls everything back (Java `@Transactional`, Python
+     `with conn:`).
+   - VAT is worked out **per line** and then added up (VERIFY AGAINST OFFICIAL DOCS: KRA eTIMS VSCU specification,
+     per-line vs per-receipt rounding, before Phase 3).
+   - `cancelSale` changes only the sale header (status, who, why) and writes `+qty` ledger lines with reason
+     `saleCancelled`. Lines and payments are untouched, so history is complete.
+   - Stock may go negative: refusing a sale because the count is wrong would only make cashiers skip the till.
+3. **`sales_providers.dart`**: `cartProvider` watches the logged-in user's id, so locking the till resets the cart.
+   `salesOfDayProvider` is a family keyed by `DateTime` (a value type, so the same day shares one query).
+4. **Screens**: `sell_screen.dart` (scan field keeps focus; `_QuantityDialog` and `CashPaymentDialog` are
+   `State` classes that *own* their `TextEditingController`. Disposing a controller right after `showDialog`
+   returns crashes, because the dialog is still drawn while it animates closed). `sales_screen.dart`: day list,
+   details, `CancelSaleDialog`.
+5. **Scanner guard**: the cash box treats 8+ digits as a scan (`looksScanned`), like the stock-in quantity box.
+
+Tests: `test/sales/sales_service_test.dart` (maths, atomicity, snapshot, permissions, cancel),
+`test/ui/sell_screen_test.dart`, `test/ui/sales_screen_test.dart`. `test/support/seed_products.dart` is shared.
+
+---
+
 ## Later parts
-Phase 2 checkout & M-Pesa → Phase 3 KRA → … → Shipping to the customer.
+Phase 2b M-Pesa → 2c receipts → Phase 3 KRA → … → Shipping to the customer.
