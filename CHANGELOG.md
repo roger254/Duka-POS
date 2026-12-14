@@ -13,6 +13,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   steps skip themselves), `deploy-hub.yml` (manual SSH deploy with pinned host key + health check).
 - Docs: `docs/Guide.md`, `docs/Secrets.md`, `docs/Accounts.md`, task tracker `Duka_POS_Task_List.xlsx`.
 
-### Pending in Phase 0
-- Flutter project (`flutter create`) for Windows, macOS, Android (minSdk 24), iOS 13; Riverpod,
-  Drift, Dio; Hello World screen and widget test. Blocked until the local Flutter SDK runs.
+- Flutter app (Flutter 3.47.5 / Dart 3.13.4) for Windows, macOS 12, Android API 24, iOS 15:
+  Riverpod 3.5, Drift 2.36, Dio 5.11, path_provider, English + draft Swahili translations,
+  Hello screen showing the build version (`--dart-define=DUKA_VERSION`), 3 tests.
+- Stricter analyzer settings; `.gitattributes` for consistent line endings.
+
+### Changed
+- CI pins Flutter 3.47.5 and uses the latest major versions of all GitHub Actions (Node 20 deprecation).
+- Dropped `--delete-conflicting-outputs`: removed in build_runner 2.17.
+- Release builds derive build-name `x.y.z` and display version from the tag.
+
+### Known gaps
+- iOS minimum is 15.0 (Flutter 3.47 floor), not 13 as planned.
+- Android release builds are signed with the debug key until the upload keystore is wired in.

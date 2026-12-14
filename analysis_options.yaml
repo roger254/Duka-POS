@@ -1,0 +1,27 @@
+# Analyzer and lint settings for `flutter analyze` (and the IDE's live warnings).
+# Base set: package:flutter_lints. We add stricter checks because this app handles money.
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  language:
+    strict-casts: true      # no silent `dynamic` -> T casts
+    strict-inference: true  # complain when a type can't be inferred
+    strict-raw-types: true  # no `List` without `<T>`
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - windows/**
+    - macos/**
+    - "**/*.g.dart"                       # build_runner output (Drift etc.)
+    - lib/l10n/app_localizations*.dart    # gen-l10n output
+
+linter:
+  rules:
+    - prefer_single_quotes
+    - prefer_final_locals
+    - always_declare_return_types
+    - avoid_dynamic_calls
+    - unawaited_futures
+    - directives_ordering
+    - avoid_print

@@ -14,11 +14,12 @@ Accounts and costs: [docs/Accounts.md](docs/Accounts.md).
 ## Quick commands
 
 ```bash
-# Client
-flutter pub get
-dart run build_runner build --delete-conflicting-outputs
+# Client (Flutter 3.47.5 / Dart 3.13.4)
+flutter pub get                 # also generates translations from lib/l10n/*.arb
+dart run build_runner build     # code generation (Drift etc.)
 flutter analyze
 flutter test
+flutter run -d windows          # or: -d macos / an Android device id
 
 # Hub
 cd hub
