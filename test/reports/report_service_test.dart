@@ -184,6 +184,28 @@ void main() {
       expect(top.map((p) => p.name), isNot(contains('Item 1')));
     });
 
+    test('trend per day, busy hours and change against the week before', () async {
+      // Week of Mon 7 Dec 2026. Tue 9:15 and Tue 18:40, Fri 18:05; the week before has one sale.
+      final week = ReportPeriod.containing(ReportRange.week, DateTime(2026, 12, 7));
+      await moveTo(await cash(cashier, const Cart().add(bulb)), DateTime(2026, 12, 8, 9, 15));
+      await moveTo(await cash(cashier, const Cart().add(bulb)), DateTime(2026, 12, 8, 18, 40));
+      await moveTo(await cash(cashier, const Cart().add(cable)), DateTime(2026, 12, 11, 18, 5));
+      await moveTo(await cash(cashier, const Cart().add(bulb, Quantity.units(2))), DateTime(2026, 12, 3, 12));
+
+      final r = await reports.salesReport(owner, week);
+      expect(r.trend.map((m) => m.cents), [0, 30000, 0, 0, 12000, 0, 0]);
+      expect(r.busyHours[1][9], 1); // Tuesday 9:00
+      expect(r.busyHours[1][18] + r.busyHours[4][18], 2); // evenings
+      expect((r.previousTotal, r.previousSaleCount), (Money.shillings(300), 1));
+      expect(r.totalChange, closeTo(0.4, 1e-9)); // 420 vs 300
+      expect(r.countChange, 2.0); // 3 vs 1
+
+      final day = await reports.salesReport(owner, ReportPeriod.containing(ReportRange.day, DateTime(2026, 12, 8)));
+      expect(day.trend, hasLength(24));
+      expect(day.trend[18].cents, 15000);
+      expect(day.totalChange, isNull); // nothing the day before
+    });
+
     test('needs the reports permission', () async {
       expect(() => reports.salesReport(cashier, today), throwsA(isA<PermissionDenied>()));
       expect((await reports.salesReport(manager, today)).isEmpty, isTrue);
