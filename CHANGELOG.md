@@ -27,6 +27,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - All screens in English and Kiswahili (draft); each person picks a language in the account menu,
   remembered per user (`users.language_code`). Test guards that both translation files stay in sync.
 
+### Fixed
+- Changing language crashed (`no such column: language_code`) on databases created before the language
+  feature. Schema is now v2 with a migration that adds the column; existing shops and staff are kept.
+
 ### Removed
 - Phase 0 Hello screen.
 

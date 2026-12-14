@@ -211,7 +211,14 @@ User-facing instructions for shop staff are in **`docs/User_Guide.md`**.
   both read correctly.
 - **`ui/labels.dart`**: `context.l10n` shortcut, plus translated names for database enums (permissions, roles,
   ledger reasons, colours). The database stores the stable English *name*; only the display is translated.
-- **Per-person language**: `users.language_code`, set from the account menu (`StaffService.setOwnLanguage`).
+- **Per-person language**: `users.language_code` (added in schema **v2**), set from the account menu
+  (`StaffService.setOwnLanguage`).
+
+**Migrations, the lesson learned.** I first added `language_code` by editing schema v1 in place. Any database
+already created with v1 (like the owner's local test shop) then crashed with "no such column". The rule now has
+no exceptions: every schema change bumps `schemaVersion` and adds an `if (from < N)` step in `onUpgrade`.
+`test/data/database_test.dart` builds a v1-shaped file and checks it upgrades with its data intact. It's the
+same idea as Flyway/Alembic numbered migrations in Java/Python.
   `DukaPosApp` uses the logged-in person's language, otherwise the device's.
 - **`test/l10n_test.dart`** fails if a Swahili key or placeholder is missing.
 - Known gaps: messages thrown by services (`UserInputException`) are still English. Translating them needs
