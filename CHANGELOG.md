@@ -2,7 +2,28 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/).
 
-## [Unreleased] - Phase 0 (target tag v0.1.0-alpha)
+## [Unreleased] - Phase 1 (target v0.2.0)
+
+### Added
+- `Money` (integer cents) and `Quantity` (thousandths) types with exact parsing/formatting.
+- Drift database v1: tax classes (default B = VAT 16 %), products, barcodes, append-only stock ledger
+  (UPDATE/DELETE refused by triggers), users, per-user permissions, shop settings.
+- Shop setup wizard: shop name, theme colour (8 choices), optional logo, owner name + PIN.
+- Staff login with PIN keypad (touch and physical keyboard); bcrypt PIN hashes; lockout after 5 wrong PINs
+  (30 s, doubling to 5 min).
+- Home screen showing only permitted features; lock button; change own PIN.
+- Staff screen: add staff, role presets (Cashier, Storekeeper, Manager), per-permission ticks, reset PIN,
+  deactivate/reactivate. Shop settings screen.
+- `docs/User_Guide.md` for onboarding shop staff.
+
+### Removed
+- Phase 0 Hello screen.
+
+### Known gaps
+- New screens are English-only (translation pass pending).
+- Permission changes apply at the person's next login.
+
+## [0.1.0-alpha] - Phase 0
 
 ### Added
 - Repository layout, `.gitignore` covering secrets, Flutter, Android, iOS and Python.

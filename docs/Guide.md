@@ -108,7 +108,7 @@ Read in this order:
    and tests can replace with `overrideWithValue`.
 6. **`lib/src/app.dart`**: `DukaPosApp` builds `MaterialApp` (theme, translations, first screen). `const` constructors
    let Flutter skip rebuilding unchanged widgets. The optional `locale` lets tests force a language.
-7. **`lib/src/hello_screen.dart`**: a `ConsumerWidget`, a widget that can `ref.watch` providers and rebuilds when
+7. **`lib/src/hello_screen.dart`** *(removed in Phase 1; replaced by the setup/login/home screens)*: a `ConsumerWidget`, a widget that can `ref.watch` providers and rebuilds when
    they change (like an observer in Java, but wired automatically).
 8. **`test/app_test.dart`**: `testWidgets` builds the app in a fake screen (no device needed), `pumpAndSettle`
    waits for animations, and `find.text` plus `expect` check what's shown. The last test uses a `ProviderContainer`
@@ -127,5 +127,65 @@ Local Android builds need JDK 17+. Android Studio's bundled JDK works; the `java
 
 ---
 
+## Part 1: Inventory, login, permissions (Phase 1, in progress)
+
+Phase 1 replaces the Hello screen with: first-run shop setup → staff login → a home screen that only shows
+what you're allowed to do. Products, stock-in and scanning come next.
+
+### 1.1 Money and quantities (`lib/src/core/`)
+
+1. **`fixed_point.dart`**: parses "1,234.50" into an integer number of hundredths (or thousandths) without
+   ever using `double`. Doubles can't store 0.1 exactly; in money code that slowly creates or loses cents.
+2. **`money.dart`**: `extension type const Money._(int cents)`. An *extension type* is a compile-time wrapper:
+   at runtime it's a plain `int` (zero cost), but the compiler won't let you pass a `Money` where a `Quantity`
+   is expected. Java needs a whole class for that; Python has `NewType`, which is the closest match.
+   `timesQuantity` multiplies cents by milli-units and rounds half away from zero.
+3. **`quantity.dart`**: the same idea in thousandths, so you can sell 1.5 m of cable or 0.25 kg.
+
+### 1.2 The database (`lib/src/data/`)
+
+1. **`tables.dart`**: Drift tables are Dart classes; `build_runner` generates `database.g.dart` (git-ignored)
+   with the row classes (`Product`, `User`…) and "companions" (insert/update objects where every field is optional).
+   `check(...)` constraints make SQLite itself refuse bad data (negative prices, zero ledger rows).
+   Enums are stored **by name**, so never rename a `Permission` or `LedgerReason` value once released.
+2. **`database.dart`**: `schemaVersion` + `onCreate` (tables, append-only triggers on `stock_ledger`,
+   tax-class seed: **B = VAT 16 %** is the default). `beforeOpen` turns on foreign keys; SQLite leaves them off by default.
+3. **`connection.dart`**: stores the DB under the OS "application support" folder, not Documents.
+4. **`database_provider.dart`**: one shared DB for the app. Tests swap in an in-memory DB.
+
+### 1.3 Shop settings and login (`lib/src/shop/`, `lib/src/auth/`)
+
+1. **`permission.dart`**: the list of things a person can be allowed to do, plus role presets.
+2. **`pin_hasher.dart`**: bcrypt hashing on a background isolate (`Isolate.run`; like a thread, but with no
+   shared memory), so the UI doesn't freeze for ~0.2 s. `validatePin` refuses `1111` and `1234`-style PINs.
+3. **`session.dart`**: `Session` = who is logged in. `SessionNotifier` is a Riverpod `Notifier`:
+   set `state` and every widget that watches it rebuilds.
+4. **`auth_service.dart`**: `completeSetup` writes the shop and the owner in **one transaction**. `login` returns a
+   *sealed* `LoginResult`; the screen's `switch` must handle every case or it won't compile. `StaffService` checks
+   the *actor's* permission on every call, so hiding a button is never the only protection.
+5. **`shop_settings_repository.dart`**: name, theme colour, logo (stored as bytes in the DB, max 1 MB).
+
+### 1.4 Screens
+
+- **`app.dart` → `AppGate`**: one `switch` decides the screen. No settings yet → `SetupWizard`; nobody
+  logged in → `LoginScreen`; otherwise → `HomeScreen`. Locking the till pops any open screens.
+  The app theme is rebuilt from the saved colour, so a change shows immediately.
+- **`pin_pad.dart`**: a `StatefulWidget` keypad. `Focus(onKeyEvent: ...)` also accepts the physical keyboard.
+- **`setup_wizard.dart`**, **`login_screen.dart`**, **`home/home_screen.dart`**, **`staff_screen.dart`**,
+  **`shop_settings_screen.dart`**: `ConsumerStatefulWidget`s. A `TextEditingController` holds a field's text
+  and must be disposed, like closing a Java stream.
+- **`ui/common.dart`**: `runGuarded` turns `AuthInputException` and `PermissionDenied` into a message bar
+  instead of a crash.
+
+Widget tests (`test/app_test.dart`, `test/ui/`) run the **real app** against an in-memory DB with a fake
+(instant) PIN hasher. They tap buttons by `Key` and check what's on screen. See `test/support/test_app.dart`.
+
+User-facing instructions for shop staff are in **`docs/User_Guide.md`**.
+
+Screen text is English-only for now. Moving it into the `.arb` translation files is a planned pass
+before v0.2.0 (only the version label is translated today).
+
+---
+
 ## Later parts
-Phase 1 inventory → Phase 2 checkout & M-Pesa → Phase 3 KRA → … → Shipping to the customer.
+Phase 2 checkout & M-Pesa → Phase 3 KRA → … → Shipping to the customer.
