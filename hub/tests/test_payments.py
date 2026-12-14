@@ -256,3 +256,33 @@ def test_status_asks_safaricom_when_no_callback_arrives(hub):
 )
 def test_phone_numbers_are_normalised(raw, expected):
     assert normalise_phone(raw) == expected
+
+
+def test_late_callback_fills_receipt_after_query_settled_it(hub):
+    # Seen live in the sandbox 2026-12-14: the query answered first, with no receipt.
+    request_id = push(hub).json()["request_id"]
+    hub["conn"].execute("UPDATE stk_requests SET created_at = '2026-01-01T00:00:00Z'")
+    hub["safaricom"].query_response = (200, {"ResultCode": "0", "ResultDesc": "ok"})
+    url = f"/v1/payments/stk/{request_id}"
+    first = hub["client"].get(url, headers=hub["headers"]).json()
+    assert (first["status"], first["mpesa_receipt"]) == ("paid", None)
+
+    callback = f"/v1/payments/callback/{hub['secret']}"
+    hub["client"].post(callback, json=callback_body("ws_CO_191220191020363925", 0))
+    later = hub["client"].get(url, headers=hub["headers"]).json()
+    assert (later["status"], later["mpesa_receipt"], later["paid_amount"]) == (
+        "paid",
+        "NLJ7RT61SV",
+        650,
+    )
+
+
+def test_conflicting_late_callback_is_kept_not_applied(hub):
+    request_id = push(hub).json()["request_id"]
+    callback = f"/v1/payments/callback/{hub['secret']}"
+    hub["client"].post(callback, json=callback_body("ws_CO_191220191020363925", 1032))
+    hub["client"].post(callback, json=callback_body("ws_CO_191220191020363925", 0))
+    status = hub["client"].get(f"/v1/payments/stk/{request_id}", headers=hub["headers"]).json()
+    assert (status["status"], status["mpesa_receipt"]) == ("cancelled", None)
+    kept = hub["conn"].execute("SELECT checkout_request_id FROM unmatched_payments").fetchall()
+    assert [r[0] for r in kept] == ["ws_CO_191220191020363925"]

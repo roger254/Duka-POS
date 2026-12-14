@@ -198,26 +198,52 @@ class Payments:
             for item in ((stk.get("CallbackMetadata") or {}).get("Item") or [])
             if isinstance(item, dict)
         }
-        self._finish(row["id"], code, str(stk.get("ResultDesc", "")), meta)
-
-    def _finish(self, request_id: int, code: int, desc: str, meta: dict) -> None:
-        status = "paid" if code == 0 else "cancelled" if code in CANCELLED_CODES else "failed"
-        # Only a pending request changes: a repeated or late callback can't overwrite
-        # a final answer (Safaricom may send the same callback more than once).
-        self.conn.execute(
-            """UPDATE stk_requests SET status = ?, result_code = ?, result_desc = ?,
-                 mpesa_receipt = ?, paid_amount = ?, paid_phone = ?, updated_at = ?
-               WHERE id = ? AND status = 'pending'""",
+        if self._finish(row["id"], code, str(stk.get("ResultDesc", "")), meta):
+            return
+        # Already final (e.g. settled by a status query before this callback arrived).
+        # Same outcome: fill in the receipt details the query can't give us.
+        # Different outcome: never overwrite, keep it for the owner to look at.
+        filled = self.conn.execute(
+            """UPDATE stk_requests SET mpesa_receipt = COALESCE(mpesa_receipt, ?),
+                 paid_amount = COALESCE(paid_amount, ?), paid_phone = COALESCE(paid_phone, ?)
+               WHERE id = ? AND status = ?""",
             (
-                status,
-                code,
-                desc[:200],
                 _text(meta.get("MpesaReceiptNumber")),
                 _int(meta.get("Amount")),
                 _text(meta.get("PhoneNumber")),
-                _now(),
-                request_id,
+                row["id"],
+                _status_for(code),
             ),
+        ).rowcount
+        if not filled:
+            self.conn.execute(
+                """INSERT INTO unmatched_payments (shop_id, checkout_request_id, body)
+                   VALUES (?, ?, ?)""",
+                (shop["id"], checkout_id, json.dumps(body)[:20_000]),
+            )
+
+    def _finish(self, request_id: int, code: int, desc: str, meta: dict) -> bool:
+        """Settles a pending request. Returns False if it was already final."""
+        status = _status_for(code)
+        # Only a pending request changes: a repeated or late callback can't overwrite
+        # a final answer (Safaricom may send the same callback more than once).
+        return (
+            self.conn.execute(
+                """UPDATE stk_requests SET status = ?, result_code = ?, result_desc = ?,
+                 mpesa_receipt = ?, paid_amount = ?, paid_phone = ?, updated_at = ?
+               WHERE id = ? AND status = 'pending'""",
+                (
+                    status,
+                    code,
+                    desc[:200],
+                    _text(meta.get("MpesaReceiptNumber")),
+                    _int(meta.get("Amount")),
+                    _text(meta.get("PhoneNumber")),
+                    _now(),
+                    request_id,
+                ),
+            ).rowcount
+            == 1
         )
 
     # ------------------------------------------------------------------ helpers
@@ -271,6 +297,10 @@ class Payments:
             "mpesa_receipt": row["mpesa_receipt"],
             "paid_amount": row["paid_amount"],
         }
+
+
+def _status_for(code: int) -> str:
+    return "paid" if code == 0 else "cancelled" if code in CANCELLED_CODES else "failed"
 
 
 def _text(v) -> str | None:
