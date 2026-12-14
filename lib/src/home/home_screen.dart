@@ -11,6 +11,7 @@ import '../data/database.dart';
 import '../inventory/products_screen.dart';
 import '../inventory/stock_in_screen.dart';
 import '../inventory/stock_levels_screen.dart';
+import '../sales/sell_screen.dart';
 import '../shop/branding_widgets.dart';
 import '../shop/shop_settings_screen.dart';
 import '../ui/common.dart';
@@ -32,7 +33,7 @@ class _Tile {
 // `(l) => l.tileSell` is a small function (a lambda), so the title is looked up
 // in the current language each time the screen is drawn.
 final List<_Tile> _tiles = [
-  _Tile('sell', (l) => l.tileSell, Icons.point_of_sale, Permission.sell, comingInPhase: 2),
+  _Tile('sell', (l) => l.tileSell, Icons.point_of_sale, Permission.sell, open: SellScreen.new),
   _Tile('products', (l) => l.tileProducts, Icons.inventory_2_outlined, Permission.manageProducts, open: ProductsScreen.new),
   _Tile('stock-in', (l) => l.tileStockIn, Icons.local_shipping_outlined, Permission.stockIn, open: StockInScreen.new),
   _Tile('stock-levels', (l) => l.tileStockLevels, Icons.bar_chart, Permission.viewStockLevels, open: StockLevelsScreen.new),
