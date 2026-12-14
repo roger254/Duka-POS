@@ -1,0 +1,233 @@
+import 'package:drift/drift.dart';
+
+import '../auth/permission.dart';
+import '../auth/session.dart';
+import '../core/money.dart';
+import '../core/quantity.dart';
+import '../data/database.dart';
+
+/// Which slice of time a report covers.
+enum ReportRange { day, week, month }
+
+/// A period such as "Mon 15 Dec 2026", "the week of 15 Dec" or "December 2026".
+///
+/// [from] is inclusive, [to] exclusive, both local midnight. Weeks start on Monday.
+/// Built with DateTime(y, m, d) arithmetic (never by adding Durations), so
+/// month lengths and daylight-saving changes can't shift a boundary.
+class ReportPeriod {
+  ReportPeriod._(this.range, this.from, this.to);
+
+  /// The period of [range] that contains [day].
+  factory ReportPeriod.containing(ReportRange range, DateTime day) {
+    final d = DateTime(day.year, day.month, day.day);
+    return switch (range) {
+      ReportRange.day => ReportPeriod._(range, d, DateTime(d.year, d.month, d.day + 1)),
+      ReportRange.week => () {
+          final monday = DateTime(d.year, d.month, d.day - (d.weekday - DateTime.monday));
+          return ReportPeriod._(range, monday, DateTime(monday.year, monday.month, monday.day + 7));
+        }(),
+      ReportRange.month => ReportPeriod._(range, DateTime(d.year, d.month), DateTime(d.year, d.month + 1)),
+    };
+  }
+
+  final ReportRange range;
+  final DateTime from;
+  final DateTime to;
+
+  /// The last day inside the period (for labels like "15 – 21 Dec").
+  DateTime get lastDay => DateTime(to.year, to.month, to.day - 1);
+
+  /// The period [steps] before (negative) or after (positive) this one.
+  ReportPeriod shift(int steps) => switch (range) {
+        ReportRange.day => ReportPeriod.containing(range, DateTime(from.year, from.month, from.day + steps)),
+        ReportRange.week => ReportPeriod.containing(range, DateTime(from.year, from.month, from.day + 7 * steps)),
+        ReportRange.month => ReportPeriod.containing(range, DateTime(from.year, from.month + steps)),
+      };
+
+  bool contains(DateTime t) => !t.isBefore(from) && t.isBefore(to);
+
+  @override
+  bool operator ==(Object other) => other is ReportPeriod && other.range == range && other.from == from;
+
+  @override
+  int get hashCode => Object.hash(range, from);
+}
+
+/// Totals for one cashier.
+typedef CashierTotal = ({int userId, String name, int saleCount, Money total});
+
+/// One line of the best-sellers list.
+typedef ProductTotal = ({int productId, String name, String unit, Quantity quantity, Money total});
+
+/// Everything on the Reports screen for one period.
+///
+/// Rule (same as the Sales screen): a sale belongs to the period it was *started*
+/// in, and only **paid** sales count towards money totals. Cancelled and
+/// still-awaiting-M-Pesa sales are only counted, so the owner can see them.
+class SalesReport {
+  const SalesReport({
+    required this.period,
+    required this.saleCount,
+    required this.total,
+    required this.vat,
+    required this.cancelledCount,
+    required this.cancelledTotal,
+    required this.awaitingCount,
+    required this.byMethod,
+    required this.byCashier,
+    required this.topProducts,
+  });
+
+  final ReportPeriod period;
+  final int saleCount;
+
+  /// VAT-inclusive takings.
+  final Money total;
+
+  /// VAT contained in [total].
+  final Money vat;
+  final int cancelledCount;
+  final Money cancelledTotal;
+  final int awaitingCount;
+  final Map<PaymentMethod, Money> byMethod;
+
+  /// Highest takings first.
+  final List<CashierTotal> byCashier;
+
+  /// Up to [ReportService.topProductLimit], highest takings first.
+  final List<ProductTotal> topProducts;
+
+  bool get isEmpty => saleCount == 0 && cancelledCount == 0 && awaitingCount == 0;
+
+  /// Takings without VAT.
+  Money get netOfVat => total - vat;
+
+  /// Average paid sale, rounded down to the cent (zero when there are no sales).
+  Money get averageSale => saleCount == 0 ? Money.zero : Money.cents(total.cents ~/ saleCount);
+}
+
+/// Read-only figures for owners and managers. Needs [Permission.viewReports];
+/// reports cover every cashier (unlike the Sales screen, which a cashier sees
+/// only for their own sales).
+///
+/// The sums are done by SQLite (GROUP BY), not by loading every sale into Dart,
+/// so a busy month stays fast on a cheap phone.
+class ReportService {
+  ReportService(this._db);
+  final AppDatabase _db;
+
+  static const topProductLimit = 10;
+
+  /// The report for [period], recalculated whenever a sale, payment or product changes.
+  ///
+  /// How: a tiny query that "reads from" those tables is watched. Drift re-runs a
+  /// watched query (and emits) every time one of its tables is written, so each
+  /// emission is our cue to rebuild the report. `asyncMap` = map with an await,
+  /// one at a time, in order.
+  Stream<SalesReport> watchSalesReport(Session actor, ReportPeriod period) {
+    _require(actor);
+    final trigger = _db.customSelect(
+      'SELECT 1',
+      readsFrom: {_db.sales, _db.payments, _db.saleLines, _db.users, _db.products},
+    );
+    return trigger.watch().asyncMap((_) => salesReport(actor, period));
+  }
+
+  Future<SalesReport> salesReport(Session actor, ReportPeriod period) async {
+    _require(actor);
+    final s = _db.sales;
+    final inPeriod = s.createdAt.isBiggerOrEqualValue(period.from) & s.createdAt.isSmallerThanValue(period.to);
+    final paid = inPeriod & s.status.equalsValue(SaleStatus.paid);
+
+    // 1. Count and sum per status.
+    final count = s.id.count();
+    final total = s.totalCents.sum();
+    final vat = s.vatCents.sum();
+    final perStatus = await (_db.selectOnly(s)
+          ..addColumns([s.status, count, total, vat])
+          ..where(inPeriod)
+          ..groupBy([s.status]))
+        .get();
+    final byStatus = {
+      for (final r in perStatus)
+        SaleStatus.values.byName(r.read(s.status)!): (
+          count: r.read(count) ?? 0,
+          total: Money.cents(r.read(total) ?? 0),
+          vat: Money.cents(r.read(vat) ?? 0),
+        ),
+    };
+    final paidRow = byStatus[SaleStatus.paid];
+
+    // 2. Paid takings per payment method.
+    final p = _db.payments;
+    final amount = p.amountCents.sum();
+    final perMethod = await (_db.selectOnly(p).join([innerJoin(s, s.id.equalsExp(p.saleId), useColumns: false)])
+          ..addColumns([p.method, amount])
+          ..where(paid)
+          ..groupBy([p.method]))
+        .get();
+
+    // 3. Per cashier.
+    final u = _db.users;
+    final perCashier = await (_db.selectOnly(s).join([innerJoin(u, u.id.equalsExp(s.userId), useColumns: false)])
+          ..addColumns([u.id, u.name, count, total])
+          ..where(paid)
+          ..groupBy([u.id, u.name])
+          ..orderBy([OrderingTerm.desc(total), OrderingTerm.asc(u.name)]))
+        .get();
+
+    // 4. Best sellers by takings. The product's *current* name is shown, so a
+    //    renamed product appears once instead of under every old name.
+    final l = _db.saleLines;
+    final pr = _db.products;
+    final qty = l.qtyMilli.sum();
+    final lineTotal = l.lineTotalCents.sum();
+    final perProduct = await (_db.selectOnly(l).join([
+      innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false),
+      innerJoin(pr, pr.id.equalsExp(l.productId), useColumns: false),
+    ])
+          ..addColumns([pr.id, pr.name, pr.unit, qty, lineTotal])
+          ..where(paid)
+          ..groupBy([pr.id, pr.name, pr.unit])
+          ..orderBy([OrderingTerm.desc(lineTotal), OrderingTerm.asc(pr.name)])
+          ..limit(topProductLimit))
+        .get();
+
+    return SalesReport(
+      period: period,
+      saleCount: paidRow?.count ?? 0,
+      total: paidRow?.total ?? Money.zero,
+      vat: paidRow?.vat ?? Money.zero,
+      cancelledCount: byStatus[SaleStatus.cancelled]?.count ?? 0,
+      cancelledTotal: byStatus[SaleStatus.cancelled]?.total ?? Money.zero,
+      awaitingCount: byStatus[SaleStatus.awaitingPayment]?.count ?? 0,
+      byMethod: {
+        for (final r in perMethod)
+          PaymentMethod.values.byName(r.read(p.method)!): Money.cents(r.read(amount) ?? 0),
+      },
+      byCashier: [
+        for (final r in perCashier)
+          (
+            userId: r.read(u.id)!,
+            name: r.read(u.name)!,
+            saleCount: r.read(count) ?? 0,
+            total: Money.cents(r.read(total) ?? 0),
+          ),
+      ],
+      topProducts: [
+        for (final r in perProduct)
+          (
+            productId: r.read(pr.id)!,
+            name: r.read(pr.name)!,
+            unit: r.read(pr.unit)!,
+            quantity: Quantity.milli(r.read(qty) ?? 0),
+            total: Money.cents(r.read(lineTotal) ?? 0),
+          ),
+      ],
+    );
+  }
+
+  static void _require(Session actor) {
+    if (!actor.can(Permission.viewReports)) throw const PermissionDenied(Permission.viewReports);
+  }
+}
