@@ -1,0 +1,15 @@
+# Store text files with LF inside git (Linux CI sees LF); your Windows checkout keeps
+# whatever line endings your git setting (core.autocrlf) gives. Prevents false diffs.
+* text=auto
+
+# Windows-only scripts must keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files: never touch.
+*.png binary
+*.ico binary
+*.jpg binary
+*.xlsx binary
+*.jar binary
