@@ -19,7 +19,9 @@ android {
         applicationId = "ke.dukapos.duka_pos"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Project decision: Android 7.0 (API 24) and newer. Written explicitly so a
+        // Flutter upgrade that changes its default shows up as a visible diff.
+        minSdk = 24
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)

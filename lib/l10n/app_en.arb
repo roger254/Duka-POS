@@ -1,0 +1,12 @@
+{
+  "@@locale": "en",
+  "appTitle": "Duka POS",
+  "@appTitle": { "description": "App name shown in the title bar and task switcher." },
+  "helloMessage": "Duka POS is ready.",
+  "@helloMessage": { "description": "Phase 0 placeholder greeting on the home screen." },
+  "versionLabel": "Version {version}",
+  "@versionLabel": {
+    "description": "Shows the app version, e.g. 'Version 0.1.0'.",
+    "placeholders": { "version": { "type": "String" } }
+  }
+}
