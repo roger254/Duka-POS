@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../ui/labels.dart';
 import 'shop_settings_repository.dart';
 
 /// Logos are stored inside the database, so keep them small.
@@ -39,15 +40,14 @@ class LogoPicker extends StatelessWidget {
   final ValueChanged<Uint8List?> onChanged;
 
   Future<void> _pick(BuildContext context) async {
+    final l10n = context.l10n;
     // file_picker 13: FilePicker.pickFile returns null when the user cancels.
-    final file = await FilePicker.pickFile(type: FileType.image, dialogTitle: 'Choose shop logo');
+    final file = await FilePicker.pickFile(type: FileType.image, dialogTitle: l10n.logoDialogTitle);
     if (file == null) return;
     final data = await file.readAsBytes();
     if (data.length > kMaxLogoBytes) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('That image is larger than 1 MB. Please choose a smaller one.')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.logoTooLarge)));
       }
       return;
     }
@@ -56,6 +56,7 @@ class LogoPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Row(
       children: [
         ShopLogo(bytes: bytes, size: 72),
@@ -69,13 +70,13 @@ class LogoPicker extends StatelessWidget {
                 key: const Key('logo-choose'),
                 onPressed: () => _pick(context),
                 icon: const Icon(Icons.image_outlined),
-                label: Text(bytes == null ? 'Choose logo' : 'Change logo'),
+                label: Text(bytes == null ? l10n.logoChoose : l10n.logoChange),
               ),
               if (bytes != null)
                 TextButton(
                   key: const Key('logo-remove'),
                   onPressed: () => onChanged(null),
-                  child: const Text('Remove'),
+                  child: Text(l10n.commonRemove),
                 ),
             ],
           ),
@@ -93,13 +94,14 @@ class ThemeColourPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Wrap(
       spacing: 12,
       runSpacing: 12,
       children: [
-        for (final (name, argb) in kThemeColours)
+        for (final (_, argb) in kThemeColours)
           Tooltip(
-            message: name,
+            message: l10n.themeColour(argb),
             child: InkWell(
               key: Key('colour-$argb'),
               customBorder: const CircleBorder(),

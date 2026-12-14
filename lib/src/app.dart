@@ -22,10 +22,13 @@ class DukaPosApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final seed = ref.watch(shopSettingsProvider).value?.themeSeedArgb ?? kThemeColours.first.$2;
+    // Language: the logged-in person's choice, else the forced one (tests),
+    // else null = follow the device.
+    final userLanguage = ref.watch(sessionProvider.select((s) => s?.user.languageCode));
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       theme: buildShopTheme(seed),
-      locale: locale,
+      locale: userLanguage != null ? Locale(userLanguage) : locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: const AppGate(),
@@ -54,7 +57,7 @@ class AppGate extends ConsumerWidget {
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text('Could not open the shop database.\n\n$e', textAlign: TextAlign.center),
+            child: Text(AppLocalizations.of(context).dbOpenFailed('$e'), textAlign: TextAlign.center),
           ),
         ),
       ),

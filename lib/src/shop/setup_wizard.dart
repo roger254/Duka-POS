@@ -3,11 +3,11 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../l10n/app_localizations.dart';
 import '../app_info.dart';
 import '../auth/auth_providers.dart';
 import '../auth/session.dart';
 import '../ui/common.dart';
+import '../ui/labels.dart';
 import 'branding_widgets.dart';
 import 'shop_settings_repository.dart';
 
@@ -44,7 +44,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
 
   void _next() {
     if (_shopName.text.trim().isEmpty) {
-      showMessage(context, 'Enter the shop name.');
+      showMessage(context, context.l10n.setupEnterShopName);
       return;
     }
     setState(() => _step = 1);
@@ -52,7 +52,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
 
   Future<void> _finish() async {
     if (_pin.text != _pinAgain.text) {
-      showMessage(context, 'The two PINs do not match.');
+      showMessage(context, context.l10n.setupPinsDontMatch);
       return;
     }
     setState(() => _saving = true);
@@ -71,13 +71,13 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    final l10n = context.l10n;
     // Preview the chosen colour live, before it is saved.
     return Theme(
       data: buildShopTheme(_colour),
       child: Builder(
         builder: (context) => Scaffold(
-          appBar: AppBar(title: Text(_step == 0 ? 'Set up your shop' : 'Create the owner account')),
+          appBar: AppBar(title: Text(_step == 0 ? l10n.setupShopTitle : l10n.setupOwnerTitle)),
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: FormWidth(child: _step == 0 ? _shopStep(context) : _ownerStep(context)),
@@ -96,67 +96,69 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
   }
 
   Widget _shopStep(BuildContext context) {
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Step 1 of 2', style: Theme.of(context).textTheme.labelLarge),
+        Text(l10n.setupStep(1, 2), style: Theme.of(context).textTheme.labelLarge),
         const SizedBox(height: 16),
         TextField(
           key: const Key('setup-shop-name'),
           controller: _shopName,
           maxLength: 80,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Shop name', hintText: 'e.g. Mama Njeri Electricals'),
+          decoration: InputDecoration(labelText: l10n.shopNameLabel, hintText: l10n.shopNameHint),
         ),
         const SizedBox(height: 16),
-        Text('Theme colour', style: Theme.of(context).textTheme.titleSmall),
+        Text(l10n.themeColourLabel, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
         ThemeColourPicker(selected: _colour, onChanged: (c) => setState(() => _colour = c)),
         const SizedBox(height: 24),
-        Text('Logo (optional)', style: Theme.of(context).textTheme.titleSmall),
+        Text(l10n.logoOptionalLabel, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
         LogoPicker(bytes: _logo, onChanged: (b) => setState(() => _logo = b)),
         const SizedBox(height: 32),
-        FilledButton(key: const Key('setup-next'), onPressed: _next, child: const Text('Next')),
+        FilledButton(key: const Key('setup-next'), onPressed: _next, child: Text(l10n.commonNext)),
       ],
     );
   }
 
   Widget _ownerStep(BuildContext context) {
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Step 2 of 2', style: Theme.of(context).textTheme.labelLarge),
+        Text(l10n.setupStep(2, 2), style: Theme.of(context).textTheme.labelLarge),
         const SizedBox(height: 8),
-        const Text(
-          'The owner can do everything, including adding staff and choosing what each person may do. '
-          'Keep this PIN secret.',
-        ),
+        Text(l10n.setupOwnerIntro),
         const SizedBox(height: 16),
         TextField(
           key: const Key('setup-owner-name'),
           controller: _ownerName,
           maxLength: 40,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Your name'),
+          decoration: InputDecoration(labelText: l10n.setupYourName),
         ),
-        PinField(key: const Key('setup-pin'), controller: _pin, label: 'PIN'),
+        PinField(key: const Key('setup-pin'), controller: _pin, label: l10n.pinLabel),
         const SizedBox(height: 8),
         PinField(
           key: const Key('setup-pin-again'),
           controller: _pinAgain,
-          label: 'Type the PIN again',
+          label: l10n.setupPinAgain,
           onSubmitted: (_) => _finish(),
         ),
         const SizedBox(height: 32),
         Row(
           children: [
-            TextButton(onPressed: _saving ? null : () => setState(() => _step = 0), child: const Text('Back')),
+            TextButton(
+              onPressed: _saving ? null : () => setState(() => _step = 0),
+              child: Text(l10n.commonBack),
+            ),
             const Spacer(),
             FilledButton(
               key: const Key('setup-finish'),
               onPressed: _saving ? null : _finish,
-              child: const Text('Finish setup'),
+              child: Text(l10n.setupFinish),
             ),
           ],
         ),

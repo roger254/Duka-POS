@@ -135,6 +135,9 @@ class Users extends Table {
   /// The owner has every permission and cannot be locked out by others.
   BoolColumn get isOwner => boolean().withDefault(const Constant(false))();
   BoolColumn get active => boolean().withDefault(const Constant(true))();
+
+  /// Screen language chosen by this person ("en", "sw"). Null = the device language.
+  TextColumn get languageCode => text().withLength(min: 2, max: 8).nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 

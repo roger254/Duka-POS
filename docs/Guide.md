@@ -203,8 +203,19 @@ Widget tests (`test/app_test.dart`, `test/ui/`) run the **real app** against an 
 
 User-facing instructions for shop staff are in **`docs/User_Guide.md`**.
 
-Screen text is English-only for now. Moving it into the `.arb` translation files is a planned pass
-before v0.2.0 (only the version label is translated today).
+### 1.6 Languages (English / Kiswahili)
+
+- **`lib/l10n/app_en.arb`** is the master list of screen text; **`app_sw.arb`** has the same keys in Kiswahili.
+  `flutter gen-l10n` (also run by `pub get`) turns them into `AppLocalizations` with one typed method per text, e.g.
+  `l10n.loginWrongPin(3)`. `{count, plural, =1{...} other{...}}` is ICU plural syntax, so "1 attempt" and "3 attempts"
+  both read correctly.
+- **`ui/labels.dart`**: `context.l10n` shortcut, plus translated names for database enums (permissions, roles,
+  ledger reasons, colours). The database stores the stable English *name*; only the display is translated.
+- **Per-person language**: `users.language_code`, set from the account menu (`StaffService.setOwnLanguage`).
+  `DukaPosApp` uses the logged-in person's language, otherwise the device's.
+- **`test/l10n_test.dart`** fails if a Swahili key or placeholder is missing.
+- Known gaps: messages thrown by services (`UserInputException`) are still English. Translating them needs
+  message codes, which is planned. The Swahili text is a draft and needs a native speaker's review.
 
 ---
 

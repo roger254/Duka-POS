@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ui/labels.dart';
+
 /// On-screen PIN keypad that also accepts a physical keyboard
 /// (digits, Backspace, Enter) so it works on a Windows till and on a phone.
 ///
@@ -36,7 +38,7 @@ class _PinPadState extends State<PinPad> {
   /// a barcode scanner (it types like a keyboard and ends with Enter), so the
   /// input is thrown away instead of being counted as a wrong PIN.
   bool _overflow = false;
-  String? _notice;
+  bool _scanIgnored = false;
 
   @override
   void dispose() {
@@ -54,7 +56,7 @@ class _PinPadState extends State<PinPad> {
     }
     setState(() {
       _pin += digit;
-      _notice = null;
+      _scanIgnored = false;
     });
   }
 
@@ -72,7 +74,7 @@ class _PinPadState extends State<PinPad> {
       setState(() {
         _pin = '';
         _overflow = false;
-        _notice = 'That looked like a barcode scan, not a PIN. Type your PIN.';
+        _scanIgnored = true;
       });
       return;
     }
@@ -113,6 +115,7 @@ class _PinPadState extends State<PinPad> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final notice = _scanIgnored ? context.l10n.pinScanIgnored : widget.errorText;
     return Focus(
       focusNode: _focus,
       autofocus: true,
@@ -140,10 +143,10 @@ class _PinPadState extends State<PinPad> {
           ),
           SizedBox(
             height: 28,
-            child: (_notice ?? widget.errorText) == null
+            child: notice == null
                 ? null
                 : Text(
-                    (_notice ?? widget.errorText)!,
+                    notice,
                     key: const Key('pin-error'),
                     style: TextStyle(color: scheme.error),
                     textAlign: TextAlign.center,
@@ -170,7 +173,7 @@ class _PinPadState extends State<PinPad> {
                 filled: true,
                 child: _busy
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('OK'),
+                    : Text(context.l10n.pinOk),
               ),
             ],
           ),

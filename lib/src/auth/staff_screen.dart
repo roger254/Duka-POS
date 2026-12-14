@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../ui/common.dart';
+import '../ui/labels.dart';
 import 'auth_providers.dart';
 import 'auth_service.dart';
 import 'permission.dart';
@@ -13,18 +15,19 @@ class StaffScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final staff = ref.watch(staffListProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Staff')),
+      appBar: AppBar(title: Text(l10n.staffTitle)),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('staff-add'),
         onPressed: () => _open(context, null),
         icon: const Icon(Icons.person_add_alt),
-        label: const Text('Add staff'),
+        label: Text(l10n.staffAdd),
       ),
       body: staff.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Could not load staff: $e')),
+        error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
         data: (list) => ListView(
           padding: const EdgeInsets.only(bottom: 88),
           children: [
@@ -33,7 +36,7 @@ class StaffScreen extends ConsumerWidget {
                 key: Key('staff-${m.user.id}'),
                 leading: CircleAvatar(child: Text(m.user.name.characters.first.toUpperCase())),
                 title: Text(m.user.name),
-                subtitle: Text(_summary(m)),
+                subtitle: Text(_summary(l10n, m)),
                 enabled: m.user.active,
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _open(context, m),
@@ -44,12 +47,13 @@ class StaffScreen extends ConsumerWidget {
     );
   }
 
-  static String _summary(StaffMember m) {
-    if (m.user.isOwner) return 'Owner - can do everything';
-    final status = m.user.active ? '' : 'Deactivated - ';
-    if (m.permissions.isEmpty) return '${status}No permissions';
+  static String _summary(AppLocalizations l10n, StaffMember m) {
+    if (m.user.isOwner) return l10n.staffOwnerSummary;
     final preset = RolePreset.values.where((p) => _sameSet(p.permissions, m.permissions)).firstOrNull;
-    return '$status${preset != null ? _presetName(preset) : '${m.permissions.length} permissions'}';
+    final what = m.permissions.isEmpty
+        ? l10n.staffNoPermissions
+        : (preset != null ? l10n.role(preset) : l10n.staffPermissionCount(m.permissions.length));
+    return m.user.active ? what : l10n.staffDeactivatedSummary(what);
   }
 
   void _open(BuildContext context, StaffMember? member) {
@@ -58,12 +62,6 @@ class StaffScreen extends ConsumerWidget {
 }
 
 bool _sameSet(Set<Permission> a, Set<Permission> b) => a.length == b.length && a.containsAll(b);
-
-String _presetName(RolePreset p) => switch (p) {
-  RolePreset.cashier => 'Cashier',
-  RolePreset.storekeeper => 'Storekeeper',
-  RolePreset.manager => 'Manager',
-};
 
 /// Add a new person ([member] == null) or edit an existing one.
 class StaffEditor extends ConsumerStatefulWidget {
@@ -124,18 +122,22 @@ class _StaffEditorState extends ConsumerState<StaffEditor> {
   }
 
   Future<void> _resetPin(StaffMember m) async {
+    final l10n = context.l10n;
     final controller = TextEditingController();
     final pin = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('New PIN for ${m.user.name}'),
-        content: SizedBox(width: 300, child: PinField(key: const Key('reset-pin'), controller: controller, label: 'New PIN')),
+        title: Text(l10n.staffNewPinFor(m.user.name)),
+        content: SizedBox(
+          width: 300,
+          child: PinField(key: const Key('reset-pin'), controller: controller, label: l10n.changePinNew),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(l10n.commonCancel)),
           FilledButton(
             key: const Key('reset-pin-save'),
             onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: const Text('Set PIN'),
+            child: Text(l10n.staffSetPin),
           ),
         ],
       ),
@@ -143,17 +145,18 @@ class _StaffEditorState extends ConsumerState<StaffEditor> {
     controller.dispose();
     if (pin == null || !mounted) return;
     final ok = await runGuarded(context, () => ref.read(staffServiceProvider).resetPin(_actor, m.user.id, pin));
-    if (ok && mounted) showMessage(context, 'PIN changed. Tell ${m.user.name} the new PIN.');
+    if (ok && mounted) showMessage(context, l10n.staffPinChanged(m.user.name));
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final member = widget.member;
     final isOwner = member?.user.isOwner ?? false;
     final isSelf = member?.user.id == ref.watch(sessionProvider)?.user.id;
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isNew ? 'Add staff' : member!.user.name)),
+      appBar: AppBar(title: Text(_isNew ? l10n.staffAdd : member!.user.name)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: FormWidth(
@@ -166,18 +169,18 @@ class _StaffEditorState extends ConsumerState<StaffEditor> {
                   controller: _name,
                   maxLength: 40,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Name'),
+                  decoration: InputDecoration(labelText: l10n.staffName),
                 ),
-                PinField(key: const Key('staff-pin'), controller: _pin, label: 'Starting PIN'),
+                PinField(key: const Key('staff-pin'), controller: _pin, label: l10n.staffStartingPin),
                 const SizedBox(height: 16),
               ],
               if (isOwner)
-                const ListTile(
-                  leading: Icon(Icons.verified_user_outlined),
-                  title: Text('The owner can always do everything.'),
+                ListTile(
+                  leading: const Icon(Icons.verified_user_outlined),
+                  title: Text(l10n.staffOwnerAll),
                 )
               else ...[
-                Text('Start from a role', style: Theme.of(context).textTheme.titleSmall),
+                Text(l10n.staffStartFromRole, style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -185,18 +188,18 @@ class _StaffEditorState extends ConsumerState<StaffEditor> {
                     for (final p in RolePreset.values)
                       ChoiceChip(
                         key: Key('preset-${p.name}'),
-                        label: Text(_presetName(p)),
+                        label: Text(l10n.role(p)),
                         selected: _sameSet(p.permissions, _perms),
                         onSelected: (_) => setState(() => _perms = {...p.permissions}),
                       ),
                   ],
                 ),
                 const SizedBox(height: 16),
-                Text('Allowed to', style: Theme.of(context).textTheme.titleSmall),
+                Text(l10n.staffAllowedTo, style: Theme.of(context).textTheme.titleSmall),
                 for (final p in Permission.values)
                   CheckboxListTile(
                     key: Key('perm-${p.name}'),
-                    title: Text(p.label),
+                    title: Text(l10n.permission(p)),
                     value: _perms.contains(p),
                     onChanged: (v) => setState(() => v == true ? _perms.add(p) : _perms.remove(p)),
                   ),
@@ -204,7 +207,7 @@ class _StaffEditorState extends ConsumerState<StaffEditor> {
                 FilledButton(
                   key: const Key('staff-save'),
                   onPressed: _saving ? null : _save,
-                  child: Text(_isNew ? 'Add' : 'Save permissions'),
+                  child: Text(_isNew ? l10n.commonAdd : l10n.staffSavePermissions),
                 ),
               ],
               if (member != null) ...[
@@ -215,7 +218,7 @@ class _StaffEditorState extends ConsumerState<StaffEditor> {
                     key: const Key('staff-reset-pin'),
                     onPressed: () => _resetPin(member),
                     icon: const Icon(Icons.password),
-                    label: const Text('Set a new PIN'),
+                    label: Text(l10n.staffSetNewPin),
                   ),
                 if (!isOwner && !isSelf) ...[
                   const SizedBox(height: 8),
@@ -223,7 +226,7 @@ class _StaffEditorState extends ConsumerState<StaffEditor> {
                     key: const Key('staff-toggle-active'),
                     onPressed: () => _toggleActive(member),
                     icon: Icon(member.user.active ? Icons.person_off_outlined : Icons.person_outline),
-                    label: Text(member.user.active ? 'Deactivate (cannot log in)' : 'Reactivate'),
+                    label: Text(member.user.active ? l10n.staffDeactivate : l10n.staffReactivate),
                   ),
                 ],
               ],

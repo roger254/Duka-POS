@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../ui/labels.dart';
+
 /// mobile_scanner 7.5.1 supports Android, iOS, macOS and web, but NOT Windows or
 /// Linux (checked on pub.dev, Dec 2026). Windows tills use a USB scanner instead,
 /// which needs no code: it types into the focused search box and presses Enter.
@@ -43,12 +45,13 @@ class _CameraScanScreenState extends State<CameraScanScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Scan barcode'),
+        title: Text(l10n.cameraTitle),
         actions: [
           IconButton(
-            tooltip: 'Torch',
+            tooltip: l10n.cameraTorch,
             icon: const Icon(Icons.flashlight_on_outlined),
             onPressed: _controller.toggleTorch,
           ),
@@ -65,9 +68,8 @@ class _CameraScanScreenState extends State<CameraScanScreen> {
                 padding: const EdgeInsets.all(24),
                 child: Text(
                   error.errorCode == MobileScannerErrorCode.permissionDenied
-                      ? 'Camera permission was refused. Allow the camera for Duka POS in the phone settings, '
-                            'or type the barcode instead.'
-                      : 'The camera could not start (${error.errorCode.name}). Type the barcode instead.',
+                      ? l10n.cameraDenied
+                      : l10n.cameraFailed(error.errorCode.name),
                   textAlign: TextAlign.center,
                 ),
               ),
