@@ -1,0 +1,4 @@
+# Extra tools for development and CI only (never installed in the Docker image).
+-r requirements.txt
+pytest==9.2.0
+ruff==0.17.7

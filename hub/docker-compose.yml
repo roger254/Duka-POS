@@ -1,0 +1,31 @@
+# Runs on the VPS: the Hub behind Caddy (Caddy gets HTTPS certificates automatically).
+# Usage on the server:  cp .env.example .env  (fill it in)  then  docker compose up -d --build
+services:
+  hub:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - hub-data:/data
+    expose:
+      - "8000"   # only reachable by Caddy inside the Docker network, not from the internet
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - HUB_DOMAIN=${HUB_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - hub
+
+volumes:
+  hub-data:
+  caddy-data:
+  caddy-config:

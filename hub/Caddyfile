@@ -1,0 +1,6 @@
+# Caddy reverse proxy. {$HUB_DOMAIN} comes from the .env file (e.g. hub.example.co.ke).
+# Caddy requests and renews the HTTPS certificate by itself.
+{$HUB_DOMAIN} {
+	encode gzip
+	reverse_proxy hub:8000
+}

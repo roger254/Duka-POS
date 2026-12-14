@@ -1,0 +1,28 @@
+# Secrets register
+
+**Placeholders only. Never paste a real value into this file, into code, or into git.**
+
+Where secrets live:
+- **GitHub Actions secrets**: repo → Settings → Secrets and variables → Actions.
+- **Hub server**: `hub/.env` on the VPS only (copied from `hub/.env.example`), file mode `600`.
+- **Client app**: OS secure store (Windows Credential Locker / macOS+iOS Keychain / Android Keystore)
+  via a secure-storage package (chosen in Phase 1, VERIFY on pub.dev).
+
+| Secret | Placeholder | Lives in | Used by | How to create | Phase |
+|---|---|---|---|---|---|
+| Android upload keystore (base64) | `<ANDROID_KEYSTORE_BASE64>` | GitHub secret | release.yml | `keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`, then base64 the file. **Back up the .jks offline; losing it complicates Play updates.** | 0 (optional until first release) |
+| Keystore password | `<ANDROID_KEYSTORE_PASSWORD>` | GitHub secret | release.yml | chosen when running keytool | 0 |
+| Key alias | `<ANDROID_KEY_ALIAS>` | GitHub secret | release.yml | e.g. `upload` | 0 |
+| Key password | `<ANDROID_KEY_PASSWORD>` | GitHub secret | release.yml | chosen when running keytool | 0 |
+| Play service-account JSON | `<PLAY_SERVICE_ACCOUNT_JSON>` | GitHub secret | release.yml | Play Console → API access → service account with release permission. VERIFY AGAINST OFFICIAL DOCS: Google Play Developer API | After first manual Play upload |
+| Hub SSH private key | `<HUB_SSH_KEY>` | GitHub secret | deploy-hub.yml | `ssh-keygen -t ed25519 -f hub_deploy` ; put `hub_deploy.pub` in the server's `~/.ssh/authorized_keys` for a non-root deploy user | When VPS exists |
+| Hub SSH known_hosts line | `<HUB_SSH_KNOWN_HOSTS>` | GitHub secret | deploy-hub.yml | `ssh-keyscan -t ed25519 <HUB_SSH_HOST>`, compare fingerprint with the VPS console before trusting | When VPS exists |
+| Hub SSH host / user | `<HUB_SSH_HOST>` / `<HUB_SSH_USER>` | GitHub secret | deploy-hub.yml | VPS IP and deploy username | When VPS exists |
+| Hub deploy path | `<HUB_DEPLOY_PATH>` | GitHub secret | deploy-hub.yml | e.g. `/opt/duka-pos` | When VPS exists |
+| Hub public URL | `<HUB_URL>` | GitHub secret | deploy-hub.yml, release.yml | e.g. `https://hub.example.co.ke` | When domain exists |
+| Hub domain | `<HUB_DOMAIN>` | `hub/.env` | Caddy | your domain's DNS A record → VPS IP | When domain exists |
+| Hub admin key | `<HUB_ADMIN_KEY>` (plain, CI only) / `<HUB_ADMIN_KEY_HASH>` (server) | GitHub secret / `hub/.env` | release.yml, admin endpoints | random 32+ bytes (`python -c "import secrets; print(secrets.token_urlsafe(32))"`); server stores only the hash | 6 |
+| Hub encryption key | `<HUB_ENCRYPTION_KEY>` | `hub/.env` | encrypts `daraja_configs` | generated in Phase 2 (method decided then) | 2 |
+| Per-shop API key | `<SHOP_API_KEY>` | client secure store; Hub stores hash only | every Hub call | issued by admin endpoint | 1–6 |
+| Daraja consumer key/secret, passkey | `<DARAJA_CONSUMER_KEY>` etc. | Hub DB, encrypted, per shop | M-Pesa | Daraja portal, per shop. VERIFY AGAINST OFFICIAL DOCS: Daraja | 2 |
+| Telegram bot token | `<TELEGRAM_BOT_TOKEN>` | `hub/.env` or Hub DB | chat | BotFather | 5 |

@@ -1,0 +1,2 @@
+# Helper scripts only (not part of the app or the Hub). Version checked on PyPI 2026-12-13.
+openpyxl==3.1.5
