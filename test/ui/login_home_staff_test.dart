@@ -1,30 +1,9 @@
-import 'package:duka_pos/src/auth/auth_service.dart';
 import 'package:duka_pos/src/auth/permission.dart';
-import 'package:duka_pos/src/data/database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support/fakes.dart';
 import '../support/test_app.dart';
-
-/// Owner "Amina" (PIN 2580) and cashier "Brian" (PIN 1357).
-Future<({int ownerId, int cashierId})> seedShop(AppDatabase db) async {
-  const hasher = FakePinHasher();
-  final owner = await AuthService(db, hasher).completeSetup(
-    shopName: 'Test Duka',
-    themeSeedArgb: 0xFF1F6F43,
-    ownerName: 'Amina',
-    pin: '2580',
-  );
-  final cashierId = await StaffService(db, hasher).addStaff(
-    owner,
-    name: 'Brian',
-    pin: '1357',
-    permissions: RolePreset.cashier.permissions,
-  );
-  return (ownerId: owner.user.id, cashierId: cashierId);
-}
 
 void main() {
   testWidgets('cashier: wrong PIN message, then sees only cashier tiles, then locks', (tester) async {
@@ -85,15 +64,15 @@ void main() {
     expect(find.text('Cashier'), findsOneWidget);
 
     await tapKey(tester, 'staff-add');
-    await tester.enterText(find.byKey(const Key('staff-name')), 'Wanjiru');
-    await tester.enterText(find.byKey(const Key('staff-pin')), '1470');
+    await tester.enterText(find.byKey(const Key('staff-name')), 'Otieno');
+    await tester.enterText(find.byKey(const Key('staff-pin')), '3690');
     await tapKey(tester, 'preset-storekeeper');
     await tapKey(tester, 'staff-save');
 
-    expect(find.text('Wanjiru'), findsOneWidget);
-    expect(find.text('Storekeeper'), findsOneWidget);
+    expect(find.text('Otieno'), findsOneWidget);
+    expect(find.text('Storekeeper'), findsNWidgets(2)); // seeded Wanjiru + Otieno
 
-    final user = await (db.select(db.users)..where((u) => u.name.equals('Wanjiru'))).getSingle();
+    final user = await (db.select(db.users)..where((u) => u.name.equals('Otieno'))).getSingle();
     final perms = await (db.select(db.userPermissions)..where((p) => p.userId.equals(user.id))).get();
     expect(perms.map((p) => p.permission).toSet(), RolePreset.storekeeper.permissions);
     await closeApp(tester, db);
@@ -114,8 +93,9 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tapKey(tester, 'home-lock');
-    // Only the owner is left, so the login screen goes straight to the PIN pad.
-    expect(find.text('Hello Amina, enter your PIN'), findsOneWidget);
+    expect(find.text('Who is using the till?'), findsOneWidget);
+    expect(find.byKey(Key('login-user-${ids.cashierId}')), findsNothing);
+    expect(find.byKey(Key('login-user-${ids.storekeeperId}')), findsOneWidget);
     await closeApp(tester, db);
   });
 }

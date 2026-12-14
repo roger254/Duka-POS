@@ -102,6 +102,13 @@ class InventoryService {
     });
   }
 
+  /// One product (any status), kept up to date; null if it doesn't exist.
+  Stream<ProductView?> watchProduct(int id) {
+    final (query, onHand) = _productQuery();
+    query.where(_db.products.id.equals(id));
+    return query.watch().asyncMap((rows) async => (await _toViews(rows, onHand)).firstOrNull);
+  }
+
   /// One product (any status), or null.
   Future<ProductView?> getProduct(int id) async {
     final (query, onHand) = _productQuery();
