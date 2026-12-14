@@ -17,8 +17,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   go back into stock as new ledger lines.
 
 ### Known gaps
-- No receipt printing yet (Phase 2c). No M-Pesa yet (Phase 2b).
-- Anyone with "Make sales" can see every cashier's sales for any day.
+- No receipts yet (Phase 2c: PDF and WhatsApp image; printing later). No M-Pesa yet (Phase 2b).
+
+### Changed
+- Cashiers see only their own sales. New permission "See every cashier's sales" (in the Manager preset);
+  cancelling another cashier's sale also needs it. Enforced in `SalesService`, not only on screen.
 
 ## [0.2.0] - 2026-12-14 - Phase 1 (tester build `test-v0.2.0-b1`)
 

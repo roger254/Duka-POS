@@ -12,7 +12,7 @@ import '../support/fakes.dart';
 import '../support/seed_products.dart';
 import '../support/test_app.dart';
 
-/// Brian sells 2 bulbs (KES 300, cash 500) and then 1 socket (KES 350, exact).
+/// [cashierId] sells 2 bulbs (KES 300, cash 500) and then 1 socket (KES 350, exact).
 Future<(int, int, int)> seedSales(AppDatabase db, int cashierId, int bulbId) async {
   final user = await (db.select(db.users)..where((u) => u.id.equals(cashierId))).getSingle();
   final brian = Session(user: user, permissions: await AuthService(db, const FakePinHasher()).permissionsOf(user));
@@ -31,6 +31,8 @@ void main() {
     final ids = await tester.runAsync(() => seedShop(db));
     final bulbId = await tester.runAsync(() => seedBulb(db, ids!.ownerId));
     final (first, second, _) = (await tester.runAsync(() => seedSales(db, ids!.cashierId, bulbId!)))!;
+    // The owner also sells something; Brian must not see it.
+    final (ownerSale, _, _) = (await tester.runAsync(() => seedSales(db, ids!.ownerId, bulbId!)))!;
     await pumpApp(tester, db);
     await loginAs(tester, ids!.cashierId, '1357');
     await tapKey(tester, 'tile-sales');
@@ -38,6 +40,7 @@ void main() {
     expect(find.text('2 sales · KES 650.00'), findsOneWidget);
     expect(find.byKey(Key('sale-$first')), findsOneWidget);
     expect(find.byKey(Key('sale-$second')), findsOneWidget);
+    expect(find.byKey(Key('sale-$ownerSale')), findsNothing);
     expect(tester.widget<IconButton>(find.byKey(const Key('sales-next-day'))).onPressed, isNull);
 
     await tapKey(tester, 'sale-$first');

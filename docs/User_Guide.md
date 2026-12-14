@@ -181,6 +181,8 @@ Prices already **include VAT**; the total shows how much of it is VAT.
 ## 11. Sales and cancelling a sale
 
 Open **Sales** to see today's sales: number, time, cashier, items and amount. Use **‹ ›** to see other days.
+A cashier sees **only their own sales**. The owner, and anyone given **"See every cashier's sales"** (Managers
+have it), sees everyone's.
 The line at the top shows the number of sales and the day's total. Cancelled sales stay in the list (crossed out)
 but are not counted. Tap a sale to see its items, VAT, and the cash received and change given.
 

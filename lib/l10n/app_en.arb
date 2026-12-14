@@ -134,6 +134,7 @@
   "permViewStockLevels": "View stock levels",
   "permViewReports": "View reports and metrics",
   "permCancelSales": "Cancel sales and refund",
+  "permViewAllSales": "See every cashier's sales",
   "permManageUsers": "Manage staff and permissions",
   "permBackupRestore": "Back up and restore data",
 

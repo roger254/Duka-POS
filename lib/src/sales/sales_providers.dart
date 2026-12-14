@@ -28,12 +28,19 @@ class CartNotifier extends Notifier<Cart> {
 
 final cartProvider = NotifierProvider<CartNotifier, Cart>(CartNotifier.new);
 
-/// Sales of one calendar day (local time), newest first.
+/// Sales of one calendar day (local time), newest first: only the logged-in
+/// person's own, unless they may see everyone's.
 final salesOfDayProvider = StreamProvider.autoDispose.family<List<SaleSummary>, DateTime>((ref, day) {
+  final session = ref.watch(sessionProvider);
+  if (session == null) return Stream.value(const []);
   final from = DateTime(day.year, day.month, day.day);
-  return ref.watch(salesServiceProvider).watchSales(from: from, to: DateTime(day.year, day.month, day.day + 1));
+  return ref
+      .watch(salesServiceProvider)
+      .watchSales(session, from: from, to: DateTime(day.year, day.month, day.day + 1));
 });
 
-final saleProvider = StreamProvider.autoDispose.family<SaleView?, int>(
-  (ref, id) => ref.watch(salesServiceProvider).watchSale(id),
-);
+final saleProvider = StreamProvider.autoDispose.family<SaleView?, int>((ref, id) {
+  final session = ref.watch(sessionProvider);
+  if (session == null) return Stream.value(null);
+  return ref.watch(salesServiceProvider).watchSale(session, id);
+});
