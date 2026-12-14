@@ -222,6 +222,11 @@ class SaleLines extends Table {
   /// unit price x quantity, rounded to the cent (VAT-inclusive).
   IntColumn get lineTotalCents => integer().check(lineTotalCents.isBiggerOrEqualValue(0))();
   IntColumn get vatCents => integer().check(vatCents.isBiggerOrEqualValue(0))();
+
+  /// The product's cost price per unit at the moment of sale, so profit stays right
+  /// even when the cost changes later (schema v7). Null = no cost price was set,
+  /// or the sale was made before v7; such lines are left out of profit.
+  IntColumn get unitCostCents => integer().nullable().check(unitCostCents.isBiggerOrEqualValue(0))();
 }
 
 /// Money received for a sale. Never edited or deleted (database triggers refuse it).

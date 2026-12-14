@@ -179,7 +179,7 @@ void main() {
     });
   });
 
-  const latest = 6;
+  const latest = 7;
 
   test('schemaVersion is $latest (bump it with a migration on every schema change)', () {
     expect(db.schemaVersion, latest);
@@ -189,6 +189,9 @@ void main() {
   /// by removing everything added after it, so a test can fake an older file.
   /// (The v1 users table is rebuilt by the v1 test itself.)
   Future<void> downgradeTo(AppDatabase d, int version) async {
+    if (version < 7) {
+      await d.customStatement('ALTER TABLE sale_lines DROP COLUMN unit_cost_cents');
+    }
     if (version < 6) {
       await d.customStatement('ALTER TABLE users DROP COLUMN theme_choice');
     }
@@ -207,6 +210,36 @@ void main() {
       await d.customStatement('DROP TABLE sales');
     }
   }
+
+  test('a v6 database file is upgraded to v7; old sale lines keep no cost', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 6);
+    await old.customStatement("INSERT INTO users (name, pin_hash, is_owner) VALUES ('Amina', 'h', 1)");
+    await old.customStatement(
+      "INSERT INTO sales (status, user_id, total_cents, vat_cents) VALUES ('paid', 1, 15000, 2069)",
+    );
+    await old.customStatement(
+      "INSERT INTO products (name, tax_class_id, sell_price_cents) SELECT 'Bulb', id, 15000 FROM tax_classes LIMIT 1",
+    );
+    await old.customStatement(
+      'INSERT INTO sale_lines (sale_id, product_id, product_name, unit, qty_milli, unit_price_cents, tax_code, '
+      "tax_rate_bp, line_total_cents, vat_cents) SELECT 1, id, 'Bulb', 'pc', 1000, 15000, 'B', 1600, 15000, 2069 "
+      'FROM products LIMIT 1',
+    );
+    await old.customStatement('PRAGMA user_version = 6');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final lines = await upgraded.select(upgraded.saleLines).get();
+    expect(lines.map((l) => (l.productName, l.unitCostCents)), [('Bulb', null)]);
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
 
   test('a v5 database file is upgraded to v6 and keeps users, with no theme chosen', () async {
     final dir = await Directory.systemTemp.createTemp('duka_migration');

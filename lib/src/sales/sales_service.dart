@@ -147,6 +147,7 @@ class SalesService {
           taxRateBp: tax.rateBp,
           lineTotalCents: lineTotal.cents,
           vatCents: lineVat.cents,
+          unitCostCents: Value(product.costPriceCents),
         ),
       );
     }

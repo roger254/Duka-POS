@@ -52,7 +52,7 @@ class AppDatabase extends _$AppDatabase {
   ///   5  sales.mpesa_request_id (Phase 2b M-Pesa)
   ///   6  users.theme_choice (per-person light/dark screens)
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   /// Default tax class for new products. Shops are VAT-registered by default (16%).
   static const String defaultTaxCode = 'B';
@@ -74,9 +74,9 @@ class AppDatabase extends _$AppDatabase {
       });
     },
     // Runs once when an older database file is opened by a newer app.
-    // Steps run in order, so a v1 file upgrading straight to v6 gets 2, 3, 4, 5, 6.
+    // Steps run in order, so a v1 file upgrading straight to v7 gets 2, 3, 4, 5, 6, 7.
     onUpgrade: (m, from, to) async {
-      if (from < 1 || to > 6) {
+      if (from < 1 || to > 7) {
         throw UnsupportedError('No migration path from schema $from to $to');
       }
       if (from < 2) {
@@ -100,6 +100,12 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 6) {
         await m.addColumn(users, users.themeChoice);
+      }
+      if (from >= 3 && from < 7) {
+        // (v1/v2 get this column from `createTable(saleLines)` above.)
+        // Older sale lines keep NULL: their cost at the time is unknown, so they
+        // are left out of profit rather than guessed from today's cost price.
+        await m.addColumn(saleLines, saleLines.unitCostCents);
       }
     },
     beforeOpen: (details) async {
