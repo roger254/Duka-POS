@@ -7,6 +7,8 @@ name: ci
 
 on:
   push:
+    # Branches only: tag pushes already run CI inside release.yml (avoids a duplicate run).
+    branches: ["**"]
   pull_request:
   workflow_call:
 
