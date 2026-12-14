@@ -75,6 +75,13 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Receipt PDF font (Noto Sans, SIL Open Font License 1.1, see assets/fonts/OFL.txt).
+  # Loaded as raw bytes for the pdf package, so it's an asset, not a `fonts:` entry.
+  assets:
+    - assets/fonts/NotoSans-Regular.ttf
+    - assets/fonts/NotoSans-Bold.ttf
+    - assets/fonts/OFL.txt
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

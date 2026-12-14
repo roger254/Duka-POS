@@ -4,6 +4,7 @@ import 'package:duka_pos/l10n/app_localizations.dart';
 import 'package:duka_pos/src/data/database.dart';
 import 'package:duka_pos/src/sales/receipt.dart';
 import 'package:duka_pos/src/sales/sales_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -94,10 +95,13 @@ void main() {
     expect(r.cancelled, 'Cancelled by Amina: Wrong item');
   });
 
-  test('the PDF is generated (80 mm roll) and keeps odd characters from breaking it', () async {
+  test('the PDF is generated (80 mm roll) with the bundled Unicode font', () async {
+    TestWidgetsFlutterBinding.ensureInitialized(); // gives access to the app's assets
+    final fonts = await ReceiptFonts.load(rootBundle);
     final r = buildReceipt(view: view(), shop: shop(footer: 'Asante 🙏'), l10n: l10n, when: '-');
-    final bytes = await receiptPdf(r);
+    final bytes = await receiptPdf(r, fonts);
     expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
-    expect(receiptSafe('Asante 🙏 café'), 'Asante ? café');
+    // Noto Sans has accents, Greek and Cyrillic; emoji are shown as "?" instead of vanishing.
+    expect(fonts.safe('Asante 🙏 café Привет'), 'Asante ? café Привет');
   });
 }

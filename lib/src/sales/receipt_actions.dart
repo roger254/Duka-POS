@@ -14,6 +14,7 @@ import 'sales_providers.dart';
 Future<void> shareReceipt(BuildContext context, WidgetRef ref, int saleId, {required bool asImage}) async {
   final l10n = context.l10n;
   final material = MaterialLocalizations.of(context);
+  final bundle = DefaultAssetBundle.of(context);
   final session = ref.read(sessionProvider);
   if (session == null) return;
   try {
@@ -27,7 +28,7 @@ Future<void> shareReceipt(BuildContext context, WidgetRef ref, int saleId, {requ
       l10n: l10n,
       when: '${material.formatShortDate(at)}  ${material.formatTimeOfDay(TimeOfDay.fromDateTime(at))}',
     );
-    final pdf = await receiptPdf(receipt);
+    final pdf = await receiptPdf(receipt, await ReceiptFonts.load(bundle));
     final sharer = ref.read(receiptSharerProvider);
     if (asImage) {
       await sharer.shareImage(pdf, receiptFileName(saleId, 'png'));

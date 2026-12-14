@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -119,18 +119,49 @@ Receipt buildReceipt({
   );
 }
 
-/// The built-in PDF font (Helvetica) only has Western European letters. Anything
-/// else (emoji, other scripts) would be dropped, so show "?" instead and keep the
-/// layout predictable. A bundled Unicode font can replace this later.
-String receiptSafe(String text) =>
-    String.fromCharCodes(text.runes.map((r) => r == 0x09 || (r >= 0x20 && r <= 0xFF) ? r : 0x3F));
+/// The font receipts are drawn with: Noto Sans (bundled in assets/fonts, SIL Open
+/// Font License). The PDF's built-in Helvetica only knows Western European letters
+/// and logs "Helvetica has no Unicode support" on every receipt.
+class ReceiptFonts {
+  ReceiptFonts._(this.regular, this.bold, this._chars);
+
+  final pw.Font regular;
+  final pw.Font bold;
+
+  /// Every character the font can draw.
+  final Set<int> _chars;
+
+  static ReceiptFonts? _cached;
+
+  /// Loads the fonts once (about 1.2 MB) and keeps them for the next receipt.
+  static Future<ReceiptFonts> load(AssetBundle bundle) async {
+    final cached = _cached;
+    if (cached != null) return cached;
+    final regular = await bundle.load('assets/fonts/NotoSans-Regular.ttf');
+    final bold = await bundle.load('assets/fonts/NotoSans-Bold.ttf');
+    return _cached = ReceiptFonts._(
+      pw.Font.ttf(regular),
+      pw.Font.ttf(bold),
+      TtfParser(regular).charToGlyphIndexMap.keys.toSet(),
+    );
+  }
+
+  /// Replaces characters the font doesn't have (e.g. emoji) with "?", so nothing
+  /// silently disappears from a receipt.
+  String safe(String text) =>
+      String.fromCharCodes(text.runes.map((r) => r == 0x20 || _chars.contains(r) ? r : 0x3F));
+}
 
 /// Lays the receipt out on an 80 mm till-roll page (the page grows with the content),
 /// so the PDF already looks like a printed till slip.
-Future<Uint8List> receiptPdf(Receipt r) {
-  final doc = pw.Document(title: r.title, creator: 'Duka POS');
+Future<Uint8List> receiptPdf(Receipt r, ReceiptFonts fonts) {
+  final doc = pw.Document(
+    title: r.title,
+    creator: 'Duka POS',
+    theme: pw.ThemeData.withFont(base: fonts.regular, bold: fonts.bold),
+  );
   pw.Widget text(String s, {double size = 8, bool bold = false, pw.TextAlign align = pw.TextAlign.left}) => pw.Text(
-    receiptSafe(s),
+    fonts.safe(s),
     textAlign: align,
     style: pw.TextStyle(fontSize: size, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal),
   );
