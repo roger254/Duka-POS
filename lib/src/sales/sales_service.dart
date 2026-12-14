@@ -92,7 +92,9 @@ typedef SaleSummary = ({Sale sale, String cashierName, int lineCount});
 /// either the sale, its lines, its payment and its stock movements are all saved,
 /// or none are (a power cut mid-sale leaves no half sale).
 class SalesService {
-  SalesService(this._db);
+  /// [clock] is only replaced by the demo-data loader (to date sales in the past).
+  SalesService(this._db, {DateTime Function()? clock}) : _now = clock ?? DateTime.now;
+  final DateTime Function() _now;
   final AppDatabase _db;
 
   /// Largest quantity on one line; catches a barcode scanned into a quantity box.
@@ -178,7 +180,7 @@ class SalesService {
         throw UserInputException('Cash received (${tendered.format()}) is less than the total (${total.format()}).');
       }
 
-      final now = DateTime.now();
+      final now = _now();
       final saleId = await _db.into(_db.sales).insert(
         SalesCompanion.insert(
           status: SaleStatus.paid,
@@ -232,7 +234,7 @@ class SalesService {
           userId: actor.user.id,
           totalCents: total.cents,
           vatCents: vat.cents,
-          createdAt: Value(DateTime.now()),
+          createdAt: Value(_now()),
         ),
       );
       await _insertSaleLines(saleId, priced);
@@ -267,7 +269,7 @@ class SalesService {
       }
 
       await (_db.update(_db.sales)..where((s) => s.id.equals(saleId))).write(
-        SalesCompanion(status: const Value(SaleStatus.paid), paidAt: Value(DateTime.now())),
+        SalesCompanion(status: const Value(SaleStatus.paid), paidAt: Value(_now())),
       );
       final lines = await (_db.select(_db.saleLines)..where((l) => l.saleId.equals(saleId))).get();
       await _deductStock(saleId, actor.user.id, [for (final l in lines) (l.productId, l.qtyMilli)]);
@@ -296,7 +298,7 @@ class SalesService {
       await (_db.update(_db.sales)..where((s) => s.id.equals(saleId))).write(
         SalesCompanion(
           status: const Value(SaleStatus.cancelled),
-          cancelledAt: Value(DateTime.now()),
+          cancelledAt: Value(_now()),
           cancelledBy: Value(actor.user.id),
           cancelReason: Value(why),
         ),
@@ -327,7 +329,7 @@ class SalesService {
       await (_db.update(_db.sales)..where((s) => s.id.equals(saleId))).write(
         SalesCompanion(
           status: const Value(SaleStatus.cancelled),
-          cancelledAt: Value(DateTime.now()),
+          cancelledAt: Value(_now()),
           cancelledBy: Value(actor.user.id),
           cancelReason: Value(why),
         ),

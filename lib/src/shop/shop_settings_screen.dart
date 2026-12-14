@@ -1,9 +1,9 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
+import '../dev/demo_data_button.dart';
 import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
 import '../ui/common.dart';
@@ -236,6 +236,8 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                   onPressed: _saving ? null : _save,
                   child: Text(l10n.commonSave),
                 ),
+                // Test builds only: made-up products and sales to try the reports with.
+                if (kDebugMode) ...[const SizedBox(height: 32), const DemoDataButton()],
               ],
             ),
           ),

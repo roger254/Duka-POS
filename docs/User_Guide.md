@@ -224,8 +224,14 @@ The sale is never erased: it shows who cancelled it, and why.
 Tap **Reports** to see how the shop is doing. Choose **Day**, **Week** (Monday to Sunday) or **Month** at the top,
 and use the arrows to go back in time.
 
-- **Summary**: total sales (VAT included), number of sales, average sale, the VAT inside the total, and sales
-  excluding VAT. Cancelled sales and sales still waiting for M-Pesa are shown on their own lines, **not** added in.
+- **Summary cards**: total sales (VAT included), number of sales, average sale, and the VAT inside the total
+  (with sales excluding VAT). The arrow badge (for example **↑ +12%**) compares with the period before: yesterday,
+  last week or last month. Cancelled sales and sales still waiting for M-Pesa are shown on their own lines,
+  **not** added in.
+- **Takings over time**: a line per hour (Day) or per day (Week, Month). Hover or tap a point to see the amount.
+- **Busy hours** (Week and Month): one square per weekday and hour; darker means more sales. Use it to plan
+  staff and restocking. Hover or tap a square for the number.
+- **Running low**: products at or below their reorder level (if you may see stock levels).
 - **By payment method**: how much came in as cash and how much by M-Pesa. Use it to check the cash drawer and
   the M-Pesa statement.
 - **By cashier**: sales and takings for each person (reports show everyone, unlike the Sales screen).
@@ -233,6 +239,11 @@ and use the arrows to go back in time.
 
 A sale counts on the day it was **started**. The figures update by themselves while the screen is open.
 The VAT figures help with your records but are **not** a tax return: check them with your accountant.
+
+**Trying it out (test builds only):** *Shop settings → Load demo data* adds 12 "Demo:" products, two demo
+cashiers (Demo Wanjiku, PIN 4826; Demo Otieno, PIN 7319) and about 6 weeks of made-up sales, so the Reports
+screen has something to show. It **cannot be removed**, so only use it on a test till. The button does not
+exist in the version shops receive.
 
 ---
 

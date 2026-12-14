@@ -46,6 +46,18 @@ class ReportPeriod {
 
   bool contains(DateTime t) => !t.isBefore(from) && t.isBefore(to);
 
+  /// How many points the trend chart has: hours of a day, or days of a week/month.
+  int get bucketCount => switch (range) {
+        ReportRange.day => 24,
+        ReportRange.week => 7,
+        ReportRange.month => DateTime(from.year, from.month + 1, 0).day,
+      };
+
+  /// Which trend point [t] falls in (the hour for a day, else the day number from 0).
+  int bucketOf(DateTime t) => range == ReportRange.day
+      ? t.hour
+      : (DateTime(t.year, t.month, t.day).difference(from).inHours / 24).round();
+
   @override
   bool operator ==(Object other) => other is ReportPeriod && other.range == range && other.from == from;
 
@@ -76,6 +88,10 @@ class SalesReport {
     required this.byMethod,
     required this.byCashier,
     required this.topProducts,
+    this.trend = const [],
+    this.busyHours = const [],
+    this.previousTotal = Money.zero,
+    this.previousSaleCount = 0,
   });
 
   final ReportPeriod period;
@@ -96,6 +112,20 @@ class SalesReport {
 
   /// Up to [ReportService.topProductLimit], highest takings first.
   final List<ProductTotal> topProducts;
+
+  /// Paid takings per [ReportPeriod.bucketCount] point (hours of a day, days of a week or month).
+  final List<Money> trend;
+
+  /// Paid sale counts by weekday (0 = Monday) and hour (0-23): when the shop is busy.
+  final List<List<int>> busyHours;
+
+  /// The same figures for the period before, for the "+12% vs last week" badges.
+  final Money previousTotal;
+  final int previousSaleCount;
+
+  /// Change against the previous period as a fraction (0.12 = +12%); null when there is nothing to compare.
+  double? get totalChange => previousTotal.cents == 0 ? null : (total.cents - previousTotal.cents) / previousTotal.cents;
+  double? get countChange => previousSaleCount == 0 ? null : (saleCount - previousSaleCount) / previousSaleCount;
 
   bool get isEmpty => saleCount == 0 && cancelledCount == 0 && awaitingCount == 0;
 
@@ -193,8 +223,37 @@ class ReportService {
           ..limit(topProductLimit))
         .get();
 
+    // 5. Trend and busy hours. These need each sale's local time, so the paid
+    //    sales' (time, total) pairs are read and bucketed here: two small columns,
+    //    a few thousand rows at most for a month.
+    final times = await (_db.selectOnly(s)
+          ..addColumns([s.createdAt, s.totalCents])
+          ..where(paid))
+        .get();
+    final trend = List.filled(period.bucketCount, 0);
+    final busy = List.generate(7, (_) => List.filled(24, 0));
+    for (final r in times) {
+      final at = r.read(s.createdAt)!;
+      final i = period.bucketOf(at);
+      if (i >= 0 && i < trend.length) trend[i] += r.read(s.totalCents)!;
+      busy[at.weekday - 1][at.hour]++;
+    }
+
+    // 6. The period before, for comparison.
+    final before = period.shift(-1);
+    final prev = await (_db.selectOnly(s)
+          ..addColumns([count, total])
+          ..where(s.createdAt.isBiggerOrEqualValue(before.from) &
+              s.createdAt.isSmallerThanValue(before.to) &
+              s.status.equalsValue(SaleStatus.paid)))
+        .getSingle();
+
     return SalesReport(
       period: period,
+      trend: [for (final c in trend) Money.cents(c)],
+      busyHours: busy,
+      previousTotal: Money.cents(prev.read(total) ?? 0),
+      previousSaleCount: prev.read(count) ?? 0,
       saleCount: paidRow?.count ?? 0,
       total: paidRow?.total ?? Money.zero,
       vat: paidRow?.vat ?? Money.zero,
