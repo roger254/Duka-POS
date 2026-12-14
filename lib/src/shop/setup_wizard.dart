@@ -74,7 +74,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
     final l10n = context.l10n;
     // Preview the chosen colour live, before it is saved.
     return Theme(
-      data: buildShopTheme(_colour),
+      data: buildShopTheme(_colour, Theme.of(context).brightness),
       child: Builder(
         builder: (context) => Scaffold(
           appBar: AppBar(title: Text(_step == 0 ? l10n.setupShopTitle : l10n.setupOwnerTitle)),

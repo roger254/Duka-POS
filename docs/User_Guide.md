@@ -61,6 +61,12 @@ You only see the buttons you are allowed to use. A cashier, for example, sees **
   comes back every time they log in. The login screen itself follows the computer's language.
   (Some error messages are still English only.)
 - 🔒 **Lock**: logs you out. **Always lock the till when you walk away.**
+- ☀/🌙 **Light / Dark**: switches the look. Each person's choice is remembered (dark until you choose).
+
+**On a wide screen** (a till PC or a large tablet, 840 pixels or wider) the buttons become a **sidebar** on the
+left, grouped under **Menu** and **Account**. The chosen screen opens beside it, and owners and managers start on
+**Reports**. The arrow at the top of the sidebar shrinks it to icons only (hover over an icon to see its name).
+At the bottom of the sidebar are the account menu, Lock, and the **Light | Dark** switch.
 
 ---
 

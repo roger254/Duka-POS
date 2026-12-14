@@ -134,6 +134,9 @@ class StockLedger extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
+/// Screen colours a person can pick. Stored by name; never rename after release.
+enum ThemeChoice { light, dark }
+
 @DataClassName('User')
 class Users extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -148,6 +151,9 @@ class Users extends Table {
 
   /// Screen language chosen by this person ("en", "sw"). Null = the device language.
   TextColumn get languageCode => text().withLength(min: 2, max: 8).nullable()();
+
+  /// Light or dark screens, chosen by this person (schema v6). Null = the default (dark).
+  TextColumn get themeChoice => textEnum<ThemeChoice>().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 

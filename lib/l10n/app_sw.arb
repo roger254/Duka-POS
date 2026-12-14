@@ -290,6 +290,13 @@
   "saleAwaitingMpesaInfo": "Inasubiri uthibitisho wa M-Pesa.",
   "saleCheckMpesaStatus": "Angalia hali ya M-Pesa",
 
+  "navMenu": "Menyu",
+  "navAccount": "Akaunti",
+  "navCollapse": "Kunja menyu",
+  "navExpand": "Panua menyu",
+  "themeLight": "Mwanga",
+  "themeDark": "Giza",
+
   "reportRangeDay": "Siku",
   "reportRangeWeek": "Wiki",
   "reportRangeMonth": "Mwezi",
