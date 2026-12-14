@@ -2,7 +2,45 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/).
 
-## [Unreleased] - Phase 0 (target tag v0.1.0-alpha)
+## [Unreleased] - Phase 1 (target v0.2.0)
+
+### Added
+- `Money` (integer cents) and `Quantity` (thousandths) types with exact parsing/formatting.
+- Drift database v1: tax classes (default B = VAT 16 %), products, barcodes, append-only stock ledger
+  (UPDATE/DELETE refused by triggers), users, per-user permissions, shop settings.
+- Shop setup wizard: shop name, theme colour (8 choices), optional logo, owner name + PIN.
+- Staff login with PIN keypad (touch and physical keyboard); bcrypt PIN hashes; lockout after 5 wrong PINs
+  (30 s, doubling to 5 min).
+- Home screen showing only permitted features; lock button; change own PIN.
+- Staff screen: add staff, role presets (Cashier, Storekeeper, Manager), per-permission ticks, reset PIN,
+  deactivate/reactivate. Shop settings screen.
+- `docs/User_Guide.md` for onboarding shop staff.
+- Products: list/search (name, SKU, barcode), editor with tax class (default B), unit, VAT-included hint,
+  buying price, low-stock level, multiple barcodes, deactivate.
+- Receive stock: scan or search, create a product from an unknown barcode, delivery note reference.
+- Stock levels with low-stock filter, per-product movement history, adjustments with a required reason.
+- Barcode scanning: USB keyboard-wedge scanners (e.g. Metrologic MS9540) everywhere a search box is shown;
+  camera scanning on Android/iOS/macOS via mobile_scanner 7.5.1 (not available on Windows).
+- Scanner safety: scans into the PIN pad are ignored (no lockout); scans into a quantity box switch product;
+  one stock movement is capped at 100,000 units.
+
+- All screens in English and Kiswahili (draft); each person picks a language in the account menu,
+  remembered per user (`users.language_code`). Test guards that both translation files stay in sync.
+
+### Fixed
+- Changing language crashed (`no such column: language_code`) on databases created before the language
+  feature. Schema is now v2 with a migration that adds the column; existing shops and staff are kept.
+
+### Removed
+- Phase 0 Hello screen.
+
+### Known gaps
+- Error messages raised by checks (e.g. "Enter the product name.") are English only.
+- Swahili text is a draft; needs review by a native speaker.
+- Permission changes apply at the person's next login.
+- USB scanner and camera scanning not yet tried on real hardware (deferred until the scanner arrives).
+
+## [0.1.0-alpha] - Phase 0
 
 ### Added
 - Repository layout, `.gitignore` covering secrets, Flutter, Android, iOS and Python.

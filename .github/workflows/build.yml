@@ -1,0 +1,141 @@
+# Reusable build workflow (called by test-build.yml and release.yml, never run directly).
+# Builds the requested platforms and uploads them as workflow artifacts.
+#
+# Action versions = latest releases checked with `gh api .../releases/latest` on 2026-12-14.
+name: build
+
+on:
+  workflow_call:
+    inputs:
+      version_numeric:
+        description: "x.y.z used as build-name (platforms need plain numbers)"
+        required: true
+        type: string
+      version_display:
+        description: "Version shown inside the app (DUKA_VERSION), e.g. 0.2.0-test.15"
+        required: true
+        type: string
+      android_apk:
+        description: "Build an installable APK (for testers, side-loaded)"
+        type: boolean
+        default: false
+      android_aab:
+        description: "Build an AAB (for Google Play)"
+        type: boolean
+        default: false
+      windows:
+        type: boolean
+        default: true
+      macos:
+        description: "macOS runners use Actions minutes ~10x faster than Linux"
+        type: boolean
+        default: false
+
+env:
+  FLUTTER_VERSION: "3.47.5"
+
+jobs:
+  android:
+    if: inputs.android_apk || inputs.android_aab
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"   # matches JavaVersion.VERSION_17 in android/app/build.gradle.kts
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart run build_runner build
+      # NOTE: release builds are still signed with the DEBUG key (android/app/build.gradle.kts).
+      # Fine for testers; must be replaced by an upload key before any Play upload.
+      - name: Build APK
+        if: inputs.android_apk
+        run: >
+          flutter build apk --release
+          --build-name=${{ inputs.version_numeric }}
+          --build-number=${{ github.run_number }}
+          --dart-define=DUKA_VERSION=${{ inputs.version_display }}
+      - name: Build AAB
+        if: inputs.android_aab
+        run: >
+          flutter build appbundle --release
+          --build-name=${{ inputs.version_numeric }}
+          --build-number=${{ github.run_number }}
+          --dart-define=DUKA_VERSION=${{ inputs.version_display }}
+      - name: Collect outputs
+        run: |
+          mkdir -p out
+          if [ -f build/app/outputs/flutter-apk/app-release.apk ]; then
+            cp build/app/outputs/flutter-apk/app-release.apk "out/duka_pos_android_${{ inputs.version_display }}.apk"
+          fi
+          if [ -f build/app/outputs/bundle/release/app-release.aab ]; then
+            cp build/app/outputs/bundle/release/app-release.aab "out/duka_pos_android_${{ inputs.version_display }}.aab"
+          fi
+          cd out && for f in *; do sha256sum "$f" | cut -d' ' -f1 > "$f.sha256"; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: out/*
+
+  windows:
+    if: inputs.windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart run build_runner build
+      - run: >
+          flutter build windows --release
+          --build-name=${{ inputs.version_numeric }}
+          --build-number=${{ github.run_number }}
+          --dart-define=DUKA_VERSION=${{ inputs.version_display }}
+      - name: Zip build and compute SHA-256
+        shell: pwsh
+        run: |
+          $name = "duka_pos_windows_${{ inputs.version_display }}.zip"
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath $name
+          (Get-FileHash $name -Algorithm SHA256).Hash.ToLower() | Out-File -Encoding ascii "$name.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: duka_pos_windows_*.zip*
+
+  macos:
+    if: inputs.macos
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart run build_runner build
+      - run: >
+          flutter build macos --release
+          --build-name=${{ inputs.version_numeric }}
+          --build-number=${{ github.run_number }}
+          --dart-define=DUKA_VERSION=${{ inputs.version_display }}
+      # Unsigned, not notarized until there is an Apple Developer account (Gatekeeper will warn).
+      - name: Zip build and compute SHA-256
+        run: |
+          name="duka_pos_macos_${{ inputs.version_display }}.zip"
+          cd build/macos/Build/Products/Release
+          ditto -c -k --keepParent *.app "$GITHUB_WORKSPACE/$name"
+          cd "$GITHUB_WORKSPACE"
+          shasum -a 256 "$name" | cut -d' ' -f1 > "$name.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: duka_pos_macos_*.zip*

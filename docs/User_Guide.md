@@ -1,0 +1,174 @@
+# Duka POS — User Guide
+
+This guide is for **shop owners and staff**. It explains how to use Duka POS day to day.
+It grows with each release. Sections marked *(coming soon)* are not in the app yet.
+
+---
+
+## 1. First-time setup (owner, once per till)
+
+The first time Duka POS opens, it asks you to set up the shop. This takes about two minutes.
+
+**Step 1 — Your shop**
+1. Type the **shop name** (for example *Mama Njeri Electricals*). It appears at the top of every screen and, later, on receipts.
+2. Pick a **theme colour**. The screen changes colour straight away so you can see how it looks.
+3. Optional: tap **Choose logo** and pick an image (PNG or JPG, under 1 MB). A square logo looks best.
+4. Tap **Next**.
+
+**Step 2 — The owner account**
+1. Type **your name**.
+2. Choose a **PIN** of 4 to 6 digits and type it twice.
+   - Easy PINs are refused: all the same digit (`1111`) or a run (`1234`, `9876`).
+   - Keep the owner PIN secret. The owner can do **everything**, including adding staff.
+3. Tap **Finish setup**. You are now logged in and see the home screen.
+
+> You can change the name, colour and logo later under **Shop settings**.
+
+---
+
+## 2. Logging in
+
+1. Tap your name on the **"Who is using the till?"** screen.
+   (If the owner is the only account, this step is skipped.)
+2. Type your PIN on the keypad and press **OK**. On a computer you can also type the digits on the keyboard and press **Enter**.
+
+**Wrong PIN?** You get 5 tries. After that, that account is locked for 30 seconds. Each further wrong PIN doubles the wait, up to 5 minutes.
+Other people can still log in while one account is locked.
+
+**Not you?** Tap **Not you? Choose another person**.
+
+---
+
+## 3. The home screen
+
+You only see the buttons you are allowed to use. A cashier, for example, sees **Sell** and **Stock levels**, but not **Staff**.
+
+| Button | Who sees it | Status |
+|---|---|---|
+| Sell | "Make sales" | *(coming soon — Phase 2)* |
+| Products | "Add and edit products" | Available |
+| Receive stock | "Receive stock" | Available |
+| Stock levels | "View stock levels" | Available |
+| Reports | "View reports and metrics" | *(coming soon — Phase 4)* |
+| Staff | "Manage staff and permissions" | Available |
+| Shop settings | "Manage staff and permissions" | Available |
+| Backup | "Back up and restore data" | *(coming soon — Phase 6)* |
+
+**Top right:**
+- 👤 **Account menu → Change my PIN**: type your current PIN, then the new PIN twice.
+- 👤 **Account menu → Language**: choose **English** or **Kiswahili**. Each person's choice is remembered and
+  comes back every time they log in. The login screen itself follows the computer's language.
+  (Some error messages are still English only.)
+- 🔒 **Lock**: logs you out. **Always lock the till when you walk away.**
+
+---
+
+## 4. Managing staff (owner or anyone with "Manage staff")
+
+Open **Staff** from the home screen.
+
+**Add a person**
+1. Tap **Add staff**.
+2. Type their **name** and a **starting PIN**. Tell them the PIN, and ask them to change it with *Change my PIN*.
+3. Pick a role to start from, then tick or untick individual permissions if needed:
+   - **Cashier**: make sales, view stock levels.
+   - **Storekeeper**: receive stock, add/edit products, view stock levels.
+   - **Manager**: everything except managing staff and backups.
+4. Tap **Add**.
+
+**Change what someone can do:** tap their name, change the ticks, then tap **Save permissions**. The change applies **the next time they log in**.
+
+**Forgot PIN:** tap their name, then **Set a new PIN**.
+
+**Someone leaves:** tap their name, then **Deactivate**. They can no longer log in, but their past sales and stock records stay. You can **Reactivate** them later.
+
+**Rules that protect the shop:**
+- The owner always has every permission and cannot be deactivated.
+- Only the owner can change the owner's PIN.
+- You cannot deactivate yourself.
+
+> ⚠️ Giving someone **"Manage staff and permissions"** lets them give themselves any permission. Only give it to people you fully trust.
+
+---
+
+## 5. Shop settings
+
+Open **Shop settings** to change the shop name, theme colour or logo, then tap **Save**.
+
+---
+
+## 6. Barcode scanner
+
+Duka POS works with any **USB barcode scanner that acts like a keyboard**. The first shop uses a
+**Metrologic MS9540 VoyagerCG** (it reads normal 1D product barcodes, not QR codes).
+
+**Setting it up (once):**
+1. Plug the scanner into a USB port on the till. No driver or software is needed.
+2. Open Notepad and scan any product. The number should appear, **and the cursor should jump to a new line**.
+   - If the number appears but the cursor doesn't move to a new line, the scanner isn't sending "Enter" after each scan.
+     Duka POS still works, but you'll have to press Enter yourself after every scan.
+     The scanner's manual has setup barcodes to turn on the Enter ("CR") suffix.
+   - If wrong characters appear, the scanner's keyboard country must match the computer's (usually US).
+
+**Using it:** in Duka POS, scan whenever you see the search box with the 🔍/barcode icon. The box
+is selected automatically. On a phone or Mac, tap the 📷 camera button in that box to scan with the camera instead.
+
+**Safety:** if someone accidentally scans on the login screen, Duka POS ignores it (it doesn't count as a wrong PIN).
+If a barcode is scanned into a quantity box, Duka POS switches to that product instead of using the number as a quantity.
+
+---
+
+## 7. Products ("Add and edit products")
+
+Open **Products**, then tap **New product**.
+
+| Field | What to enter |
+|---|---|
+| Product name | As customers and staff know it, e.g. *Cable 2.5mm red* |
+| Selling price | The price the customer pays, **VAT included**. The app shows how much of it is VAT. |
+| Tax class | Leave **B – VAT 16%** for normal goods. Ask your accountant about exempt or zero-rated items. |
+| Sold per | `pc` (piece), `m` (metre), `kg`, `roll`, `pack`… Decimals are allowed, e.g. 2.5 m. |
+| Buying price | Optional. Used later for profit reports. |
+| Warn when stock falls to | Optional. The product appears under **Low stock** when it gets this low. |
+| Shop code / SKU | Optional. Your own code. |
+| Barcodes | Scan the product (or type the number and press Enter). A product can have several barcodes. |
+
+To **change** a product, tap it in the list. Products are never deleted, because their history must stay.
+Instead, switch **Active** off. It then disappears from lists. Tick **Show deactivated products** to find it again.
+
+---
+
+## 8. Receiving stock ("Receive stock")
+
+Use this when a delivery arrives.
+1. Optional: type the supplier's **delivery note / invoice number**. It stays filled in for every item of this delivery.
+2. **Scan** an item (or type part of its name and tap it).
+   - If nobody has that barcode yet, the app offers to **create the product** with the barcode filled in.
+3. Type the **quantity received** and, if you know it, the **buying price**. Press **Add to stock**.
+4. Scan the next item. Everything received appears under **Received now**.
+
+---
+
+## 9. Stock levels ("View stock levels")
+
+Shows how much of every product is in the shop. Tap **Low stock** to see only what needs reordering.
+Tap a product to see **every movement** (received, adjusted, and later sold), with who did it and when.
+
+**Adjusting stock** (needs "Adjust stock"): for damage, loss, theft or a counting mistake.
+Open the product, tap **Adjust**, choose **Remove** or **Add**, type the quantity and a **reason**, then tap **Save**.
+Nothing is ever erased. A correction is a new line in the history, so the owner can always see what happened.
+
+---
+
+## 10. Where is my data?
+
+Everything is saved **on this device**. Nothing needs the internet yet.
+Backups are coming in Phase 6. Until then, **do not uninstall the app**: uninstalling deletes the shop data.
+
+---
+
+## Glossary
+
+- **PIN**: your secret 4–6 digit code. Never share it.
+- **Permission**: one thing a person is allowed to do (for example *Make sales*).
+- **Role**: a ready-made set of permissions (Cashier, Storekeeper, Manager).

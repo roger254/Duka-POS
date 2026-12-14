@@ -1,27 +1,71 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
-import 'hello_screen.dart';
+import 'auth/login_screen.dart';
+import 'auth/session.dart';
+import 'home/home_screen.dart';
+import 'shop/branding_widgets.dart';
+import 'shop/setup_wizard.dart';
+import 'shop/shop_settings_repository.dart';
 
-/// Root widget: theme, translations and the first screen.
+/// Root widget: theme (from the shop's chosen colour), translations, and [AppGate].
 ///
-/// StatelessWidget = a widget with no mutable state of its own (Riverpod holds state).
-/// `const` constructors let Flutter reuse the same instance instead of rebuilding it.
-class DukaPosApp extends StatelessWidget {
+/// ConsumerWidget = StatelessWidget that can read providers via `ref`. When the
+/// owner changes the theme colour, the settings stream emits and this rebuilds.
+class DukaPosApp extends ConsumerWidget {
   const DukaPosApp({super.key, this.locale});
 
   /// Forces a language (used by tests). Null = follow the device language.
   final Locale? locale;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final seed = ref.watch(shopSettingsProvider).value?.themeSeedArgb ?? kThemeColours.first.$2;
+    // Language: the logged-in person's choice, else the forced one (tests),
+    // else null = follow the device.
+    final userLanguage = ref.watch(sessionProvider.select((s) => s?.user.languageCode));
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF1F6F43)),
-      locale: locale,
+      theme: buildShopTheme(seed),
+      locale: userLanguage != null ? Locale(userLanguage) : locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: const HelloScreen(),
+      home: const AppGate(),
+    );
+  }
+}
+
+/// Decides which screen to show:
+///   no shop settings yet -> setup wizard
+///   nobody logged in     -> login
+///   otherwise            -> home
+class AppGate extends ConsumerWidget {
+  const AppGate({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // When someone locks the till, drop any screens opened on top of home
+    // (e.g. Staff) so the next person starts from a clean home screen.
+    ref.listen(sessionProvider, (previous, next) {
+      if (next == null) Navigator.of(context).popUntil((route) => route.isFirst);
+    });
+
+    return ref.watch(shopSettingsProvider).when(
+      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (e, _) => Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(AppLocalizations.of(context).dbOpenFailed('$e'), textAlign: TextAlign.center),
+          ),
+        ),
+      ),
+      data: (settings) {
+        if (settings == null) return const SetupWizard();
+        final session = ref.watch(sessionProvider);
+        return session == null ? LoginScreen(settings: settings) : HomeScreen(settings: settings);
+      },
     );
   }
 }

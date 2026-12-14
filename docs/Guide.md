@@ -59,15 +59,19 @@ Then open http://127.0.0.1:8000/healthz.
 
 ### 0.4 CI/CD (`.github/workflows/`)
 
-- **`ci.yml`**: runs on every push. Job `hub`: ruff then pytest on Python 3.12. Job `flutter`:
-  `pub get` → `build_runner` → `analyze` → `test`, pinned to Flutter 3.47.5 (same as the dev machine).
-  `workflow_call` lets other workflows reuse it, so a release can't skip the tests.
-- **`release.yml`**: runs when you push a tag `v*.*.*`. A small `version` job turns `v0.1.0-alpha` into
-  build-name `0.1.0` (platforms need plain numbers) and display version `0.1.0-alpha` (passed to the app with
-  `--dart-define=DUKA_VERSION=...`). It then builds Android (AAB), Windows (zip) and macOS (zip). The desktop zips come
-  with a `.sha256` file; in Phase 6 the app will check this hash before
-  installing. Steps that need secrets check `env.X != ''` and skip themselves until you add the secret.
-  **Android release builds are still signed with the debug key**; that must be fixed before the first Play upload.
+Branch flow: `feature/*` → `development` (untested, for testers) → `main` (tested; test app) → `release`
+(customers). Everything goes through pull requests; see the table in README.md.
+
+- **`ci.yml`**: runs on pushes to every branch except `main`/`release`, and on pull requests. Job `hub`: ruff then
+  pytest on Python 3.12. Job `flutter`: `pub get` → `build_runner` → `analyze` → `test`, pinned to Flutter 3.47.5.
+  `workflow_call` lets other workflows reuse it, so a build can never skip the tests.
+- **`build.yml`**: a *reusable* workflow (like a shared function). Inputs choose the platforms (APK, AAB, Windows,
+  macOS) and the version. Every file gets a `.sha256` next to it; in Phase 6 the app checks this hash before installing.
+- **`test-build.yml`**: push to `main` → CI → Windows zip + Android APK → private pre-release
+  `test-v<version>-b<run>`. The app shows `0.1.0-test.<run>` so testers can report exactly which build they used.
+- **`release.yml`**: push to `release` → reads `version:` from pubspec.yaml → refuses if tag `v<version>` exists
+  (you forgot to bump) → CI → all platforms → GitHub Release + tag. Store uploads come later (paid accounts).
+  **Android builds are still signed with the debug key**; fine for testers, must change before any Play upload.
 - **`deploy-hub.yml`**: manual. It SSHes to the VPS with a *pinned* host key (it refuses an
   impostor server), checks out the exact commit, rebuilds the containers, then polls `/healthz`.
 
@@ -104,7 +108,7 @@ Read in this order:
    and tests can replace with `overrideWithValue`.
 6. **`lib/src/app.dart`**: `DukaPosApp` builds `MaterialApp` (theme, translations, first screen). `const` constructors
    let Flutter skip rebuilding unchanged widgets. The optional `locale` lets tests force a language.
-7. **`lib/src/hello_screen.dart`**: a `ConsumerWidget`, a widget that can `ref.watch` providers and rebuilds when
+7. **`lib/src/hello_screen.dart`** *(removed in Phase 1; replaced by the setup/login/home screens)*: a `ConsumerWidget`, a widget that can `ref.watch` providers and rebuilds when
    they change (like an observer in Java, but wired automatically).
 8. **`test/app_test.dart`**: `testWidgets` builds the app in a fake screen (no device needed), `pumpAndSettle`
    waits for animations, and `find.text` plus `expect` check what's shown. The last test uses a `ProviderContainer`
@@ -123,5 +127,104 @@ Local Android builds need JDK 17+. Android Studio's bundled JDK works; the `java
 
 ---
 
+## Part 1: Inventory, login, permissions (Phase 1, in progress)
+
+Phase 1 replaces the Hello screen with: first-run shop setup → staff login → a home screen that only shows
+what you're allowed to do. Products, stock-in and scanning come next.
+
+### 1.1 Money and quantities (`lib/src/core/`)
+
+1. **`fixed_point.dart`**: parses "1,234.50" into an integer number of hundredths (or thousandths) without
+   ever using `double`. Doubles can't store 0.1 exactly; in money code that slowly creates or loses cents.
+2. **`money.dart`**: `extension type const Money._(int cents)`. An *extension type* is a compile-time wrapper:
+   at runtime it's a plain `int` (zero cost), but the compiler won't let you pass a `Money` where a `Quantity`
+   is expected. Java needs a whole class for that; Python has `NewType`, which is the closest match.
+   `timesQuantity` multiplies cents by milli-units and rounds half away from zero.
+3. **`quantity.dart`**: the same idea in thousandths, so you can sell 1.5 m of cable or 0.25 kg.
+
+### 1.2 The database (`lib/src/data/`)
+
+1. **`tables.dart`**: Drift tables are Dart classes; `build_runner` generates `database.g.dart` (git-ignored)
+   with the row classes (`Product`, `User`…) and "companions" (insert/update objects where every field is optional).
+   `check(...)` constraints make SQLite itself refuse bad data (negative prices, zero ledger rows).
+   Enums are stored **by name**, so never rename a `Permission` or `LedgerReason` value once released.
+2. **`database.dart`**: `schemaVersion` + `onCreate` (tables, append-only triggers on `stock_ledger`,
+   tax-class seed: **B = VAT 16 %** is the default). `beforeOpen` turns on foreign keys; SQLite leaves them off by default.
+3. **`connection.dart`**: stores the DB under the OS "application support" folder, not Documents.
+4. **`database_provider.dart`**: one shared DB for the app. Tests swap in an in-memory DB.
+
+### 1.3 Shop settings and login (`lib/src/shop/`, `lib/src/auth/`)
+
+1. **`permission.dart`**: the list of things a person can be allowed to do, plus role presets.
+2. **`pin_hasher.dart`**: bcrypt hashing on a background isolate (`Isolate.run`; like a thread, but with no
+   shared memory), so the UI doesn't freeze for ~0.2 s. `validatePin` refuses `1111` and `1234`-style PINs.
+3. **`session.dart`**: `Session` = who is logged in. `SessionNotifier` is a Riverpod `Notifier`:
+   set `state` and every widget that watches it rebuilds.
+4. **`auth_service.dart`**: `completeSetup` writes the shop and the owner in **one transaction**. `login` returns a
+   *sealed* `LoginResult`; the screen's `switch` must handle every case or it won't compile. `StaffService` checks
+   the *actor's* permission on every call, so hiding a button is never the only protection.
+5. **`shop_settings_repository.dart`**: name, theme colour, logo (stored as bytes in the DB, max 1 MB).
+
+### 1.4 Screens
+
+- **`app.dart` → `AppGate`**: one `switch` decides the screen. No settings yet → `SetupWizard`; nobody
+  logged in → `LoginScreen`; otherwise → `HomeScreen`. Locking the till pops any open screens.
+  The app theme is rebuilt from the saved colour, so a change shows immediately.
+- **`pin_pad.dart`**: a `StatefulWidget` keypad. `Focus(onKeyEvent: ...)` also accepts the physical keyboard.
+- **`setup_wizard.dart`**, **`login_screen.dart`**, **`home/home_screen.dart`**, **`staff_screen.dart`**,
+  **`shop_settings_screen.dart`**: `ConsumerStatefulWidget`s. A `TextEditingController` holds a field's text
+  and must be disposed, like closing a Java stream.
+- **`ui/common.dart`**: `runGuarded` turns `AuthInputException` and `PermissionDenied` into a message bar
+  instead of a crash.
+
+### 1.5 Inventory (`lib/src/inventory/`)
+
+1. **`core/errors.dart`**: `UserInputException`, the one error type screens show as a message.
+   `AuthInputException` now extends it.
+2. **`core/tax.dart`**: `vatInInclusive` works out the VAT inside a VAT-inclusive price using integer maths.
+3. **`inventory_service.dart`**: products, barcodes and the ledger. Stock on hand is a `SUM()` over the ledger,
+   computed in SQL by a `LEFT JOIN … GROUP BY`. Searching passes the text as a *bound parameter*, never pasted
+   into SQL. `_validate` turns DB rules into friendly messages *before* writing. `stockIn`/`adjust` only
+   ever INSERT; the triggers refuse anything else.
+4. **`inventory_widgets.dart`**: `StreamProvider.autoDispose.family` creates one live query per filter. The filter is a
+   *record* `({search, includeInactive, lowOnly})`, and records compare by value, so equal filters share one query.
+   `ScanSearchField` is where USB scanners type.
+5. **`camera_scan.dart`**: `mobile_scanner` camera screen. `cameraScanSupported` hides the button on Windows,
+   which the plugin doesn't support.
+6. **Screens**: `products_screen.dart`, `product_editor.dart`, `stock_in_screen.dart`, `stock_levels_screen.dart`.
+
+**Barcode scanners (keyboard wedge).** The pilot shop's Metrologic MS9540 acts as a USB keyboard: it types the
+digits and then Enter. So scanning needs no code, just a focused text field with `onSubmitted`. The danger is the
+opposite case: a scan landing in a field that isn't meant for barcodes. That's why the PIN pad drops more than
+6 digits, the quantity box treats 8+ digits as a scan, and the service caps one movement at 100,000 units.
+
+Widget tests (`test/app_test.dart`, `test/ui/`) run the **real app** against an in-memory DB with a fake
+(instant) PIN hasher. They tap buttons by `Key` and check what's on screen. See `test/support/test_app.dart`.
+
+User-facing instructions for shop staff are in **`docs/User_Guide.md`**.
+
+### 1.6 Languages (English / Kiswahili)
+
+- **`lib/l10n/app_en.arb`** is the master list of screen text; **`app_sw.arb`** has the same keys in Kiswahili.
+  `flutter gen-l10n` (also run by `pub get`) turns them into `AppLocalizations` with one typed method per text, e.g.
+  `l10n.loginWrongPin(3)`. `{count, plural, =1{...} other{...}}` is ICU plural syntax, so "1 attempt" and "3 attempts"
+  both read correctly.
+- **`ui/labels.dart`**: `context.l10n` shortcut, plus translated names for database enums (permissions, roles,
+  ledger reasons, colours). The database stores the stable English *name*; only the display is translated.
+- **Per-person language**: `users.language_code` (added in schema **v2**), set from the account menu
+  (`StaffService.setOwnLanguage`).
+
+**Migrations, the lesson learned.** I first added `language_code` by editing schema v1 in place. Any database
+already created with v1 (like the owner's local test shop) then crashed with "no such column". The rule now has
+no exceptions: every schema change bumps `schemaVersion` and adds an `if (from < N)` step in `onUpgrade`.
+`test/data/database_test.dart` builds a v1-shaped file and checks it upgrades with its data intact. It's the
+same idea as Flyway/Alembic numbered migrations in Java/Python.
+  `DukaPosApp` uses the logged-in person's language, otherwise the device's.
+- **`test/l10n_test.dart`** fails if a Swahili key or placeholder is missing.
+- Known gaps: messages thrown by services (`UserInputException`) are still English. Translating them needs
+  message codes, which is planned. The Swahili text is a draft and needs a native speaker's review.
+
+---
+
 ## Later parts
-Phase 1 inventory → Phase 2 checkout & M-Pesa → Phase 3 KRA → … → Shipping to the customer.
+Phase 2 checkout & M-Pesa → Phase 3 KRA → … → Shipping to the customer.
