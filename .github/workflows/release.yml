@@ -1,165 +1,67 @@
-# Release: runs when you push a tag like v0.1.0-alpha or v0.2.0.
-# 1) runs the full CI, 2) builds Android / Windows / macOS, 3) optional steps that
-#    need secrets SKIP THEMSELVES until those secrets exist (see docs/Secrets.md).
+# CUSTOMER release: runs when `main` is merged into the `release` branch.
+# Version comes from pubspec.yaml (`version: x.y.z+n`). The workflow creates tag v<x.y.z>
+# and FAILS if that tag already exists, so every customer release needs a version bump.
 #
-# COST WARNING: macOS runners consume private-repo Actions minutes at a much higher
-# rate than Linux (Windows too). VERIFY AGAINST OFFICIAL DOCS: GitHub Actions billing.
-# That is why this only runs on tags, not on every push.
-#
-# Action versions = latest releases checked with `gh api .../releases/latest` on 2026-12-14.
+# Store uploads (Play, TestFlight) and Hub registration are intentionally not here yet:
+# they need paid accounts / secrets (see docs/Secrets.md, docs/Accounts.md).
 name: release
 
 on:
   push:
-    tags: ["v*.*.*"]
+    branches: [release]
+  workflow_dispatch:
 
 permissions:
-  contents: write   # needed to create the GitHub Release with the build artifacts
+  contents: write   # create tag + GitHub Release
 
-env:
-  FLUTTER_VERSION: "3.47.5"
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
   version:
-    # Turns tag "v0.1.0-alpha" into build-name "0.1.0" (platforms need plain x.y.z)
-    # and display version "0.1.0-alpha" (shown in the app via --dart-define).
     runs-on: ubuntu-latest
     outputs:
-      display: ${{ steps.v.outputs.display }}
       numeric: ${{ steps.v.outputs.numeric }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # need tags to check for duplicates
       - id: v
         run: |
-          display="${GITHUB_REF_NAME#v}"
-          numeric="${display%%-*}"
-          echo "display=$display" >> "$GITHUB_OUTPUT"
+          numeric=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          if git rev-parse -q --verify "refs/tags/v$numeric" >/dev/null; then
+            echo "::error::Tag v$numeric already exists. Bump 'version:' in pubspec.yaml before releasing."
+            exit 1
+          fi
           echo "numeric=$numeric" >> "$GITHUB_OUTPUT"
 
-  android:
+  build:
     needs: [ci, version]
-    runs-on: ubuntu-latest
-    env:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"   # matches JavaVersion.VERSION_17 in android/app/build.gradle.kts
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: dart run build_runner build
-      - name: Decode upload keystore
-        # TODO(before first Play upload): android/app/build.gradle.kts still signs release
-        # builds with the DEBUG key. Wire key.properties into a release signingConfig first.
-        if: env.ANDROID_KEYSTORE_BASE64 != ''
-        run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
-          cat > android/key.properties <<EOF
-          storeFile=../upload-keystore.jks
-          storePassword=$ANDROID_KEYSTORE_PASSWORD
-          keyAlias=$ANDROID_KEY_ALIAS
-          keyPassword=$ANDROID_KEY_PASSWORD
-          EOF
-      - name: Build app bundle
-        run: >
-          flutter build appbundle --release
-          --build-name=${{ needs.version.outputs.numeric }}
-          --build-number=${{ github.run_number }}
-          --dart-define=DUKA_VERSION=${{ needs.version.outputs.display }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: android-aab
-          path: build/app/outputs/bundle/release/*.aab
-      - name: Upload to Play internal track
-        # Skipped until (a) you uploaded the FIRST release by hand in Play Console and
-        # (b) PLAY_SERVICE_ACCOUNT_JSON exists. Implemented in a later phase.
-        if: env.PLAY_SERVICE_ACCOUNT_JSON != ''
-        run: echo "::warning::Play upload step not implemented yet (planned once the first manual upload is done)."
-
-  windows:
-    needs: [ci, version]
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: dart run build_runner build
-      - run: >
-          flutter build windows --release
-          --build-name=${{ needs.version.outputs.numeric }}
-          --build-number=${{ github.run_number }}
-          --dart-define=DUKA_VERSION=${{ needs.version.outputs.display }}
-      - name: Zip build and compute SHA-256
-        shell: pwsh
-        run: |
-          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath duka_pos_windows.zip
-          (Get-FileHash duka_pos_windows.zip -Algorithm SHA256).Hash.ToLower() | Out-File -Encoding ascii duka_pos_windows.zip.sha256
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows
-          path: duka_pos_windows.zip*
-
-  macos:
-    needs: [ci, version]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: dart run build_runner build
-      - run: >
-          flutter build macos --release
-          --build-name=${{ needs.version.outputs.numeric }}
-          --build-number=${{ github.run_number }}
-          --dart-define=DUKA_VERSION=${{ needs.version.outputs.display }}
-      # Unsigned, not notarized until there is an Apple Developer account (Gatekeeper will warn).
-      - name: Zip build and compute SHA-256
-        run: |
-          cd build/macos/Build/Products/Release
-          ditto -c -k --keepParent *.app "$GITHUB_WORKSPACE/duka_pos_macos.zip"
-          cd "$GITHUB_WORKSPACE"
-          shasum -a 256 duka_pos_macos.zip | cut -d' ' -f1 > duka_pos_macos.zip.sha256
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos
-          path: duka_pos_macos.zip*
+    uses: ./.github/workflows/build.yml
+    with:
+      version_numeric: ${{ needs.version.outputs.numeric }}
+      version_display: ${{ needs.version.outputs.numeric }}
+      android_apk: true
+      android_aab: true
+      windows: true
+      macos: true
 
   publish:
-    needs: [android, windows, macos]
+    needs: [version, build]
     runs-on: ubuntu-latest
-    env:
-      HUB_URL: ${{ secrets.HUB_URL }}
-      HUB_ADMIN_KEY: ${{ secrets.HUB_ADMIN_KEY }}
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: dist
-      - name: Create GitHub Release (private repo, visible only to you)
-        uses: softprops/action-gh-release@v3
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v3
         with:
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          files: dist/**/*
-      - name: Register installers on the Hub
-        # The Hub upload endpoint arrives in Phase 6. Skips until HUB_ADMIN_KEY exists.
-        if: env.HUB_ADMIN_KEY != ''
-        run: echo "::warning::Hub registration not implemented yet (Phase 6)."
+          tag_name: v${{ needs.version.outputs.numeric }}
+          target_commitish: ${{ github.sha }}
+          name: "Duka POS ${{ needs.version.outputs.numeric }}"
+          prerelease: false
+          files: dist/*
