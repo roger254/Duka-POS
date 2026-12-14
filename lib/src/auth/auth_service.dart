@@ -252,6 +252,13 @@ class StaffService {
     return _get(actor.user.id);
   }
 
+  /// Everyone may choose light or dark screens for themselves (null = default).
+  Future<User> setOwnTheme(Session actor, ThemeChoice? choice) async {
+    await (_db.update(_db.users)..where((u) => u.id.equals(actor.user.id)))
+        .write(UsersCompanion(themeChoice: Value(choice)));
+    return _get(actor.user.id);
+  }
+
   Future<User> _get(int userId) =>
       (_db.select(_db.users)..where((u) => u.id.equals(userId))).getSingle();
 

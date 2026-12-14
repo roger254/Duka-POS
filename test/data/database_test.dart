@@ -179,7 +179,7 @@ void main() {
     });
   });
 
-  const latest = 5;
+  const latest = 6;
 
   test('schemaVersion is $latest (bump it with a migration on every schema change)', () {
     expect(db.schemaVersion, latest);
@@ -189,6 +189,9 @@ void main() {
   /// by removing everything added after it, so a test can fake an older file.
   /// (The v1 users table is rebuilt by the v1 test itself.)
   Future<void> downgradeTo(AppDatabase d, int version) async {
+    if (version < 6) {
+      await d.customStatement('ALTER TABLE users DROP COLUMN theme_choice');
+    }
     if (version < 5) {
       await d.customStatement('ALTER TABLE sales DROP COLUMN mpesa_request_id');
     }
@@ -204,6 +207,27 @@ void main() {
       await d.customStatement('DROP TABLE sales');
     }
   }
+
+  test('a v5 database file is upgraded to v6 and keeps users, with no theme chosen', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 5);
+    await old.customStatement("INSERT INTO users (name, pin_hash, is_owner, language_code) VALUES ('Amina', 'h', 1, 'sw')");
+    await old.customStatement('PRAGMA user_version = 5');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final amina = await upgraded.select(upgraded.users).getSingle();
+    expect((amina.name, amina.languageCode, amina.themeChoice), ('Amina', 'sw', null));
+    await upgraded.update(upgraded.users).write(const UsersCompanion(themeChoice: Value(ThemeChoice.light)));
+    expect((await upgraded.select(upgraded.users).getSingle()).themeChoice, ThemeChoice.light);
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
 
   test('a v4 database file is upgraded to v5 and gains mpesa_request_id', () async {
     final dir = await Directory.systemTemp.createTemp('duka_migration');
