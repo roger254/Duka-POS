@@ -24,7 +24,9 @@ void main() {
     expect(find.byKey(const Key('tile-products')), findsNothing);
 
     await tapKey(tester, 'tile-sell');
-    expect(find.text('Sell is coming in Phase 2.'), findsOneWidget);
+    expect(find.text('Scan or search for a product to start a sale.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tapKey(tester, 'home-lock');
     expect(find.text('Who is using the till?'), findsOneWidget);

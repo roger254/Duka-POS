@@ -30,6 +30,9 @@ const List<(String code, String name, int rateBp)> kSeedTaxClasses = [
     StockLedger,
     Users,
     UserPermissions,
+    Sales,
+    SaleLines,
+    Payments,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -44,8 +47,9 @@ class AppDatabase extends _$AppDatabase {
   /// History:
   ///   1  first schema (Phase 1)
   ///   2  users.language_code (per-person screen language)
+  ///   3  sales, sale_lines, payments (Phase 2 checkout)
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   /// Default tax class for new products. Shops are VAT-registered by default (16%).
   static const String defaultTaxCode = 'B';
@@ -58,6 +62,7 @@ class AppDatabase extends _$AppDatabase {
       await customStatement(
         'CREATE INDEX stock_ledger_product_idx ON stock_ledger (product_id)',
       );
+      await _createSalesExtras();
       await batch((b) {
         b.insertAll(taxClasses, [
           for (final (code, name, rateBp) in kSeedTaxClasses)
@@ -68,11 +73,17 @@ class AppDatabase extends _$AppDatabase {
     // Runs once when an older database file is opened by a newer app.
     // Steps run in order, so a v1 file upgrading straight to v5 gets 2, 3, 4, 5.
     onUpgrade: (m, from, to) async {
-      if (from < 1 || to > 2) {
+      if (from < 1 || to > 3) {
         throw UnsupportedError('No migration path from schema $from to $to');
       }
       if (from < 2) {
         await m.addColumn(users, users.languageCode);
+      }
+      if (from < 3) {
+        await m.createTable(sales);
+        await m.createTable(saleLines);
+        await m.createTable(payments);
+        await _createSalesExtras();
       }
     },
     beforeOpen: (details) async {
@@ -80,6 +91,23 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// v3: sale lines and payments can never be changed or removed (a mistake is
+  /// fixed by cancelling the sale), plus indexes for "today's sales" lookups.
+  Future<void> _createSalesExtras() async {
+    for (final table in ['sale_lines', 'payments']) {
+      for (final op in ['UPDATE', 'DELETE']) {
+        await customStatement(
+          'CREATE TRIGGER ${table}_no_${op.toLowerCase()} '
+          'BEFORE $op ON $table '
+          "BEGIN SELECT RAISE(ABORT, '$table is append-only'); END",
+        );
+      }
+    }
+    await customStatement('CREATE INDEX sales_created_idx ON sales (created_at)');
+    await customStatement('CREATE INDEX sale_lines_sale_idx ON sale_lines (sale_id)');
+    await customStatement('CREATE INDEX payments_sale_idx ON payments (sale_id)');
+  }
 
   /// Triggers that make stock_ledger append-only at the database level.
   Future<void> _createLedgerGuards() async {

@@ -2,7 +2,25 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/).
 
-## [Unreleased] - Phase 1 (target v0.2.0)
+## [Unreleased] - Phase 2a: checkout and cash sales
+
+### Added
+- Database schema v3: `sales`, `sale_lines`, `payments`. Sale lines and payments are append-only (triggers refuse
+  UPDATE/DELETE); a mistake is fixed by cancelling the sale. Existing v1/v2 databases upgrade automatically.
+- **Sell** screen: scan or search to add items (scanning the same item again adds 1), tap a line to change the
+  quantity, red warning when selling more than the stock count shows (allowed), running total with VAT included.
+- **Cash payment**: amount received with quick buttons (exact, next round notes), change shown, sale saved in one
+  transaction (sale + lines + payment + stock deduction). Name, price and tax are copied onto the sale so receipts
+  never change. A barcode scanned into the cash box is refused.
+- **Sales** screen: sales per day (cancelled sales shown but not counted), sale details with payment and change.
+- **Cancel sale** with a required reason: new permission "Cancel sales and refund" (in the Manager preset); goods
+  go back into stock as new ledger lines.
+
+### Known gaps
+- No receipt printing yet (Phase 2c). No M-Pesa yet (Phase 2b).
+- Anyone with "Make sales" can see every cashier's sales for any day.
+
+## [0.2.0] - 2026-12-14 - Phase 1 (tester build `test-v0.2.0-b1`)
 
 ### Added
 - `Money` (integer cents) and `Quantity` (thousandths) types with exact parsing/formatting.

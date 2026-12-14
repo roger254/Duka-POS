@@ -150,3 +150,76 @@ class UserPermissions extends Table {
   @override
   Set<Column<Object>> get primaryKey => {userId, permission};
 }
+
+// ---------------------------------------------------------------- sales (schema v3)
+
+/// Lifecycle of a sale. Stored by name; never rename after release.
+///  - awaitingPayment: created, waiting for M-Pesa confirmation (Phase 2b)
+///  - paid:            money received, stock deducted
+///  - cancelled:       voided; stock returned with saleCancelled ledger lines
+enum SaleStatus { awaitingPayment, paid, cancelled }
+
+enum PaymentMethod { cash, mpesa }
+
+/// One customer transaction (one receipt).
+@DataClassName('Sale')
+class Sales extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get status => textEnum<SaleStatus>()();
+
+  /// Cashier who made the sale.
+  @ReferenceName('salesMade')
+  IntColumn get userId => integer().references(Users, #id)();
+
+  /// VAT-inclusive total = SUM(line totals). Stored so receipts never change
+  /// even if a product's price changes later.
+  IntColumn get totalCents => integer().check(totalCents.isBiggerOrEqualValue(0))();
+
+  /// VAT contained in [totalCents] = SUM(line VAT).
+  IntColumn get vatCents => integer().check(vatCents.isBiggerOrEqualValue(0))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get paidAt => dateTime().nullable()();
+  DateTimeColumn get cancelledAt => dateTime().nullable()();
+  @ReferenceName('salesCancelled')
+  IntColumn get cancelledBy => integer().nullable().references(Users, #id)();
+  TextColumn get cancelReason => text().withLength(max: 200).nullable()();
+}
+
+/// The items on a sale. Name, price and tax are COPIED from the product at the
+/// moment of sale (a "snapshot"), so old receipts stay correct forever.
+/// Lines are never edited or deleted (database triggers refuse it).
+@DataClassName('SaleLine')
+class SaleLines extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get saleId => integer().references(Sales, #id)();
+  IntColumn get productId => integer().references(Products, #id)();
+  TextColumn get productName => text().withLength(min: 1, max: 120)();
+  TextColumn get unit => text().withLength(min: 1, max: 12)();
+  IntColumn get qtyMilli => integer().check(qtyMilli.isBiggerThanValue(0))();
+  IntColumn get unitPriceCents => integer().check(unitPriceCents.isBiggerOrEqualValue(0))();
+  TextColumn get taxCode => text().withLength(min: 1, max: 4)();
+  IntColumn get taxRateBp => integer()();
+
+  /// unit price x quantity, rounded to the cent (VAT-inclusive).
+  IntColumn get lineTotalCents => integer().check(lineTotalCents.isBiggerOrEqualValue(0))();
+  IntColumn get vatCents => integer().check(vatCents.isBiggerOrEqualValue(0))();
+}
+
+/// Money received for a sale. Never edited or deleted (database triggers refuse it).
+@DataClassName('Payment')
+class Payments extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get saleId => integer().references(Sales, #id)();
+  TextColumn get method => textEnum<PaymentMethod>()();
+
+  /// Amount applied to the sale (for cash: total, not what the customer handed over).
+  IntColumn get amountCents => integer().check(amountCents.isBiggerThanValue(0))();
+
+  /// Cash only: what the customer handed over, and the change given back.
+  IntColumn get tenderedCents => integer().nullable()();
+  IntColumn get changeCents => integer().nullable().check(changeCents.isBiggerOrEqualValue(0))();
+
+  /// M-Pesa receipt code etc. (Phase 2b).
+  TextColumn get reference => text().withLength(max: 40).nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
