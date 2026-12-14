@@ -306,6 +306,26 @@ cashier's sale even by id. `cancelSale` checks the same rule.
 
 ---
 
+## Part 4: Reports and metrics (Phase 4)
+
+### 4.1 Sales reports (Phase 4a, `lib/src/reports/`)
+
+1. **`ReportPeriod`**: a day, a Monday-to-Sunday week or a month, `from` inclusive and `to` exclusive at local
+   midnight. Built only with `DateTime(y, m, d ± n)` so month ends, leap years and daylight-saving changes can't
+   move a boundary (adding `Duration(days: 1)` can, in countries with DST).
+2. **`ReportService.salesReport`**: four aggregate queries with drift's `selectOnly(...).addColumns([...])
+   ..groupBy([...])` (SQL `GROUP BY` + `SUM`/`COUNT`): per sale status, per payment method, per cashier, and the top
+   10 products. SQLite does the adding, so a busy month doesn't load thousands of rows into Dart. Rule (same as the
+   Sales screen): a sale belongs to the period it was **created** in; only `paid` sales count towards money.
+3. **Live updates**: `watchSalesReport` watches a tiny `SELECT 1` that declares `readsFrom: {sales, payments, ...}`;
+   drift re-emits it whenever one of those tables is written, and `asyncMap` rebuilds the report. (A hand-written
+   `async*` loop over `tableUpdates()` was tried first; its subscription never finished cancelling in tests.)
+4. **Permission**: `viewReports` (Manager preset and the owner). Reports cover every cashier.
+5. **Not yet**: profit needs the buying price copied onto each sale line at the time of sale (new column +
+   schema bump + upgrade test).
+
+---
+
 ## Later parts
 Phase 3 KRA → … → Shipping to the customer.
 

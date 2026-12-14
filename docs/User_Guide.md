@@ -45,12 +45,12 @@ You only see the buttons you are allowed to use. A cashier, for example, sees **
 
 | Button | Who sees it | Status |
 |---|---|---|
-| Sell | "Make sales" | Available (cash; M-Pesa coming in Phase 2) |
+| Sell | "Make sales" | Available (cash and M-Pesa) |
 | Sales | "Make sales" | Available |
 | Products | "Add and edit products" | Available |
 | Receive stock | "Receive stock" | Available |
 | Stock levels | "View stock levels" | Available |
-| Reports | "View reports and metrics" | *(coming soon — Phase 4)* |
+| Reports | "View reports and metrics" | Available (sales reports) |
 | Staff | "Manage staff and permissions" | Available |
 | Shop settings | "Manage staff and permissions" | Available |
 | Backup | "Back up and restore data" | *(coming soon — Phase 6)* |
@@ -210,6 +210,23 @@ The sale is never erased: it shows who cancelled it, and why.
    are saved encrypted on the Hub).
 2. In the app, open **Shop settings**, scroll to **M-Pesa Hub**, enter the **Hub address** and **Shop API key**,
    tap **Test connection**, and tap **Save**.
+
+---
+
+## 12a. Reports ("View reports and metrics"; Owner and Managers)
+
+Tap **Reports** to see how the shop is doing. Choose **Day**, **Week** (Monday to Sunday) or **Month** at the top,
+and use the arrows to go back in time.
+
+- **Summary**: total sales (VAT included), number of sales, average sale, the VAT inside the total, and sales
+  excluding VAT. Cancelled sales and sales still waiting for M-Pesa are shown on their own lines, **not** added in.
+- **By payment method**: how much came in as cash and how much by M-Pesa. Use it to check the cash drawer and
+  the M-Pesa statement.
+- **By cashier**: sales and takings for each person (reports show everyone, unlike the Sales screen).
+- **Best sellers**: the 10 products that brought in the most money, with quantities.
+
+A sale counts on the day it was **started**. The figures update by themselves while the screen is open.
+The VAT figures help with your records but are **not** a tax return: check them with your accountant.
 
 ---
 
