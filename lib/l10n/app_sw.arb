@@ -257,5 +257,36 @@
   "shopPhoneLabel": "Simu",
   "shopLocationLabel": "Mahali (barabara, mji)",
   "shopKraPinLabel": "PIN ya KRA",
-  "receiptFooterLabel": "Ujumbe chini ya risiti"
+  "receiptFooterLabel": "Ujumbe chini ya risiti",
+
+  "hubSectionLabel": "Hub ya M-Pesa",
+  "hubSectionHint": "Inahitajika kwa malipo ya M-Pesa pekee. Acha wazi kama duka hili linapokea pesa taslimu tu.",
+  "hubUrlLabel": "Anwani ya Hub",
+  "hubApiKeyLabel": "Ufunguo wa API wa duka",
+  "hubTestConnection": "Jaribu muunganisho",
+  "hubConnectedReady": "Imeunganishwa na {name}. M-Pesa iko tayari.",
+  "hubConnectedNotReady": "Imeunganishwa na {name}, lakini M-Pesa bado haijawekwa kwenye Hub.",
+
+  "sellPayMpesa": "M-Pesa",
+  "mpesaTitle": "Malipo ya M-Pesa",
+  "mpesaNotConfigured": "Weka Hub kwenye mipangilio ya duka kabla ya kupokea malipo ya M-Pesa.",
+  "mpesaWholeShillingsOnly": "M-Pesa inakubali shilingi kamili pekee (bila senti).",
+  "mpesaPhoneLabel": "Namba ya M-Pesa ya mteja",
+  "mpesaInvalidPhone": "Weka namba ya Safaricom kama 0712 345678.",
+  "mpesaSendPrompt": "Tuma ombi",
+  "mpesaWaiting": "Ombi limetumwa kwa {phone}. Mwombe mteja aweke PIN yake ya M-Pesa.",
+  "mpesaChecking": "Inaangalia hali ya malipo...",
+  "mpesaCheckNow": "Angalia hali",
+  "mpesaRetry": "Jaribu tena",
+  "mpesaCancelled": "Mteja alighairi ombi la M-Pesa.",
+  "mpesaFailed": "Malipo ya M-Pesa yameshindwa: {reason}",
+  "mpesaTimedOut": "Bado inasubiri M-Pesa. Bonyeza Angalia hali au mwombe mteja aangalie ujumbe wake.",
+
+  "saleDonePaidMpesa": "Imelipwa kwa M-Pesa",
+  "saleDoneReceiptCode": "Risiti: {code}",
+  "salePaidMpesa": "M-Pesa {receipt}",
+  "salePaidMpesaNoRef": "M-Pesa",
+  "saleAwaitingPaymentBadge": "Inasubiri M-Pesa",
+  "saleAwaitingMpesaInfo": "Inasubiri uthibitisho wa M-Pesa.",
+  "saleCheckMpesaStatus": "Angalia hali ya M-Pesa"
 }

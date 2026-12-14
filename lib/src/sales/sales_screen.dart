@@ -6,6 +6,8 @@ import '../auth/session.dart';
 import '../core/money.dart';
 import '../core/quantity.dart';
 import '../data/database.dart';
+import '../hub/hub_client.dart';
+import '../hub/hub_config.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 import 'receipt_actions.dart';
@@ -85,15 +87,15 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
     final material = MaterialLocalizations.of(context);
     if (list.isEmpty) return Center(child: Text(l10n.salesNone));
 
-    // Cancelled sales are listed (so nothing disappears) but not counted.
-    final kept = list.where((s) => s.sale.status != SaleStatus.cancelled);
-    final dayTotal = kept.fold(Money.zero, (sum, s) => sum + Money.cents(s.sale.totalCents));
+    // Only paid sales count toward the day's total; cancelled and awaiting-M-Pesa stay listed.
+    final paid = list.where((s) => s.sale.status == SaleStatus.paid);
+    final dayTotal = paid.fold(Money.zero, (sum, s) => sum + Money.cents(s.sale.totalCents));
 
     return ListView(
       children: [
         ListTile(
           key: const Key('sales-summary'),
-          title: Text(l10n.salesDaySummary(kept.length, dayTotal.format())),
+          title: Text(l10n.salesDaySummary(paid.length, dayTotal.format())),
         ),
         const Divider(height: 1),
         for (final s in list)
@@ -116,10 +118,17 @@ class _SaleTile extends StatelessWidget {
     final l10n = context.l10n;
     final sale = summary.sale;
     final cancelled = sale.status == SaleStatus.cancelled;
+    final awaiting = sale.status == SaleStatus.awaitingPayment;
     final strike = cancelled ? const TextStyle(decoration: TextDecoration.lineThrough) : null;
     return ListTile(
       key: Key('sale-${sale.id}'),
-      leading: Icon(cancelled ? Icons.block : Icons.receipt_long_outlined),
+      leading: Icon(
+        cancelled
+            ? Icons.block
+            : awaiting
+                ? Icons.hourglass_top
+                : Icons.receipt_long_outlined,
+      ),
       title: Text(l10n.saleNumber(sale.id)),
       subtitle: Text(l10n.saleListLine(time, summary.cashierName, summary.lineCount)),
       trailing: Column(
@@ -128,7 +137,9 @@ class _SaleTile extends StatelessWidget {
         children: [
           Text(Money.cents(sale.totalCents).format(), style: strike),
           if (cancelled)
-            Text(l10n.saleCancelledBadge, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(l10n.saleCancelledBadge, style: TextStyle(color: Theme.of(context).colorScheme.error))
+          else if (awaiting)
+            Text(l10n.saleAwaitingPaymentBadge, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
         ],
       ),
       onTap: () => Navigator.of(context).push(
@@ -186,6 +197,15 @@ class SaleDetailScreen extends ConsumerWidget {
                   style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w600),
                 ),
               ),
+            if (view.sale.status == SaleStatus.awaitingPayment)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  l10n.saleAwaitingMpesaInfo,
+                  key: const Key('sale-awaiting-info'),
+                  style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w600),
+                ),
+              ),
             const Divider(height: 24),
             for (final line in view.lines)
               ListTile(
@@ -216,23 +236,82 @@ class SaleDetailScreen extends ConsumerWidget {
                     Money.cents(p.changeCents ?? 0).format(),
                   ),
                   textAlign: TextAlign.end,
+                )
+              else if (p.method == PaymentMethod.mpesa)
+                Text(
+                  (p.reference != null && p.reference!.isNotEmpty)
+                      ? l10n.salePaidMpesa(p.reference!)
+                      : l10n.salePaidMpesaNoRef,
+                  textAlign: TextAlign.end,
                 ),
             const SizedBox(height: 24),
-            ReceiptButtons(saleId: view.sale.id),
-            if (canCancel && !view.isCancelled) ...[
-              const SizedBox(height: 24),
+            if (view.sale.status == SaleStatus.awaitingPayment) ...[
+              if (view.sale.mpesaRequestId != null)
+                FilledButton.icon(
+                  key: const Key('sale-check-mpesa'),
+                  icon: const Icon(Icons.sync),
+                  label: Text(l10n.saleCheckMpesaStatus),
+                  onPressed: () => _checkMpesa(context, ref, view),
+                ),
+              const SizedBox(height: 12),
               OutlinedButton.icon(
-                key: const Key('sale-cancel'),
+                key: const Key('sale-abandon-mpesa'),
                 style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error),
                 icon: const Icon(Icons.block),
                 label: Text(l10n.saleCancel),
-                onPressed: () => showDialog<void>(context: context, builder: (_) => CancelSaleDialog(sale: view)),
+                onPressed: () => runGuarded(
+                  context,
+                  () => ref
+                      .read(salesServiceProvider)
+                      .abandonAwaitingSale(ref.read(sessionProvider)!, view.sale.id, reason: 'Cancelled by cashier'),
+                ),
               ),
+            ] else ...[
+              ReceiptButtons(saleId: view.sale.id),
+              if (canCancel && !view.isCancelled) ...[
+                const SizedBox(height: 24),
+                OutlinedButton.icon(
+                  key: const Key('sale-cancel'),
+                  style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error),
+                  icon: const Icon(Icons.block),
+                  label: Text(l10n.saleCancel),
+                  onPressed: () => showDialog<void>(context: context, builder: (_) => CancelSaleDialog(sale: view)),
+                ),
+              ],
             ],
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _checkMpesa(BuildContext context, WidgetRef ref, SaleView view) async {
+    final l10n = context.l10n;
+    final requestId = view.sale.mpesaRequestId;
+    if (requestId == null) return;
+    await runGuarded(context, () async {
+      final config = ref.read(hubConfigProvider).value ?? await ref.read(hubConfigStoreProvider).load();
+      if (config == null) {
+        if (context.mounted) showMessage(context, l10n.mpesaNotConfigured);
+        return;
+      }
+      final stk = await ref.read(hubClientProvider).getStkStatus(config, requestId);
+      final session = ref.read(sessionProvider)!;
+      final sales = ref.read(salesServiceProvider);
+      switch (stk.status) {
+        case StkPushStatus.paid:
+          await sales.completeMpesaSale(session, view.sale.id, receipt: stk.mpesaReceipt);
+          if (context.mounted) showMessage(context, l10n.saleDonePaidMpesa);
+        case StkPushStatus.cancelled:
+          await sales.abandonAwaitingSale(session, view.sale.id, reason: 'Cancelled on phone');
+          if (context.mounted) showMessage(context, l10n.mpesaCancelled);
+        case StkPushStatus.failed:
+          await sales.abandonAwaitingSale(session, view.sale.id, reason: stk.resultDesc ?? 'M-Pesa failed');
+          if (context.mounted) showMessage(context, l10n.mpesaFailed(stk.resultDesc ?? 'Failed'));
+        case StkPushStatus.pending:
+          if (context.mounted) showMessage(context, l10n.mpesaTimedOut);
+      }
+    });
   }
 }
 

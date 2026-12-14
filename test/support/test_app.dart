@@ -7,6 +7,8 @@ import 'package:duka_pos/src/auth/auth_service.dart';
 import 'package:duka_pos/src/auth/permission.dart';
 import 'package:duka_pos/src/data/database.dart';
 import 'package:duka_pos/src/data/database_provider.dart';
+import 'package:duka_pos/src/hub/hub_client.dart';
+import 'package:duka_pos/src/hub/hub_config.dart';
 import 'package:duka_pos/src/sales/receipt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,25 +23,42 @@ AppDatabase memoryDb() =>
     AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
 
 /// The real app, wired to a test DB, an instant fake PIN hasher, a fake receipt
-/// sharer and a fixed version.
-Widget buildTestApp(AppDatabase db, {Locale? locale, ReceiptSharer? sharer}) {
+/// sharer, a fake Hub store/client and a fixed version.
+Widget buildTestApp(
+  AppDatabase db, {
+  Locale? locale,
+  ReceiptSharer? sharer,
+  HubConfigStore? hubStore,
+  HubClient? hubClient,
+}) {
   return ProviderScope(
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
       pinHasherProvider.overrideWithValue(const FakePinHasher()),
       appVersionProvider.overrideWithValue('9.9.9-test'),
       receiptSharerProvider.overrideWithValue(sharer ?? FakeReceiptSharer()),
+      hubConfigStoreProvider.overrideWithValue(hubStore ?? InMemoryHubConfigStore()),
+      hubClientProvider.overrideWithValue(hubClient ?? FakeHubClient()),
     ],
     child: DukaPosApp(locale: locale ?? const Locale('en')),
   );
 }
 
 /// Starts the app on a tall "tablet" sized screen so nothing needs scrolling.
-Future<void> pumpApp(WidgetTester tester, AppDatabase db, {Locale? locale, ReceiptSharer? sharer}) async {
+Future<void> pumpApp(
+  WidgetTester tester,
+  AppDatabase db, {
+  Locale? locale,
+  ReceiptSharer? sharer,
+  HubConfigStore? hubStore,
+  HubClient? hubClient,
+}) async {
   tester.view.physicalSize = const Size(1200, 1800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(buildTestApp(db, locale: locale, sharer: sharer));
+  await tester.pumpWidget(
+    buildTestApp(db, locale: locale, sharer: sharer, hubStore: hubStore, hubClient: hubClient),
+  );
   await tester.pumpAndSettle();
 }
 

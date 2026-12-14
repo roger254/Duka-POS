@@ -104,4 +104,24 @@ void main() {
     // Noto Sans has accents, Greek and Cyrillic; emoji are shown as "?" instead of vanishing.
     expect(fonts.safe('Asante 🙏 café Привет'), 'Asante ? café Привет');
   });
+
+  test('M-Pesa receipts show the M-Pesa receipt code', () {
+    final mpesaView = SaleView(
+      sale: view().sale,
+      cashierName: 'Brian',
+      lines: view().lines,
+      payments: [
+        Payment(
+          id: 2,
+          saleId: 7,
+          method: PaymentMethod.mpesa,
+          amountCents: 80000,
+          reference: 'ULE2U6A2ZJ',
+          createdAt: when,
+        ),
+      ],
+    );
+    final r = buildReceipt(view: mpesaView, shop: shop(), l10n: l10n, when: '-');
+    expect(r.paymentLines, ['M-Pesa ULE2U6A2ZJ']);
+  });
 }

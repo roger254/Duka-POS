@@ -189,6 +189,9 @@ class Sales extends Table {
   IntColumn get vatCents => integer().check(vatCents.isBiggerOrEqualValue(0))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get paidAt => dateTime().nullable()();
+
+  /// Hub STK request id while awaiting M-Pesa confirmation (schema v5).
+  IntColumn get mpesaRequestId => integer().nullable()();
   DateTimeColumn get cancelledAt => dateTime().nullable()();
   @ReferenceName('salesCancelled')
   IntColumn get cancelledBy => integer().nullable().references(Users, #id)();

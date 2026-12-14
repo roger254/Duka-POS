@@ -203,4 +203,58 @@ void main() {
     final yesterday = await sales.watchSales(owner, from: today.subtract(const Duration(days: 1)), to: today).first;
     expect(yesterday, isEmpty);
   });
+
+  group('M-Pesa checkout', () {
+    test('startMpesaSale waits for confirmation without deducting stock until completeMpesaSale', () async {
+      final started = await sales.startMpesaSale(cashier, const Cart().add(bulb, Quantity.units(2)));
+      expect(started.shillings, 300);
+      await sales.setMpesaRequestId(started.saleId, 99);
+
+      // While awaiting payment: stock is untouched and no payment row exists yet.
+      expect(await onHand(bulb), Quantity.units(10));
+      final pending = (await sales.getSale(cashier, started.saleId))!;
+      expect((pending.sale.status, pending.sale.mpesaRequestId), (SaleStatus.awaitingPayment, 99));
+      expect(pending.payments, isEmpty);
+
+      await sales.completeMpesaSale(cashier, started.saleId, receipt: 'ULE2U6A2ZJ');
+      // Calling complete again is harmless (idempotent).
+      await sales.completeMpesaSale(cashier, started.saleId, receipt: 'ULE2U6A2ZJ');
+
+      expect(await onHand(bulb), Quantity.units(8));
+      final paid = (await sales.getSale(cashier, started.saleId))!;
+      expect(paid.sale.status, SaleStatus.paid);
+      expect(paid.payments.single.method, PaymentMethod.mpesa);
+      expect(paid.payments.single.reference, 'ULE2U6A2ZJ');
+      expect(paid.payments.single.amountCents, 30000);
+    });
+
+    test('startMpesaSale refuses fractional shillings and zero totals', () async {
+      final halfCable = ProductView(
+        product: cable.product,
+        taxClass: cable.taxClass,
+        barcodes: const [],
+        onHand: Quantity.units(10),
+      );
+      // 0.05 x 120 = 6.00 (ok), 0.01 x 120 = 1.20 (has 20 cents -> rejected).
+      await expectLater(
+        sales.startMpesaSale(cashier, const Cart().add(halfCable, const Quantity.milli(10))),
+        throwsA(isA<UserInputException>()),
+      );
+    });
+
+    test('abandonAwaitingSale voids an unpaid sale without returning stock (cashier allowed)', () async {
+      final started = await sales.startMpesaSale(cashier, const Cart().add(bulb, Quantity.units(3)));
+      await sales.abandonAwaitingSale(cashier, started.saleId, reason: 'Cancelled on phone');
+
+      final voided = (await sales.getSale(cashier, started.saleId))!;
+      expect((voided.sale.status, voided.sale.cancelReason), (SaleStatus.cancelled, 'Cancelled on phone'));
+      expect(await onHand(bulb), Quantity.units(10)); // stock was never deducted
+    });
+
+    test('cancelSale on awaitingPayment voids without putting phantom stock back', () async {
+      final started = await sales.startMpesaSale(cashier, const Cart().add(bulb, Quantity.units(3)));
+      await sales.cancelSale(owner, started.saleId, reason: 'Timed out');
+      expect(await onHand(bulb), Quantity.units(10));
+    });
+  });
 }

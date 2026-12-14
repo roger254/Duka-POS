@@ -110,7 +110,11 @@ Receipt buildReceipt({
           l10n.salePaidCash(
             Money.cents(p.tenderedCents ?? p.amountCents).format(),
             Money.cents(p.changeCents ?? 0).format(),
-          ),
+          )
+        else if (p.method == PaymentMethod.mpesa)
+          (p.reference != null && p.reference!.isNotEmpty)
+              ? l10n.salePaidMpesa(p.reference!)
+              : l10n.salePaidMpesaNoRef,
     ],
     footer: [l10n.receiptPricesIncludeVat, ?shop.receiptFooter],
     cancelled: view.isCancelled

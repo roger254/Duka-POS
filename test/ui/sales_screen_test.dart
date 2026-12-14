@@ -3,6 +3,8 @@ import 'package:duka_pos/src/auth/session.dart';
 import 'package:duka_pos/src/core/money.dart';
 import 'package:duka_pos/src/core/quantity.dart';
 import 'package:duka_pos/src/data/database.dart';
+import 'package:duka_pos/src/hub/hub_client.dart';
+import 'package:duka_pos/src/hub/hub_config.dart';
 import 'package:duka_pos/src/inventory/inventory_service.dart';
 import 'package:duka_pos/src/sales/sales_service.dart';
 import 'package:flutter/material.dart';
@@ -83,6 +85,53 @@ void main() {
 
     final bulb = await tester.runAsync(() => InventoryService(db).getProduct(bulbId!));
     expect(bulb!.onHand, Quantity.units(3)); // 3 seeded, 2 sold, 2 returned
+    await closeApp(tester, db);
+  });
+
+  testWidgets('cashier can check status of an awaiting M-Pesa sale and settle it', (tester) async {
+    final db = memoryDb();
+    final ids = await tester.runAsync(() => seedShop(db));
+    final bulbId = await tester.runAsync(() => seedBulb(db, ids!.ownerId));
+    late int pendingSaleId;
+    await tester.runAsync(() async {
+      final user = await (db.select(db.users)..where((u) => u.id.equals(ids!.cashierId))).getSingle();
+      final cashier = Session(user: user, permissions: await AuthService(db, const FakePinHasher()).permissionsOf(user));
+      final bulb = (await InventoryService(db).getProduct(bulbId!))!;
+      final sales = SalesService(db);
+      final started = await sales.startMpesaSale(cashier, const Cart().add(bulb, Quantity.units(2)));
+      await sales.setMpesaRequestId(started.saleId, 77);
+      pendingSaleId = started.saleId;
+    });
+
+    final hubStore = InMemoryHubConfigStore(const HubConfig(url: 'https://hub.example.test', apiKey: 'dk_test'));
+    final hubClient = FakeHubClient()
+      ..statusQueue.add(
+        const StkStatus(
+          requestId: 77,
+          saleRef: 'S-1',
+          amount: 300,
+          phone: '254712051960',
+          status: StkPushStatus.paid,
+          resultCode: 0,
+          mpesaReceipt: 'MPESA777',
+          paidAmount: 300,
+        ),
+      );
+
+    await pumpApp(tester, db, hubStore: hubStore, hubClient: hubClient);
+    await loginAs(tester, ids!.cashierId, '1357');
+    await tapKey(tester, 'tile-sales');
+
+    expect(find.text('Awaiting M-Pesa'), findsOneWidget);
+    expect(find.text('0 sales · KES 0.00'), findsOneWidget);
+
+    await tapKey(tester, 'sale-$pendingSaleId');
+    expect(find.text('Waiting for M-Pesa confirmation.'), findsOneWidget);
+    await tapKey(tester, 'sale-check-mpesa');
+
+    expect(find.text('M-Pesa MPESA777'), findsOneWidget);
+    final bulb = await tester.runAsync(() => InventoryService(db).getProduct(bulbId!));
+    expect(bulb!.onHand, Quantity.units(1)); // 3 seeded - 2 sold
     await closeApp(tester, db);
   });
 }

@@ -1,25 +1,155 @@
 """Entry point of the Duka POS Hub (FastAPI).
 
-Phase 0 only exposes GET /healthz. Uptime monitors and the deploy workflow
-call it to check the Hub is alive. It is public (no API key), so it must
-never reveal anything sensitive: just "ok" and the version.
+Public (no API key): GET /healthz, and the payment callback Safaricom calls
+(protected by a long secret in its URL instead). Everything else needs the shop's
+API key in the `X-Api-Key` header.
 """
 
-from fastapi import FastAPI
+import logging
+import re
+import sqlite3
+from collections.abc import Iterator
+from contextlib import asynccontextmanager
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings, load_settings
+from app.daraja import DarajaClient
+from app.db import connect, migrate
+from app.keys import Vault, token_hash
+from app.payments import CALLBACK_PATH, PaymentError, Payments
+
+_SECRET_IN_PATH = re.compile(re.escape(CALLBACK_PATH) + r"/[^/?\s\"]+")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """App factory: tests pass their own Settings, production reads env vars."""
+class HideCallbackSecret(logging.Filter):
+    """Masks the secret in callback URLs before uvicorn writes its access log.
+
+    Without this every Safaricom callback would print the shop's secret, and anyone
+    who can read the logs could send fake "paid" callbacks.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _SECRET_IN_PATH.sub(CALLBACK_PATH + "/***", a) if isinstance(a, str) else a
+                for a in record.args
+            )
+        record.msg = _SECRET_IN_PATH.sub(CALLBACK_PATH + "/***", str(record.msg))
+        return True
+
+
+def _hide_secrets_in_access_log() -> None:
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, HideCallbackSecret) for f in access.filters):
+        access.addFilter(HideCallbackSecret())
+
+
+class StkPushIn(BaseModel):
+    sale_ref: str = Field(min_length=1, max_length=64)
+    amount: int = Field(gt=0, description="Whole shillings")
+    phone: str = Field(min_length=9, max_length=16)
+
+
+def create_app(settings: Settings | None = None, daraja: DarajaClient | None = None) -> FastAPI:
+    """App factory: tests pass their own Settings and a fake Daraja; production reads env vars."""
     settings = settings or load_settings()
-    app = FastAPI(title="Duka POS Hub", version=settings.app_version)
+    daraja = daraja or DarajaClient()
+    vault = Vault(settings.encryption_key) if settings.encryption_key else None
+    _hide_secrets_in_access_log()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        # Migrate on startup (not on import), so importing this module never touches disk.
+        conn = connect(settings.db_path)
+        try:
+            migrate(conn)
+        finally:
+            conn.close()
+        yield
+
+    app = FastAPI(title="Duka POS Hub", version=settings.app_version, lifespan=lifespan)
+
+    def db() -> Iterator[sqlite3.Connection]:
+        # One connection per request: sqlite3 connections must not be shared between
+        # the threads FastAPI runs sync endpoints on.
+        conn = connect(settings.db_path)
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    Db = Annotated[sqlite3.Connection, Depends(db)]
+
+    def shop_id(conn: Db, x_api_key: Annotated[str | None, Header()] = None) -> int:
+        if not x_api_key:
+            raise HTTPException(401, "Missing API key")
+        row = conn.execute(
+            "SELECT id FROM shops WHERE api_key_hash = ? AND active = 1", (token_hash(x_api_key),)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(401, "Invalid API key")
+        return int(row["id"])
+
+    ShopId = Annotated[int, Depends(shop_id)]
+
+    @app.exception_handler(PaymentError)
+    def payment_error(_: Request, e: PaymentError) -> JSONResponse:
+        return JSONResponse({"detail": e.message}, status_code=e.status)
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok", "version": settings.app_version}
 
+    @app.get("/v1/shop")
+    def whoami(conn: Db, shop: ShopId) -> dict:
+        """Lets the till test its Hub address and key ("Test connection")."""
+        row = conn.execute("SELECT id, name FROM shops WHERE id = ?", (shop,)).fetchone()
+        mpesa = conn.execute("SELECT 1 FROM daraja_configs WHERE shop_id = ?", (shop,)).fetchone()
+        return {"shop_id": row["id"], "name": row["name"], "mpesa_ready": mpesa is not None}
+
+    @app.post("/v1/payments/stk", status_code=201)
+    def stk_push(body: StkPushIn, conn: Db, shop: ShopId) -> dict:
+        return Payments(conn, vault, daraja, settings.public_url).start(
+            shop, sale_ref=body.sale_ref, amount=body.amount, phone=body.phone
+        )
+
+    @app.get("/v1/payments/stk/{request_id}")
+    def stk_status(request_id: int, conn: Db, shop: ShopId) -> dict:
+        return Payments(conn, vault, daraja, settings.public_url).status(shop, request_id)
+
+    @app.post(CALLBACK_PATH + "/{secret}")
+    async def callback(secret: str, request: Request) -> dict:
+        # Read the body ourselves: a malformed body must still be "accepted", so
+        # Safaricom doesn't keep retrying, and nothing about our state leaks.
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+
+        def record() -> None:
+            conn = connect(settings.db_path)
+            try:
+                Payments(conn, vault, daraja, settings.public_url).callback(
+                    secret, body if isinstance(body, dict) else {}
+                )
+            finally:
+                conn.close()
+
+        await run_in_threadpool(record)  # SQLite is blocking: keep it off the event loop
+        # VERIFY AGAINST OFFICIAL DOCS: Daraja callback acknowledgement format.
+        return {"ResultCode": 0, "ResultDesc": "Accepted"}
+
     return app
 
 
-app = create_app()
+def _app_from_env() -> FastAPI:
+    return create_app()
+
+
+# `uvicorn app.main:app` imports this. Tests never touch it (they call create_app()).
+app = _app_from_env()
