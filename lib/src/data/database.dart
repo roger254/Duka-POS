@@ -22,7 +22,15 @@ const List<(String code, String name, int rateBp)> kSeedTaxClasses = [
 /// `part 'database.g.dart'` pulls in the code build_runner generates
 /// (the `_$AppDatabase` base class with typed table accessors).
 @DriftDatabase(
-  tables: [TaxClasses, Products, ProductBarcodes, StockLedger, Users, UserPermissions],
+  tables: [
+    ShopSettingsTable,
+    TaxClasses,
+    Products,
+    ProductBarcodes,
+    StockLedger,
+    Users,
+    UserPermissions,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   /// Takes the connection from outside: the app passes a file on disk
@@ -30,8 +38,13 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// Bump this on EVERY schema change and add a step in [migration].onUpgrade.
+  /// Exception: until a schema version reaches `main` (the tested branch that
+  /// testers install from), nobody has it on a device, so it may still be edited.
   @override
   int get schemaVersion => 1;
+
+  /// Default tax class for new products. Shops are VAT-registered by default (16%).
+  static const String defaultTaxCode = 'B';
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
