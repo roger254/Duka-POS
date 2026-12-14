@@ -364,6 +364,8 @@
   "navExpand": "Expand menu",
   "themeLight": "Light",
   "themeDark": "Dark",
+  "loginWelcome": "Welcome back",
+  "setupBrandLine": "Your till for sales, stock and M-Pesa, all in one place.",
   "demoLoad": "Load demo data (test builds only)",
   "demoConfirmTitle": "Load demo data?",
   "demoConfirmBody": "Adds 12 demo products, 2 demo cashiers (PINs 4826 and 7319) and about 6 weeks of made-up sales to THIS database. It cannot be removed. Only use it on a test till.",
