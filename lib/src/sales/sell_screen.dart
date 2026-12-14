@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
+import '../core/errors.dart';
 import '../core/money.dart';
 import '../core/quantity.dart';
+import '../hub/hub_client.dart';
+import '../hub/hub_config.dart';
 import '../inventory/inventory_providers.dart';
 import '../inventory/inventory_service.dart';
 import '../inventory/inventory_widgets.dart';
@@ -101,6 +106,44 @@ class _SellScreenState extends ConsumerState<SellScreen> {
       await showDialog<void>(
         context: context,
         builder: (_) => SaleDoneDialog(saleId: done.saleId, change: done.change),
+      );
+      if (!mounted) return;
+    }
+    _backToScanning();
+  }
+
+  Future<void> _payMpesa() async {
+    final l10n = context.l10n;
+    final cart = ref.read(cartProvider);
+    if (cart.isEmpty) return;
+    final config = ref.read(hubConfigProvider).value ?? await ref.read(hubConfigStoreProvider).load();
+    if (!mounted) return;
+    if (config == null) {
+      showMessage(context, l10n.mpesaNotConfigured);
+      _searchFocus.requestFocus();
+      return;
+    }
+    if (cart.total.cents <= 0 || !cart.total.isWholeShillings) {
+      showMessage(context, l10n.mpesaWholeShillingsOnly);
+      _searchFocus.requestFocus();
+      return;
+    }
+    final done = await showDialog<MpesaSaleDone>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => MpesaPaymentDialog(cart: cart, hubConfig: config),
+    );
+    if (!mounted) return;
+    if (done != null) {
+      ref.read(cartProvider.notifier).clear();
+      await showDialog<void>(
+        context: context,
+        builder: (_) => SaleDoneDialog(
+          saleId: done.saleId,
+          change: Money.zero,
+          paidByMpesa: true,
+          mpesaReceipt: done.receipt,
+        ),
       );
       if (!mounted) return;
     }
@@ -242,6 +285,13 @@ class _SellScreenState extends ConsumerState<SellScreen> {
                     ],
                   ),
                 ),
+                OutlinedButton.icon(
+                  key: const Key('sell-pay-mpesa'),
+                  onPressed: cart.isEmpty ? null : _payMpesa,
+                  icon: const Icon(Icons.phone_android),
+                  label: Text(l10n.sellPayMpesa),
+                ),
+                const SizedBox(width: 8),
                 FilledButton.icon(
                   key: const Key('sell-pay-cash'),
                   onPressed: cart.isEmpty ? null : _payCash,
@@ -437,6 +487,300 @@ class _CashPaymentDialogState extends ConsumerState<CashPaymentDialog> {
           child: Text(l10n.cashComplete),
         ),
       ],
+    );
+  }
+}
+
+/// What [MpesaPaymentDialog] closes with after payment is confirmed.
+typedef MpesaSaleDone = ({int saleId, String? receipt});
+
+enum _MpesaStep { enterPhone, waiting, failed }
+
+/// Sends an STK push via the Hub, polls for Safaricom's answer, and settles the sale.
+class MpesaPaymentDialog extends ConsumerStatefulWidget {
+  const MpesaPaymentDialog({
+    super.key,
+    required this.cart,
+    required this.hubConfig,
+    this.pollInterval = const Duration(seconds: 3),
+    this.maxPolls = 25,
+  });
+
+  final Cart cart;
+  final HubConfig hubConfig;
+  final Duration pollInterval;
+  final int maxPolls;
+
+  @override
+  ConsumerState<MpesaPaymentDialog> createState() => _MpesaPaymentDialogState();
+}
+
+class _MpesaPaymentDialogState extends ConsumerState<MpesaPaymentDialog> {
+  final _phone = TextEditingController();
+  _MpesaStep _step = _MpesaStep.enterPhone;
+  bool _busy = false;
+  String? _error;
+  String? _sentPhone;
+  int? _saleId;
+  int? _requestId;
+  int _polls = 0;
+  bool _timedOut = false;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendPrompt() async {
+    final l10n = context.l10n;
+    final phone = normaliseKenyanPhone(_phone.text);
+    if (phone == null) {
+      setState(() => _error = l10n.mpesaInvalidPhone);
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+      _timedOut = false;
+      _polls = 0;
+    });
+
+    final session = ref.read(sessionProvider)!;
+    final sales = ref.read(salesServiceProvider);
+    int? createdSaleId;
+    try {
+      final started = await sales.startMpesaSale(session, widget.cart);
+      createdSaleId = started.saleId;
+      final stk = await ref.read(hubClientProvider).startStkPush(
+            widget.hubConfig,
+            saleRef: 'S-${started.saleId}',
+            amount: started.shillings,
+            phone: phone,
+          );
+      await sales.setMpesaRequestId(started.saleId, stk.requestId);
+      if (!mounted) return;
+      if (stk.status == StkPushStatus.paid) {
+        await sales.completeMpesaSale(session, started.saleId, receipt: stk.mpesaReceipt);
+        if (!mounted) return;
+        Navigator.of(context).pop<MpesaSaleDone>((saleId: started.saleId, receipt: stk.mpesaReceipt));
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _saleId = started.saleId;
+        _requestId = stk.requestId;
+        _sentPhone = phone;
+        _step = _MpesaStep.waiting;
+      });
+      _schedulePoll();
+    } on UserInputException catch (e) {
+      if (createdSaleId != null) {
+        await sales.abandonAwaitingSale(session, createdSaleId, reason: e.message);
+      }
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e.message;
+      });
+    } on PermissionDenied catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = l10n.errorNotAllowed(l10n.permission(e.permission));
+      });
+    }
+  }
+
+  void _schedulePoll() {
+    _timer?.cancel();
+    if (!mounted || _step != _MpesaStep.waiting) return;
+    _timer = Timer(widget.pollInterval, _pollOnce);
+  }
+
+  Future<void> _pollOnce({bool manual = false}) async {
+    _timer?.cancel();
+    final saleId = _saleId;
+    final requestId = _requestId;
+    if (!mounted || saleId == null || requestId == null || _busy) return;
+    final l10n = context.l10n;
+    final session = ref.read(sessionProvider)!;
+    final sales = ref.read(salesServiceProvider);
+
+    setState(() {
+      _busy = true;
+      if (manual) _timedOut = false;
+    });
+
+    try {
+      final stk = await ref.read(hubClientProvider).getStkStatus(widget.hubConfig, requestId);
+      if (!mounted) return;
+      switch (stk.status) {
+        case StkPushStatus.paid:
+          await sales.completeMpesaSale(session, saleId, receipt: stk.mpesaReceipt);
+          if (!mounted) return;
+          Navigator.of(context).pop<MpesaSaleDone>((saleId: saleId, receipt: stk.mpesaReceipt));
+          return;
+        case StkPushStatus.cancelled:
+          await sales.abandonAwaitingSale(session, saleId, reason: 'Cancelled on phone');
+          if (!mounted) return;
+          setState(() {
+            _busy = false;
+            _step = _MpesaStep.failed;
+            _error = l10n.mpesaCancelled;
+          });
+          return;
+        case StkPushStatus.failed:
+          final reason = stk.resultDesc ?? 'Failed';
+          await sales.abandonAwaitingSale(session, saleId, reason: reason);
+          if (!mounted) return;
+          setState(() {
+            _busy = false;
+            _step = _MpesaStep.failed;
+            _error = l10n.mpesaFailed(reason);
+          });
+          return;
+        case StkPushStatus.pending:
+          _polls += 1;
+          final timedOut = _polls >= widget.maxPolls;
+          setState(() {
+            _busy = false;
+            _timedOut = timedOut;
+          });
+          if (!timedOut) _schedulePoll();
+      }
+    } on UserInputException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e.message;
+        _timedOut = true;
+      });
+    }
+  }
+
+  Future<void> _cancelDialog() async {
+    _timer?.cancel();
+    final saleId = _saleId;
+    if (saleId != null && _step == _MpesaStep.waiting) {
+      await ref
+          .read(salesServiceProvider)
+          .abandonAwaitingSale(ref.read(sessionProvider)!, saleId, reason: 'Cancelled by cashier');
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  void _retry() {
+    _timer?.cancel();
+    setState(() {
+      _step = _MpesaStep.enterPhone;
+      _saleId = null;
+      _requestId = null;
+      _error = null;
+      _timedOut = false;
+      _polls = 0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+
+    return AlertDialog(
+      title: Text(l10n.mpesaTitle),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.cart.total.format(), style: theme.textTheme.headlineMedium, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            switch (_step) {
+              _MpesaStep.enterPhone => TextField(
+                  key: const Key('mpesa-phone'),
+                  controller: _phone,
+                  autofocus: true,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                    labelText: l10n.mpesaPhoneLabel,
+                    hintText: '0712 345678',
+                  ),
+                  onSubmitted: (_) => _busy ? null : _sendPrompt(),
+                ),
+              _MpesaStep.waiting => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!_timedOut) ...[
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 12),
+                    ],
+                    Text(
+                      _timedOut ? l10n.mpesaTimedOut : l10n.mpesaWaiting(_sentPhone ?? ''),
+                      key: const Key('mpesa-waiting-text'),
+                      textAlign: TextAlign.center,
+                    ),
+                    if (_busy) ...[
+                      const SizedBox(height: 8),
+                      Text(l10n.mpesaChecking, style: theme.textTheme.bodySmall),
+                    ],
+                  ],
+                ),
+              _MpesaStep.failed => const SizedBox.shrink(),
+            },
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                key: const Key('mpesa-error'),
+                style: TextStyle(color: theme.colorScheme.error),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: switch (_step) {
+        _MpesaStep.enterPhone => [
+            TextButton(
+              onPressed: _busy ? null : _cancelDialog,
+              child: Text(l10n.commonCancel),
+            ),
+            FilledButton(
+              key: const Key('mpesa-send'),
+              onPressed: _busy ? null : _sendPrompt,
+              child: Text(l10n.mpesaSendPrompt),
+            ),
+          ],
+        _MpesaStep.waiting => [
+            TextButton(
+              key: const Key('mpesa-cancel'),
+              onPressed: _cancelDialog,
+              child: Text(l10n.commonCancel),
+            ),
+            FilledButton(
+              key: const Key('mpesa-check'),
+              onPressed: _busy ? null : () => _pollOnce(manual: true),
+              child: Text(l10n.mpesaCheckNow),
+            ),
+          ],
+        _MpesaStep.failed => [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(l10n.commonCancel),
+            ),
+            FilledButton(
+              key: const Key('mpesa-retry'),
+              onPressed: _retry,
+              child: Text(l10n.mpesaRetry),
+            ),
+          ],
+      },
     );
   }
 }

@@ -75,11 +75,20 @@ class ReceiptButtons extends ConsumerWidget {
   }
 }
 
-/// Shown after a cash sale: the change in big numbers, receipt buttons, New sale.
+/// Shown after a completed sale: change or M-Pesa receipt, share buttons, New sale.
 class SaleDoneDialog extends StatelessWidget {
-  const SaleDoneDialog({super.key, required this.saleId, required this.change});
+  const SaleDoneDialog({
+    super.key,
+    required this.saleId,
+    required this.change,
+    this.paidByMpesa = false,
+    this.mpesaReceipt,
+  });
+
   final int saleId;
   final Money change;
+  final bool paidByMpesa;
+  final String? mpesaReceipt;
 
   @override
   Widget build(BuildContext context) {
@@ -92,9 +101,22 @@ class SaleDoneDialog extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(change.isZero ? l10n.saleDoneNoChange : l10n.saleDoneGiveChange, style: theme.textTheme.titleMedium),
-            if (!change.isZero)
-              Text(change.format(), key: const Key('done-change'), style: theme.textTheme.displaySmall),
+            if (paidByMpesa) ...[
+              Text(l10n.saleDonePaidMpesa, style: theme.textTheme.titleMedium),
+              if (mpesaReceipt != null && mpesaReceipt!.isNotEmpty)
+                Text(
+                  l10n.saleDoneReceiptCode(mpesaReceipt!),
+                  key: const Key('done-mpesa-receipt'),
+                  style: theme.textTheme.headlineSmall,
+                ),
+            ] else ...[
+              Text(
+                change.isZero ? l10n.saleDoneNoChange : l10n.saleDoneGiveChange,
+                style: theme.textTheme.titleMedium,
+              ),
+              if (!change.isZero)
+                Text(change.format(), key: const Key('done-change'), style: theme.textTheme.displaySmall),
+            ],
             const SizedBox(height: 16),
             ReceiptButtons(saleId: saleId, keyPrefix: 'done'),
           ],

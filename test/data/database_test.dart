@@ -179,7 +179,7 @@ void main() {
     });
   });
 
-  const latest = 4;
+  const latest = 5;
 
   test('schemaVersion is $latest (bump it with a migration on every schema change)', () {
     expect(db.schemaVersion, latest);
@@ -189,6 +189,9 @@ void main() {
   /// by removing everything added after it, so a test can fake an older file.
   /// (The v1 users table is rebuilt by the v1 test itself.)
   Future<void> downgradeTo(AppDatabase d, int version) async {
+    if (version < 5) {
+      await d.customStatement('ALTER TABLE sales DROP COLUMN mpesa_request_id');
+    }
     if (version < 4) {
       for (final c in ['phone', 'location', 'kra_pin', 'receipt_footer']) {
         await d.customStatement('ALTER TABLE shop_settings DROP COLUMN $c');
@@ -201,6 +204,28 @@ void main() {
       await d.customStatement('DROP TABLE sales');
     }
   }
+
+  test('a v4 database file is upgraded to v5 and gains mpesa_request_id', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 4);
+    await old.customStatement("INSERT INTO users (name, pin_hash, is_owner) VALUES ('Amina', 'h', 1)");
+    await old.customStatement(
+      "INSERT INTO sales (status, user_id, total_cents, vat_cents) VALUES ('paid', 1, 15000, 2069)",
+    );
+    await old.customStatement('PRAGMA user_version = 4');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final sale = await upgraded.select(upgraded.sales).getSingle();
+    expect((sale.totalCents, sale.mpesaRequestId), (15000, null));
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
 
   test('a v3 database file is upgraded to v4 and keeps the shop settings', () async {
     final dir = await Directory.systemTemp.createTemp('duka_migration');

@@ -1,4 +1,6 @@
 import 'package:duka_pos/src/data/database.dart';
+import 'package:duka_pos/src/hub/hub_client.dart';
+import 'package:duka_pos/src/hub/hub_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -106,6 +108,132 @@ void main() {
     await tapKey(tester, 'cash-complete');
     expect(find.text('No change to give'), findsOneWidget);
     await tapKey(tester, 'done-new-sale');
+    await closeApp(tester, db);
+  });
+
+  testWidgets('owner configures Hub in Shop settings; cashier completes M-Pesa sale', (tester) async {
+    final db = memoryDb();
+    final ids = await tester.runAsync(() => seedShop(db));
+    await tester.runAsync(() => seedBulb(db, ids!.ownerId));
+    final hubStore = InMemoryHubConfigStore();
+    final hubClient = FakeHubClient()
+      ..statusQueue.addAll([
+        const StkStatus(
+          requestId: 10,
+          saleRef: 'S-1',
+          amount: 150,
+          phone: '254712051960',
+          status: StkPushStatus.pending,
+        ),
+        const StkStatus(
+          requestId: 10,
+          saleRef: 'S-1',
+          amount: 150,
+          phone: '254712051960',
+          status: StkPushStatus.paid,
+          resultCode: 0,
+          mpesaReceipt: 'ULE2U6A2ZJ',
+          paidAmount: 150,
+        ),
+      ]);
+    final sharer = FakeReceiptSharer();
+
+    await pumpApp(tester, db, sharer: sharer, hubStore: hubStore, hubClient: hubClient);
+    await loginAs(tester, ids!.ownerId, '2580');
+
+    // Without Hub configured, M-Pesa explains where to set it up.
+    await tapKey(tester, 'tile-sell');
+    await scan(tester, '6001111000017');
+    await tapKey(tester, 'sell-pay-mpesa');
+    expect(find.text('Set up the Hub in Shop settings before taking M-Pesa payments.'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Configure Hub in Shop settings and test connection.
+    await tapKey(tester, 'tile-shop');
+    await tester.enterText(find.byKey(const Key('settings-hub-url')), 'https://hub.example.test/');
+    await tester.enterText(find.byKey(const Key('settings-hub-key')), 'dk_test_key');
+    await tapKey(tester, 'settings-hub-test');
+    expect(find.text('Connected to Test Duka. M-Pesa is ready.'), findsOneWidget);
+    await tapKey(tester, 'settings-save');
+    expect(hubStore.config, const HubConfig(url: 'https://hub.example.test', apiKey: 'dk_test_key'));
+
+    // Back to Sell: cart is still there; start M-Pesa checkout.
+    await tapKey(tester, 'tile-sell');
+    await tapKey(tester, 'sell-pay-mpesa');
+
+    // Rejects a scanned barcode in the phone box.
+    await tester.enterText(find.byKey(const Key('mpesa-phone')), '6001111000017');
+    await tapKey(tester, 'mpesa-send');
+    expect(find.text('Enter a Safaricom number like 0712 345678.'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('mpesa-phone')), '0712051960');
+    await tester.tap(find.byKey(const Key('mpesa-send')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(hubClient.pushes.single, (saleRef: 'S-1', amount: 150, phone: '254712051960'));
+    expect(find.text('Prompt sent to 254712051960. Ask the customer to enter their M-Pesa PIN.'), findsOneWidget);
+
+    // First poll (3s): still pending; second poll (3s): paid -> SaleDoneDialog.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Prompt sent to 254712051960. Ask the customer to enter their M-Pesa PIN.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Paid by M-Pesa'), findsOneWidget);
+    expect(find.text('Receipt: ULE2U6A2ZJ'), findsOneWidget);
+    await tapKey(tester, 'done-share-pdf');
+    await letPdfFinish(tester);
+    expect(sharer.shared.map((s) => s.$1), ['receipt-1.pdf']);
+
+    await tapKey(tester, 'done-new-sale');
+    final sale = await db.select(db.sales).getSingle();
+    expect(sale.status, SaleStatus.paid);
+    final payment = await db.select(db.payments).getSingle();
+    expect((payment.method, payment.reference, payment.amountCents), (PaymentMethod.mpesa, 'ULE2U6A2ZJ', 15000));
+    await closeApp(tester, db);
+  });
+
+  testWidgets('cancelled M-Pesa prompt voids the awaiting sale and keeps cart for retry', (tester) async {
+    final db = memoryDb();
+    final ids = await tester.runAsync(() => seedShop(db));
+    await tester.runAsync(() => seedBulb(db, ids!.ownerId));
+    final hubStore = InMemoryHubConfigStore(const HubConfig(url: 'https://hub.example.test', apiKey: 'dk_test'));
+    final hubClient = FakeHubClient()
+      ..statusQueue.add(
+        const StkStatus(
+          requestId: 10,
+          saleRef: 'S-1',
+          amount: 150,
+          phone: '254712051960',
+          status: StkPushStatus.cancelled,
+          resultCode: 1032,
+        ),
+      );
+
+    await pumpApp(tester, db, hubStore: hubStore, hubClient: hubClient);
+    await loginAs(tester, ids!.cashierId, '1357');
+    await tapKey(tester, 'tile-sell');
+    await scan(tester, '6001111000017');
+    await tapKey(tester, 'sell-pay-mpesa');
+    await tester.enterText(find.byKey(const Key('mpesa-phone')), '0712051960');
+    await tapKey(tester, 'mpesa-send');
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('The customer cancelled the M-Pesa prompt.'), findsOneWidget);
+    expect(find.byKey(const Key('mpesa-retry')), findsOneWidget);
+
+    await tapKey(tester, 'mpesa-retry');
+    expect(find.byKey(const Key('mpesa-phone')), findsOneWidget);
+    // Close dialog via Cancel so we inspect the sale state.
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    final sale = await db.select(db.sales).getSingle();
+    expect(sale.status, SaleStatus.cancelled);
     await closeApp(tester, db);
   });
 }
