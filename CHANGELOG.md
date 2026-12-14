@@ -10,6 +10,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - Wide screens (840 px or wider) use a labelled **sidebar** (Menu / Account) that can shrink to icons only;
   screens open beside it with a short fade. Owners and managers start on Reports.
 - Light theme, rounded cards and fade-in page transitions, all tinted with the shop's colour.
+- **Reports dashboard**: summary cards with % change against the period before and a takings sparkline,
+  an animated takings-over-time chart with a hover tooltip, a busy-hours grid (weekday × hour), bars for
+  payment methods and cashiers, and a "Running low" list. Cards slide in one by one; loading shows placeholders.
+  Charts use `fl_chart` 1.3.2.
+- **Demo data** (debug/test builds only): Shop settings → *Load demo data* adds demo products, two demo
+  cashiers and ~6 weeks of sales through the normal sale code. It cannot be removed, so only use it on a test till.
 
 ### Fixed
 - Product editor tax/unit boxes no longer overflow on narrow windows.

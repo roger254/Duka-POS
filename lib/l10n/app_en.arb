@@ -391,5 +391,13 @@
   "reportSalesCount": "{count, plural, =1{1 sale} other{{count} sales}}",
   "@reportSalesCount": { "placeholders": { "count": { "type": "int" } } },
   "reportBestSellers": "Best sellers",
+  "reportTrend": "Takings over time",
+  "reportBusyHours": "Busy hours",
+  "reportFewer": "Fewer",
+  "reportMore": "More",
+  "reportVsBefore": "vs. the period before",
+  "reportLowStock": "Running low",
+  "reportStockLeft": "{qty} left",
+  "@reportStockLeft": { "placeholders": { "qty": { "type": "String" } } },
   "reportFootnote": "A sale counts on the day it was started. Only paid sales are added up; cancelled sales and sales still awaiting M-Pesa are shown separately."
 }
