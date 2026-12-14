@@ -270,7 +270,10 @@ cashier's sale even by id. `cancelSale` checks the same rule.
    Tests check that text; the PDF, the picture and (later) a thermal printer all print the same rows.
    VAT is grouped per tax class from the stored line VAT.
 2. **`receiptPdf`** lays it out with the `pdf` package on `PdfPageFormat.roll80`: 80 mm wide, height grows with
-   the content, like a till roll. `receiptSafe` replaces characters the built-in font can't draw.
+   the content, like a till roll. It draws with **Noto Sans** bundled as an asset (`assets/fonts`, open licence):
+   the PDF built-in Helvetica has no Unicode and logs a warning on every receipt. `ReceiptFonts.load` reads the
+   font once and caches it; `ReceiptFonts.safe` swaps characters the font lacks (emoji) for "?", using the
+   font's own character map (`TtfParser.charToGlyphIndexMap`).
 3. **`ReceiptSharer`** is an *interface* with a real implementation (writes a temp file, then
    `SharePlus.instance.share`; for the picture, `Printing.raster` renders page 1 to PNG at 200 dpi) and a fake in
    tests. Same idea as `PinHasher`: platform plugins don't exist under `flutter test`, so they sit behind an

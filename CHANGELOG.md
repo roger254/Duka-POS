@@ -26,7 +26,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ### Known gaps
 - No M-Pesa yet (Phase 2b). No receipt printer support yet (waiting for printer models).
 - Receipts are not KRA eTIMS invoices yet (Phase 3).
-- Receipt PDF uses the built-in font: letters outside Western European (e.g. emoji) print as "?".
+- Emoji and scripts outside Latin/Greek/Cyrillic print as "?" on receipts.
+
+### Fixed
+- "Helvetica has no Unicode support" warnings on every receipt: receipts now use the bundled Noto Sans font
+  (SIL Open Font License 1.1, `assets/fonts/OFL.txt`), so accented letters, Greek and Cyrillic print correctly.
 - A barcode scanned while the sale-complete dialog is open closes it; scan that item again.
 
 ### Changed
