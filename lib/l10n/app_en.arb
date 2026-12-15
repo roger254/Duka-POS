@@ -364,6 +364,7 @@
   "navExpand": "Expand menu",
   "themeLight": "Light",
   "themeDark": "Dark",
+  "settingsShopSection": "Shop and look",
   "setupRestore": "Moving from another till? Restore a backup…",
   "setupRestoreWarning": "This till will use the shop, staff, products and sales from the backup. Afterwards, log in with your usual PIN.",
   "backupNow": "Back up now",

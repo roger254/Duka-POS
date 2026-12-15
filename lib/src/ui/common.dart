@@ -199,6 +199,47 @@ class InitialsBadge extends StatelessWidget {
   }
 }
 
+/// A titled card grouping related form fields ("Branding", "Receipt details"...).
+class SectionCard extends StatelessWidget {
+  const SectionCard({super.key, required this.icon, required this.title, this.hint, required this.children});
+  final IconData icon;
+  final String title;
+  final String? hint;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                InitialsBadge(icon: icon),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                      if (hint != null) Text(hint!, style: theme.textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A small rounded label, e.g. "Low", "Cancelled", "Owner".
 class StatusChip extends StatelessWidget {
   const StatusChip({super.key, required this.text, this.color});

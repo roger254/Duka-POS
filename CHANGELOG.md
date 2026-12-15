@@ -14,6 +14,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   an animated takings-over-time chart with a hover tooltip, a busy-hours grid (weekday × hour), bars for
   payment methods and cashiers, and a "Running low" list. Cards slide in one by one; loading shows placeholders.
   Charts use `fl_chart` 1.3.2.
+- **Screens polished to the new look:** Products, Stock levels and stock history, Sales and sale details,
+  Staff, Stock in and Shop settings now use rounded panel lists, initials badges, status chips and friendly
+  empty states. Shop settings is grouped into cards (Shop and look, Receipt details, Hub). On wide screens
+  Sell shows the basket on the left and a checkout panel (big total, Cash and M-Pesa buttons) on the right.
 - **Backups and restore** (Phase 6, owner / "Back up and restore data"): a backup is saved automatically on
   the first login of each day (last 14 kept), plus *Back up now*. Each backup can be saved elsewhere (USB) or
   shared (Drive, email). Restoring checks the file first (healthy, a Duka POS shop, not from a newer app
