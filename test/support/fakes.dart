@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:duka_pos/src/auth/pin_hasher.dart';
@@ -15,6 +16,17 @@ class FakeReceiptSharer implements ReceiptSharer {
 
   @override
   Future<void> shareImage(Uint8List pdf, String fileName) async => shared.add((fileName, pdf));
+
+  int previews = 0;
+
+  /// A valid 1x1 transparent PNG, so Image.memory can decode it in tests.
+  @override
+  Future<Uint8List> preview(Uint8List pdf) async {
+    previews++;
+    return base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    );
+  }
 }
 
 /// Instant, NON-secure PIN "hasher" for tests only (real bcrypt takes ~0.1-1 s per call).
