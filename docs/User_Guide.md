@@ -103,6 +103,16 @@ Open **Staff** from the home screen.
 the till for **Today**, **Yesterday** or the **Last 7 days**, and filter by person. Tap any person's card to see
 their **recent sales** (with paid total and tap-to-open receipt) and **recent login/logout activity**.
 
+**Linking a phone or another till (needs the M-Pesa Hub set up in Shop settings):**
+1. On your till: **Staff**, tap the person, then **Link a device**. Choose **Phone** or **Till** and tap
+   **Get a code**. A QR code and a 6-digit code appear; they work once and expire after 15 minutes.
+2. On the new device: install Duka POS, open it and tap **Join an existing shop**. Scan the QR code, or type
+   the Hub address and the 6-digit code, give the device a name and tap **Join**.
+3. The new device shows **Linked to** your shop. *For now it stops there: copying products and staff to it
+   comes with syncing in a later update.*
+
+To stop a lost or old device: **Shop settings → Linked devices → Revoke**.
+
 **Rules that protect the shop:**
 - The owner always has every permission and cannot be deactivated.
 - Only the owner can change the owner's PIN.
