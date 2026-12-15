@@ -37,8 +37,8 @@ void main() {
 
     // Not built yet: a message, and the current screen stays.
     await tapKey(tester, 'tile-backup');
-    expect(find.text('Backup is coming in Phase 6.'), findsOneWidget);
-    expect(find.byKey(const Key('sales-day')), findsOneWidget);
+    expect(find.byKey(const Key('backup-now')), findsOneWidget);
+    expect(find.byKey(const Key('sales-day')), findsNothing);
 
     // Collapsing hides the labels but keeps the entries.
     await tapKey(tester, 'nav-collapse');

@@ -9,6 +9,7 @@ import 'database.dart';
 ///   appDatabaseProvider.overrideWithValue(AppDatabase(NativeDatabase.memory()))
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase(openAppDatabase());
-  ref.onDispose(() => unawaited(db.close()));
+  // Restoring a backup closes the database itself before this runs; closing twice is harmless.
+  ref.onDispose(() => unawaited(db.close().catchError((Object _) {})));
   return db;
 });
