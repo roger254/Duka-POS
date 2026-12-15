@@ -12,6 +12,20 @@ import 'permission.dart';
 import 'session.dart';
 import 'shift_log_repository.dart';
 
+// Providers, not streams made in build(): the Staff editor rebuilds on every keystroke
+// and toggle, and a new stream each time would re-run the queries and flash the cards.
+final _recentShiftLogsProvider = StreamProvider.autoDispose.family<List<ShiftLogEntry>, int>(
+  (ref, userId) => ref.watch(shiftLogRepositoryProvider).watchRecent(userId: userId, limit: 10),
+);
+
+final _recentSalesProvider = StreamProvider.autoDispose.family<List<SaleSummary>, int>((ref, userId) {
+  final session = ref.watch(sessionProvider);
+  if (session == null) return Stream.value(const []);
+  return ref
+      .watch(salesServiceProvider)
+      .watchSales(session, from: DateTime(2020), to: DateTime(2100), userId: userId, limit: 10);
+});
+
 /// Shows a staff member's recent sales and login/logout activity inside the Staff editor.
 class StaffActivitySection extends ConsumerWidget {
   const StaffActivitySection({super.key, required this.userId});
@@ -24,30 +38,21 @@ class StaffActivitySection extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final session = ref.watch(sessionProvider);
     final green = scheme.brightness == Brightness.dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
-    final logsStream = ref.watch(shiftLogRepositoryProvider).watchRecent(userId: userId, limit: 10);
+    final logsAsync = ref.watch(_recentShiftLogsProvider(userId));
     final canSeeSales = session != null && (session.can(Permission.viewAllSales) || session.user.id == userId);
-    final salesStream = canSeeSales
-        ? ref.watch(salesServiceProvider).watchSales(
-            session,
-            from: DateTime(2020),
-            to: DateTime(2100),
-            userId: userId,
-            limit: 10,
-          )
-        : null;
+    final salesAsync = canSeeSales ? ref.watch(_recentSalesProvider(userId)) : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (salesStream != null) ...[
+        if (salesAsync != null) ...[
           const Divider(height: 32),
           Text(l10n.staffRecentSales, style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
-          StreamBuilder<List<SaleSummary>>(
-            stream: salesStream,
-            builder: (context, snap) {
-              if (!snap.hasData) return const LinearProgressIndicator();
-              final sales = snap.data!;
+          Builder(
+            builder: (context) {
+              final sales = salesAsync.value;
+              if (sales == null) return const LinearProgressIndicator();
               if (sales.isEmpty) {
                 return Card(
                   child: Padding(
@@ -103,9 +108,9 @@ class StaffActivitySection extends ConsumerWidget {
                             ),
                           ],
                         ),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(builder: (_) => SaleDetailScreen(saleId: s.sale.id)),
-                        ),
+                        onTap: () =>
+                            Navigator.of(context)
+                                .push(MaterialPageRoute<void>(builder: (_) => SaleDetailScreen(saleId: s.sale.id))),
                       ),
                   ],
                 ),
@@ -116,11 +121,10 @@ class StaffActivitySection extends ConsumerWidget {
         const Divider(height: 32),
         Text(l10n.staffRecentActivity, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
-        StreamBuilder<List<ShiftLogEntry>>(
-          stream: logsStream,
-          builder: (context, snap) {
-            if (!snap.hasData) return const LinearProgressIndicator();
-            final entries = snap.data!;
+        Builder(
+          builder: (context) {
+            final entries = logsAsync.value;
+            if (entries == null) return const LinearProgressIndicator();
             if (entries.isEmpty) {
               return Card(
                 child: Padding(
