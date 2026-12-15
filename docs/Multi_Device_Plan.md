@@ -50,6 +50,51 @@ Status as of 2026-12-15. Pick up from the first unchecked phase below.
 - Allow slightly negative stock during sync apply; surface a **Negative stock — reconcile** badge/filter on Stock levels & Dashboard.
 - Periodic background sync when online + manual **Sync now** status indicator next to the Hub dot.
 
+#### Design note (2026-12-15, branch `feature/hub-sync`)
+
+**Identity.** Local integer ids stay as each device's primary keys (no rewrite of existing code or
+foreign keys). Every synced row also gets a `uuid` (TEXT, unique), which is its identity across
+devices. Payloads refer to other rows by uuid (`sale.user_uuid`, `line.product_uuid`, ...). A device
+maps uuid → local id when applying pulled rows. UUIDs are random v4, made with `Random.secure()`, so
+no new package is needed.
+
+**Auth.** All sync endpoints take `X-Device-Token`, never the shop API key. The owner's till registers
+itself once (`POST /v1/devices/self` with the shop API key) and gets its own token and prefix
+(`TILL1`), so every device syncs the same way and can be revoked the same way. Revoked device = 401.
+
+**Hub storage.** One generic table, `sync_records(shop_id, entity, uuid, payload_json, seq,
+device_id, received_at)`, unique on `(shop_id, entity, uuid)`. The Hub doesn't need the relational
+model in v1. `seq` is a per-Hub increasing number, set on every accepted insert or change.
+- **Push** `POST /v1/sync/push`: a batch of `{entity, uuid, payload}`, idempotent by uuid.
+- **Pull** `GET /v1/sync/pull?since=<seq>&limit=500`: returns rows with `seq > since`, oldest first.
+  The device stores the last seq as its cursor and skips its own rows.
+
+**Merge rules per entity.**
+| Entity | Rule |
+|---|---|
+| `stock_ledger`, `sale_lines`, `payments`, `shift_logs` | Append-only. The first push of a uuid wins; repeats are ignored. Stock level = sum of ledger, so it converges by itself, and negative stock is allowed and flagged. |
+| `sales` | Status only moves forward: awaiting → paid → cancelled. The Hub keeps the further-along status, so a cancel is never lost. Other fields are fixed once paid. |
+| `products`, `product_barcodes`, `tax_classes`, `users` (+ permissions, PIN hash), `shop_settings` | Last write wins, in order of arrival at the Hub (Hub `seq`, not device clocks, which can be wrong). |
+| Product photos | Not synced in v1 (size). |
+
+**Receipt numbers.** New `sales.receipt_number` = `<prefix>-<n>` (e.g. `PH1-0042`), with `n` counted per
+device. Sales made before linking keep their current number.
+
+**App schema v11** (one migration + upgrade test):
+- `uuid` TEXT on tax_classes, products, product_barcodes, stock_ledger, users, sales, sale_lines,
+  payments, shift_logs. Existing rows are backfilled in the migration with random uuids from
+  SQLite's `randomblob`; a unique index goes on each.
+- `updated_at` + `sync_pending` on master-data tables; `synced_at` (null = not pushed yet) on
+  append-only tables and sales.
+- `sales.receipt_number` (nullable).
+- New `sync_state(key, value)` for the pull cursor, the device's receipt prefix and the next receipt counter.
+
+**Hub schema v3:** `sync_records` and `devices.self_registered`.
+
+**Order of PRs:** (a) Hub sync endpoints + tests → (b) app schema v11 + uuid backfill + upgrade test →
+(c) push/pull engine + Sync now + status → (d) applying pulled rows (a joined phone fills up) →
+(e) negative-stock flag + receipt prefixes.
+
 ### 4. Phone shift approval + closing time
 - Shop settings: opening/closing hours (`open_time`, `close_time`, timezone default `Africa/Nairobi`).
 - Hub: `shift_requests` table (`id`, `shop_id`, `device_id`, `user_id`, `status` [`pending` | `approved` | `declined` | `revoked`], `expires_at`, `decided_by_user_id`, `decided_at`).
