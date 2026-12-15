@@ -140,13 +140,204 @@ void main() {
     });
   });
 
-  test('schemaVersion is 2 (bump it with a migration on every schema change)', () {
-    expect(db.schemaVersion, 2);
+  group('sales', () {
+    Future<(int, int)> addSale() async {
+      final u = await db.into(db.users).insert(UsersCompanion.insert(name: 'Brian', pinHash: 'x'));
+      final p = await addProduct();
+      final sale = await db.into(db.sales).insert(
+        SalesCompanion.insert(status: SaleStatus.paid, userId: u, totalCents: 45000, vatCents: 6207),
+      );
+      await db.into(db.saleLines).insert(SaleLinesCompanion.insert(
+        saleId: sale, productId: p, productName: 'Socket 13A', unit: 'pc', qtyMilli: 1000,
+        unitPriceCents: 45000, taxCode: 'B', taxRateBp: 1600, lineTotalCents: 45000, vatCents: 6207,
+      ));
+      await db.into(db.payments).insert(PaymentsCompanion.insert(
+        saleId: sale, method: PaymentMethod.cash, amountCents: 45000,
+      ));
+      return (sale, u);
+    }
+
+    test('sale lines cannot be edited or deleted', () async {
+      await addSale();
+      final appendOnly = throwsA(
+        isA<SqliteException>().having((e) => e.message, 'message', contains('append-only')),
+      );
+      await expectLater(db.customStatement('UPDATE sale_lines SET qty_milli = 2000'), appendOnly);
+      await expectLater(db.delete(db.saleLines).go(), appendOnly);
+      await expectLater(db.customStatement('UPDATE payments SET amount_cents = 1'), appendOnly);
+      await expectLater(db.delete(db.payments).go(), appendOnly);
+    });
+
+    test('the sale header itself can be marked cancelled', () async {
+      final (sale, u) = await addSale();
+      await (db.update(db.sales)..where((s) => s.id.equals(sale))).write(SalesCompanion(
+        status: const Value(SaleStatus.cancelled),
+        cancelledBy: Value(u),
+        cancelReason: const Value('Wrong item'),
+      ));
+      expect((await db.select(db.sales).getSingle()).status, SaleStatus.cancelled);
+    });
+  });
+
+  const latest = 7;
+
+  test('schemaVersion is $latest (bump it with a migration on every schema change)', () {
+    expect(db.schemaVersion, latest);
+  });
+
+  /// Turns a freshly created (latest) database back into the shape of [version]
+  /// by removing everything added after it, so a test can fake an older file.
+  /// (The v1 users table is rebuilt by the v1 test itself.)
+  Future<void> downgradeTo(AppDatabase d, int version) async {
+    if (version < 7) {
+      await d.customStatement('ALTER TABLE sale_lines DROP COLUMN unit_cost_cents');
+    }
+    if (version < 6) {
+      await d.customStatement('ALTER TABLE users DROP COLUMN theme_choice');
+    }
+    if (version < 5) {
+      await d.customStatement('ALTER TABLE sales DROP COLUMN mpesa_request_id');
+    }
+    if (version < 4) {
+      for (final c in ['phone', 'location', 'kra_pin', 'receipt_footer']) {
+        await d.customStatement('ALTER TABLE shop_settings DROP COLUMN $c');
+      }
+    }
+    if (version < 3) {
+      // Their triggers and indexes go with them.
+      await d.customStatement('DROP TABLE payments');
+      await d.customStatement('DROP TABLE sale_lines');
+      await d.customStatement('DROP TABLE sales');
+    }
+  }
+
+  test('a v6 database file is upgraded to v7; old sale lines keep no cost', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 6);
+    await old.customStatement("INSERT INTO users (name, pin_hash, is_owner) VALUES ('Amina', 'h', 1)");
+    await old.customStatement(
+      "INSERT INTO sales (status, user_id, total_cents, vat_cents) VALUES ('paid', 1, 15000, 2069)",
+    );
+    await old.customStatement(
+      "INSERT INTO products (name, tax_class_id, sell_price_cents) SELECT 'Bulb', id, 15000 FROM tax_classes LIMIT 1",
+    );
+    await old.customStatement(
+      'INSERT INTO sale_lines (sale_id, product_id, product_name, unit, qty_milli, unit_price_cents, tax_code, '
+      "tax_rate_bp, line_total_cents, vat_cents) SELECT 1, id, 'Bulb', 'pc', 1000, 15000, 'B', 1600, 15000, 2069 "
+      'FROM products LIMIT 1',
+    );
+    await old.customStatement('PRAGMA user_version = 6');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final lines = await upgraded.select(upgraded.saleLines).get();
+    expect(lines.map((l) => (l.productName, l.unitCostCents)), [('Bulb', null)]);
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
+
+  test('a v5 database file is upgraded to v6 and keeps users, with no theme chosen', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 5);
+    await old.customStatement("INSERT INTO users (name, pin_hash, is_owner, language_code) VALUES ('Amina', 'h', 1, 'sw')");
+    await old.customStatement('PRAGMA user_version = 5');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final amina = await upgraded.select(upgraded.users).getSingle();
+    expect((amina.name, amina.languageCode, amina.themeChoice), ('Amina', 'sw', null));
+    await upgraded.update(upgraded.users).write(const UsersCompanion(themeChoice: Value(ThemeChoice.light)));
+    expect((await upgraded.select(upgraded.users).getSingle()).themeChoice, ThemeChoice.light);
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
+
+  test('a v4 database file is upgraded to v5 and gains mpesa_request_id', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 4);
+    await old.customStatement("INSERT INTO users (name, pin_hash, is_owner) VALUES ('Amina', 'h', 1)");
+    await old.customStatement(
+      "INSERT INTO sales (status, user_id, total_cents, vat_cents) VALUES ('paid', 1, 15000, 2069)",
+    );
+    await old.customStatement('PRAGMA user_version = 4');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final sale = await upgraded.select(upgraded.sales).getSingle();
+    expect((sale.totalCents, sale.mpesaRequestId), (15000, null));
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
+
+  test('a v3 database file is upgraded to v4 and keeps the shop settings', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 3);
+    await old.customStatement("INSERT INTO shop_settings (id, shop_name) VALUES (1, 'Mama Njeri Hardware')");
+    await old.customStatement('PRAGMA user_version = 3');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final settings = await upgraded.select(upgraded.shopSettingsTable).getSingle();
+    expect((settings.shopName, settings.phone, settings.kraPin), ('Mama Njeri Hardware', null, null));
+    await upgraded.update(upgraded.shopSettingsTable).write(
+      const ShopSettingsTableCompanion(phone: Value('0712345678'), receiptFooter: Value('Karibu tena')),
+    );
+    expect((await upgraded.select(upgraded.shopSettingsTable).getSingle()).phone, '0712345678');
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
+
+  test('a v2 database file is upgraded and can record a sale', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await old.customStatement('PRAGMA foreign_keys = OFF');
+    await downgradeTo(old, 2);
+    await old.customStatement("INSERT INTO users (name, pin_hash, is_owner) VALUES ('Amina', 'h', 1)");
+    await old.customStatement('PRAGMA user_version = 2');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final amina = await upgraded.select(upgraded.users).getSingle();
+    final sale = await upgraded.into(upgraded.sales).insert(
+      SalesCompanion.insert(status: SaleStatus.paid, userId: amina.id, totalCents: 0, vatCents: 0),
+    );
+    expect(sale, 1);
+    // The guards were created by the upgrade too.
+    final triggers = await upgraded
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'sale_lines%'")
+        .get();
+    expect(triggers, hasLength(2));
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
   });
 
   // Reproduces the real bug: a test shop created with schema v1 crashed with
   // "no such column: language_code" after the app gained that column.
-  test('a v1 database file is upgraded to v2 and keeps its data', () async {
+  test('a v1 database file is upgraded to the latest and keeps its data', () async {
     final dir = await Directory.systemTemp.createTemp('duka_migration');
     addTearDown(() => dir.delete(recursive: true));
     final file = File('${dir.path}/duka_pos.sqlite');
@@ -155,6 +346,7 @@ void main() {
     // definition (no language_code), and user_version set to 1.
     final old = AppDatabase(NativeDatabase(file));
     await old.customStatement('PRAGMA foreign_keys = OFF');
+    await downgradeTo(old, 1);
     await old.customStatement('DROP TABLE user_permissions');
     await old.customStatement('DROP TABLE users');
     await old.customStatement(
@@ -184,6 +376,7 @@ void main() {
     expect((await upgraded.select(upgraded.users).getSingle()).languageCode, 'sw');
 
     final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 2);
+    expect(version.data.values.single, latest);
+    expect(await upgraded.select(upgraded.sales).get(), isEmpty);
   });
 }

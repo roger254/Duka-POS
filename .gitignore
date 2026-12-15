@@ -58,3 +58,8 @@ __pycache__/
 *.db
 *.db-*
 backups/
+
+# Local Hub runs: database and the test shop's API key (never commit)
+hub/.local/
+# Widget Preview related
+.widget_preview/

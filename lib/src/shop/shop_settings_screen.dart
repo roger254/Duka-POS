@@ -1,15 +1,17 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
+import '../dev/demo_data_button.dart';
+import '../hub/hub_client.dart';
+import '../hub/hub_config.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 import 'branding_widgets.dart';
 import 'shop_settings_repository.dart';
 
-/// Change shop name, colour and logo after setup.
+/// Change shop name, colour, logo, receipt details, and M-Pesa Hub settings.
 class ShopSettingsScreen extends ConsumerStatefulWidget {
   const ShopSettingsScreen({super.key});
 
@@ -19,35 +21,87 @@ class ShopSettingsScreen extends ConsumerStatefulWidget {
 
 class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
   final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _location = TextEditingController();
+  final _kraPin = TextEditingController();
+  final _footer = TextEditingController();
+  final _hubUrl = TextEditingController();
+  final _hubApiKey = TextEditingController();
   int? _colour;
   Uint8List? _logo;
   bool _logoChanged = false;
   bool _loaded = false;
+  bool _hubLoaded = false;
   bool _saving = false;
+  bool _testingHub = false;
+  bool _obscureKey = true;
+  String? _hubStatus;
 
   @override
   void dispose() {
-    _name.dispose();
+    for (final c in [_name, _phone, _location, _kraPin, _footer, _hubUrl, _hubApiKey]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  Future<void> _testHub() async {
+    setState(() {
+      _testingHub = true;
+      _hubStatus = null;
+    });
+    String? message;
+    final ok = await runGuarded(context, () async {
+      final config = HubConfig.parse(rawUrl: _hubUrl.text, rawApiKey: _hubApiKey.text);
+      final info = await ref.read(hubClientProvider).checkConnection(config);
+      if (!mounted) return;
+      final l10n = context.l10n;
+      message = info.mpesaReady
+          ? l10n.hubConnectedReady(info.name)
+          : l10n.hubConnectedNotReady(info.name);
+    });
+    if (!mounted) return;
+    setState(() {
+      _testingHub = false;
+      if (ok && message != null) _hubStatus = message;
+    });
   }
 
   Future<void> _save() async {
     setState(() => _saving = true);
     final ok = await runGuarded(context, () async {
+      final rawUrl = _hubUrl.text.trim();
+      final rawKey = _hubApiKey.text.trim();
+      final HubConfig? nextHub = (rawUrl.isEmpty && rawKey.isEmpty)
+          ? null
+          : HubConfig.parse(rawUrl: rawUrl, rawApiKey: rawKey);
+
       await ref.read(shopSettingsRepositoryProvider).update(
         ref.read(sessionProvider)!,
         shopName: _name.text,
         themeSeedArgb: _colour,
         logo: _logoChanged ? _logo : null,
         removeLogo: _logoChanged && _logo == null,
+        phone: _phone.text,
+        location: _location.text,
+        kraPin: _kraPin.text,
+        receiptFooter: _footer.text,
       );
+      if (nextHub == null) {
+        await ref.read(hubConfigProvider.notifier).clear();
+      } else {
+        await ref.read(hubConfigProvider.notifier).save(nextHub);
+      }
     });
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) {
       final messenger = ScaffoldMessenger.of(context);
       final saved = context.l10n.shopSettingsSaved;
-      Navigator.of(context).pop();
+      // Opened on top of home (phones): close. Shown inside the side rail (wide
+      // screens): there is nothing to go back to, so stay and just confirm.
+      final nav = Navigator.of(context);
+      if (nav.canPop()) nav.pop();
       messenger.showSnackBar(SnackBar(content: Text(saved)));
     }
   }
@@ -62,11 +116,22 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
       _name.text = settings.shopName;
       _colour = settings.themeSeedArgb;
       _logo = settings.logo;
+      _phone.text = settings.phone ?? '';
+      _location.text = settings.location ?? '';
+      _kraPin.text = settings.kraPin ?? '';
+      _footer.text = settings.receiptFooter ?? '';
+    }
+    final hubAsync = ref.watch(hubConfigProvider);
+    if (!_hubLoaded && !hubAsync.isLoading) {
+      _hubLoaded = true;
+      final hub = hubAsync.value;
+      _hubUrl.text = hub?.url ?? '';
+      _hubApiKey.text = hub?.apiKey ?? '';
     }
 
     final l10n = context.l10n;
     return Theme(
-      data: buildShopTheme(_colour!),
+      data: buildShopTheme(_colour!, Theme.of(context).brightness),
       child: Scaffold(
         appBar: AppBar(title: Text(l10n.tileShopSettings)),
         body: SingleChildScrollView(
@@ -96,12 +161,83 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                     _logoChanged = true;
                   }),
                 ),
+                const SizedBox(height: 24),
+                Text(l10n.receiptDetailsLabel, style: Theme.of(context).textTheme.titleSmall),
+                Text(l10n.receiptDetailsHint, style: Theme.of(context).textTheme.bodySmall),
+                TextField(
+                  key: const Key('settings-phone'),
+                  controller: _phone,
+                  maxLength: 20,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(labelText: l10n.shopPhoneLabel),
+                ),
+                TextField(
+                  key: const Key('settings-location'),
+                  controller: _location,
+                  maxLength: 80,
+                  decoration: InputDecoration(labelText: l10n.shopLocationLabel),
+                ),
+                TextField(
+                  key: const Key('settings-kra-pin'),
+                  controller: _kraPin,
+                  maxLength: 11,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: InputDecoration(labelText: l10n.shopKraPinLabel, hintText: 'P051234567X'),
+                ),
+                TextField(
+                  key: const Key('settings-receipt-footer'),
+                  controller: _footer,
+                  maxLength: 120,
+                  decoration: InputDecoration(labelText: l10n.receiptFooterLabel),
+                ),
+                const SizedBox(height: 24),
+                Text(l10n.hubSectionLabel, style: Theme.of(context).textTheme.titleSmall),
+                Text(l10n.hubSectionHint, style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('settings-hub-url'),
+                  controller: _hubUrl,
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    labelText: l10n.hubUrlLabel,
+                    hintText: 'https://hub.example.co.ke',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('settings-hub-key'),
+                  controller: _hubApiKey,
+                  obscureText: _obscureKey,
+                  decoration: InputDecoration(
+                    labelText: l10n.hubApiKeyLabel,
+                    suffixIcon: IconButton(
+                      icon: Icon(_obscureKey ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                      onPressed: () => setState(() => _obscureKey = !_obscureKey),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    key: const Key('settings-hub-test'),
+                    onPressed: _testingHub ? null : _testHub,
+                    icon: const Icon(Icons.wifi_tethering),
+                    label: Text(l10n.hubTestConnection),
+                  ),
+                ),
+                if (_hubStatus != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_hubStatus!, key: const Key('settings-hub-status')),
+                ],
                 const SizedBox(height: 32),
                 FilledButton(
                   key: const Key('settings-save'),
                   onPressed: _saving ? null : _save,
                   child: Text(l10n.commonSave),
                 ),
+                // Test builds only: made-up products and sales to try the reports with.
+                if (kDebugMode) ...[const SizedBox(height: 32), const DemoDataButton()],
               ],
             ),
           ),

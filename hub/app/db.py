@@ -1,0 +1,113 @@
+"""The Hub's SQLite database and its migrations.
+
+Rule: the schema version lives in SQLite's own `PRAGMA user_version`. Every change
+appends a new step to MIGRATIONS (never edit an old one: real databases already ran it).
+On startup `migrate()` runs the steps the file hasn't had yet, in order, in one
+transaction each. This is the same idea as Flyway (Java) or Alembic (Python).
+"""
+
+import sqlite3
+from pathlib import Path
+
+MIGRATIONS: list[str] = [
+    # v1 (Phase 2b): shops, their M-Pesa settings, and STK push requests.
+    """
+    CREATE TABLE shops (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+        -- SHA-256 of the shop's API key. The key itself is shown once and never stored.
+        api_key_hash TEXT NOT NULL UNIQUE,
+        -- The secret in this shop's payment callback URL: its SHA-256 to recognise
+        -- incoming callbacks, and encrypted so the Hub can build the URL for Safaricom.
+        callback_secret_hash TEXT NOT NULL UNIQUE,
+        callback_secret_enc TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+
+    -- One M-Pesa account per shop. Credentials are encrypted (app/keys.py).
+    CREATE TABLE daraja_configs (
+        shop_id INTEGER PRIMARY KEY REFERENCES shops (id) ON DELETE CASCADE,
+        environment TEXT NOT NULL CHECK (environment IN ('sandbox', 'production')),
+        account_type TEXT NOT NULL CHECK (account_type IN ('paybill', 'till')),
+        -- Paybill: the paybill number. Till: the store (head office) number.
+        shortcode TEXT NOT NULL,
+        -- Where the money goes: paybill number again, or the till number.
+        party_b TEXT NOT NULL,
+        consumer_key_enc TEXT NOT NULL,
+        consumer_secret_enc TEXT NOT NULL,
+        passkey_enc TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+
+    CREATE TABLE stk_requests (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id),
+        -- The till's own reference for the sale (so a retry can find it).
+        sale_ref TEXT NOT NULL CHECK (length(sale_ref) BETWEEN 1 AND 64),
+        amount INTEGER NOT NULL CHECK (amount > 0),        -- whole shillings
+        phone TEXT NOT NULL,                                -- 2547XXXXXXXX / 2541XXXXXXXX
+        merchant_request_id TEXT,
+        checkout_request_id TEXT UNIQUE,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'paid', 'failed', 'cancelled')),
+        result_code INTEGER,
+        result_desc TEXT,
+        mpesa_receipt TEXT,
+        paid_amount INTEGER,
+        paid_phone TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE INDEX stk_requests_shop_idx ON stk_requests (shop_id, created_at);
+
+    -- Callbacks we could not match to a request (kept for the owner to sort out).
+    CREATE TABLE unmatched_payments (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER REFERENCES shops (id),
+        checkout_request_id TEXT,
+        body TEXT NOT NULL,
+        received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    """,
+]
+
+LATEST_VERSION = len(MIGRATIONS)
+
+
+def connect(path: str) -> sqlite3.Connection:
+    """Opens the database with foreign keys on and rows readable by column name."""
+    if path != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=10, isolation_level=None)  # autocommit; we BEGIN ourselves
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    return conn
+
+
+def migrate(conn: sqlite3.Connection) -> int:
+    """Brings the file up to LATEST_VERSION. Returns the version it ended at."""
+    current = conn.execute("PRAGMA user_version").fetchone()[0]
+    if current > LATEST_VERSION:
+        raise RuntimeError(f"Database is version {current}, newer than this Hub ({LATEST_VERSION})")
+    for version in range(current + 1, LATEST_VERSION + 1):
+        conn.execute("BEGIN")
+        try:
+            for statement in _split(MIGRATIONS[version - 1]):
+                conn.execute(statement)
+            conn.execute(f"PRAGMA user_version = {version}")  # an int we control, not user input
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    return LATEST_VERSION
+
+
+def _split(script: str) -> list[str]:
+    """executescript() would COMMIT behind our back; run statements one by one instead."""
+    return [s.strip() for s in script.split(";") if s.strip() and not _only_comments(s)]
+
+
+def _only_comments(s: str) -> bool:
+    return all(not line.strip() or line.strip().startswith("--") for line in s.splitlines())

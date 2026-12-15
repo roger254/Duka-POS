@@ -5,6 +5,8 @@
 /// released: add a new one and migrate instead.
 enum Permission {
   sell('Make sales'),
+  cancelSales('Cancel sales and refund'),
+  viewAllSales("See every cashier's sales"),
   manageProducts('Add and edit products'),
   stockIn('Receive stock'),
   adjustStock('Adjust stock (damage, loss, count)'),
@@ -25,6 +27,8 @@ enum RolePreset {
   storekeeper({Permission.stockIn, Permission.viewStockLevels, Permission.manageProducts}),
   manager({
     Permission.sell,
+    Permission.cancelSales,
+    Permission.viewAllSales,
     Permission.manageProducts,
     Permission.stockIn,
     Permission.adjustStock,

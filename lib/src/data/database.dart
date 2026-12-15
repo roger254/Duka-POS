@@ -30,6 +30,9 @@ const List<(String code, String name, int rateBp)> kSeedTaxClasses = [
     StockLedger,
     Users,
     UserPermissions,
+    Sales,
+    SaleLines,
+    Payments,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -44,8 +47,12 @@ class AppDatabase extends _$AppDatabase {
   /// History:
   ///   1  first schema (Phase 1)
   ///   2  users.language_code (per-person screen language)
+  ///   3  sales, sale_lines, payments (Phase 2 checkout)
+  ///   4  shop_settings.phone, location, kra_pin, receipt_footer (receipts)
+  ///   5  sales.mpesa_request_id (Phase 2b M-Pesa)
+  ///   6  users.theme_choice (per-person light/dark screens)
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 7;
 
   /// Default tax class for new products. Shops are VAT-registered by default (16%).
   static const String defaultTaxCode = 'B';
@@ -58,6 +65,7 @@ class AppDatabase extends _$AppDatabase {
       await customStatement(
         'CREATE INDEX stock_ledger_product_idx ON stock_ledger (product_id)',
       );
+      await _createSalesExtras();
       await batch((b) {
         b.insertAll(taxClasses, [
           for (final (code, name, rateBp) in kSeedTaxClasses)
@@ -66,13 +74,38 @@ class AppDatabase extends _$AppDatabase {
       });
     },
     // Runs once when an older database file is opened by a newer app.
-    // Steps run in order, so a v1 file upgrading straight to v5 gets 2, 3, 4, 5.
+    // Steps run in order, so a v1 file upgrading straight to v7 gets 2, 3, 4, 5, 6, 7.
     onUpgrade: (m, from, to) async {
-      if (from < 1 || to > 2) {
+      if (from < 1 || to > 7) {
         throw UnsupportedError('No migration path from schema $from to $to');
       }
       if (from < 2) {
         await m.addColumn(users, users.languageCode);
+      }
+      if (from < 3) {
+        await m.createTable(sales);
+        await m.createTable(saleLines);
+        await m.createTable(payments);
+        await _createSalesExtras();
+      }
+      if (from < 4) {
+        final s = shopSettingsTable;
+        for (final column in [s.phone, s.location, s.kraPin, s.receiptFooter]) {
+          await m.addColumn(s, column);
+        }
+      }
+      if (from >= 3 && from < 5) {
+        // v1/v2 databases run `createTable(sales)` above, which already includes v5 columns.
+        await m.addColumn(sales, sales.mpesaRequestId);
+      }
+      if (from < 6) {
+        await m.addColumn(users, users.themeChoice);
+      }
+      if (from >= 3 && from < 7) {
+        // (v1/v2 get this column from `createTable(saleLines)` above.)
+        // Older sale lines keep NULL: their cost at the time is unknown, so they
+        // are left out of profit rather than guessed from today's cost price.
+        await m.addColumn(saleLines, saleLines.unitCostCents);
       }
     },
     beforeOpen: (details) async {
@@ -80,6 +113,23 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// v3: sale lines and payments can never be changed or removed (a mistake is
+  /// fixed by cancelling the sale), plus indexes for "today's sales" lookups.
+  Future<void> _createSalesExtras() async {
+    for (final table in ['sale_lines', 'payments']) {
+      for (final op in ['UPDATE', 'DELETE']) {
+        await customStatement(
+          'CREATE TRIGGER ${table}_no_${op.toLowerCase()} '
+          'BEFORE $op ON $table '
+          "BEGIN SELECT RAISE(ABORT, '$table is append-only'); END",
+        );
+      }
+    }
+    await customStatement('CREATE INDEX sales_created_idx ON sales (created_at)');
+    await customStatement('CREATE INDEX sale_lines_sale_idx ON sale_lines (sale_id)');
+    await customStatement('CREATE INDEX payments_sale_idx ON payments (sale_id)');
+  }
 
   /// Triggers that make stock_ledger append-only at the database level.
   Future<void> _createLedgerGuards() async {

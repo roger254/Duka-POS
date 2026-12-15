@@ -45,11 +45,12 @@ You only see the buttons you are allowed to use. A cashier, for example, sees **
 
 | Button | Who sees it | Status |
 |---|---|---|
-| Sell | "Make sales" | *(coming soon — Phase 2)* |
+| Sell | "Make sales" | Available (cash and M-Pesa) |
+| Sales | "Make sales" | Available |
 | Products | "Add and edit products" | Available |
 | Receive stock | "Receive stock" | Available |
 | Stock levels | "View stock levels" | Available |
-| Reports | "View reports and metrics" | *(coming soon — Phase 4)* |
+| Reports | "View reports and metrics" | Available (sales reports) |
 | Staff | "Manage staff and permissions" | Available |
 | Shop settings | "Manage staff and permissions" | Available |
 | Backup | "Back up and restore data" | *(coming soon — Phase 6)* |
@@ -60,6 +61,12 @@ You only see the buttons you are allowed to use. A cashier, for example, sees **
   comes back every time they log in. The login screen itself follows the computer's language.
   (Some error messages are still English only.)
 - 🔒 **Lock**: logs you out. **Always lock the till when you walk away.**
+- ☀/🌙 **Light / Dark**: switches the look. Each person's choice is remembered (dark until you choose).
+
+**On a wide screen** (a till PC or a large tablet, 840 pixels or wider) the buttons become a **sidebar** on the
+left, grouped under **Menu** and **Account**. The chosen screen opens beside it, and owners and managers start on
+**Reports**. The arrow at the top of the sidebar shrinks it to icons only (hover over an icon to see its name).
+At the bottom of the sidebar are the account menu, Lock, and the **Light | Dark** switch.
 
 ---
 
@@ -94,6 +101,9 @@ Open **Staff** from the home screen.
 ## 5. Shop settings
 
 Open **Shop settings** to change the shop name, theme colour or logo, then tap **Save**.
+
+**Receipt details** (all optional) are printed at the top and bottom of every receipt: **phone**, **location**,
+**KRA PIN** (looks like P051234567X), and a **message** for the bottom (e.g. *Karibu tena*).
 
 ---
 
@@ -160,9 +170,92 @@ Nothing is ever erased. A correction is a new line in the history, so the owner 
 
 ---
 
-## 10. Where is my data?
+## 10. Selling ("Make sales")
 
-Everything is saved **on this device**. Nothing needs the internet yet.
+Open **Sell**. The search box is always ready for the scanner.
+1. **Scan** each item. Scanning the same item again adds one more.
+   Without a barcode: type part of the name and tap the product.
+2. To change a quantity (e.g. 2.5 m of cable), **tap the line**, type the quantity and tap **Save**.
+   Quantity **0** or the **✕** removes the item. The 🛒 button at the top clears the whole sale.
+3. A **red line** ("Only 2 pc in stock") means the stock count is lower than what you're selling.
+   The sale is still allowed, because the goods are in the customer's hand, but tell the owner: the count needs checking.
+4. To pay by **Cash**: tap **Cash**, type the amount the customer gave you (or tap **Exact**, 500, 1,000…),
+   check the **change**, and tap **Complete sale**.
+5. To pay by **M-Pesa** (once the Hub is set up in **Shop settings**): tap **M-Pesa**, type the customer's
+   Safaricom number (e.g. `0712 345678`), and tap **Send prompt**. Ask the customer to enter their M-Pesa PIN.
+   When Safaricom confirms, the sale completes automatically and shows the M-Pesa receipt code.
+   *(Note: M-Pesa only accepts whole shillings with no cents.)*
+6. The **Sale complete** window shows the **change** (for cash) or the **M-Pesa receipt code**.
+7. If the customer wants a receipt, tap **Receipt (picture)** and choose **WhatsApp** (or tap **Receipt (PDF)**
+   for email or saving). Then tap **New sale** (or press Enter).
+
+You can also send a receipt later: open **Sales**, tap the sale, then tap a receipt button.
+
+Prices already **include VAT**; the total shows how much of it is VAT.
+
+---
+
+## 11. Sales and cancelling a sale
+
+Open **Sales** to see today's sales: number, time, cashier, items and amount. Use **‹ ›** to see other days.
+A cashier sees **only their own sales**. The owner, and anyone given **"See every cashier's sales"** (Managers
+have it), sees everyone's.
+The line at the top shows the number of sales and the day's total. Cancelled sales stay in the list (crossed out)
+and unpaid M-Pesa prompts show as **Awaiting M-Pesa**; neither is counted in the day's total. Tap a sale to see
+its items, VAT, and how it was paid (cash or M-Pesa receipt code), or to tap **Check M-Pesa status** on a pending M-Pesa sale.
+
+**Cancelling** (needs "Cancel sales and refund"; Managers have it): open the sale, tap **Cancel sale**, type the
+**reason** and confirm. The items go **back into stock** and you give the money back to the customer.
+The sale is never erased: it shows who cancelled it, and why.
+
+---
+
+## 12. Setting up M-Pesa (Owner / Manager)
+
+1. On the Hub server, your shop is created and given a **Shop API key** (and its Safaricom Paybill/Till credentials
+   are saved encrypted on the Hub).
+2. In the app, open **Shop settings**, scroll to **M-Pesa Hub**, enter the **Hub address** and **Shop API key**,
+   tap **Test connection**, and tap **Save**.
+
+---
+
+## 12a. Reports ("View reports and metrics"; Owner and Managers)
+
+Tap **Reports** to see how the shop is doing. Choose **Day**, **Week** (Monday to Sunday) or **Month** at the top,
+and use the arrows to go back in time.
+
+- **Summary cards**: total sales (VAT included), number of sales, average sale, and the VAT inside the total
+  (with sales excluding VAT). The arrow badge (for example **↑ +12%**) compares with the period before: yesterday,
+  last week or last month. Cancelled sales and sales still waiting for M-Pesa are shown on their own lines,
+  **not** added in.
+- **Takings over time**: a line per hour (Day) or per day (Week, Month). Hover or tap a point to see the amount.
+- **Busy hours** (Week and Month): one square per weekday and hour; darker means more sales. Use it to plan
+  staff and restocking. Hover or tap a square for the number.
+- **Running low**: products at or below their reorder level (if you may see stock levels).
+- **Gross profit**: sales excluding VAT minus what the items cost you, with the margin (%). It uses the
+  **cost price** on each product, copied at the moment of each sale, so changing a cost later does not change
+  old profit. Enter cost prices **without** the VAT you claim back. Items with no cost price are left out and
+  the card says "covers 40 of 52 items sold". It is before rent, wages and other expenses, and is not a tax
+  figure.
+- **Cashiers** also show **refunds**: their sales in the period that were later cancelled.
+- **By payment method**: how much came in as cash and how much by M-Pesa. Use it to check the cash drawer and
+  the M-Pesa statement.
+- **By cashier**: sales and takings for each person (reports show everyone, unlike the Sales screen).
+- **Best sellers**: the 10 products that brought in the most money, with quantities.
+
+A sale counts on the day it was **started**. The figures update by themselves while the screen is open.
+The VAT figures help with your records but are **not** a tax return: check them with your accountant.
+
+**Trying it out (test builds only):** *Shop settings → Load demo data* adds 12 "Demo:" products, two demo
+cashiers (Demo Wanjiku, PIN 4826; Demo Otieno, PIN 7319) and about 6 weeks of made-up sales, so the Reports
+screen has something to show. It **cannot be removed**, so only use it on a test till. The button does not
+exist in the version shops receive.
+
+---
+
+## 13. Where is my data?
+
+Everything is saved **on this device** (and M-Pesa payment requests go through your Hub).
 Backups are coming in Phase 6. Until then, **do not uninstall the app**: uninstalling deletes the shop data.
 
 ---

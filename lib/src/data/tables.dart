@@ -34,6 +34,16 @@ class ShopSettingsTable extends Table {
   BlobColumn get logo => blob().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
+  // v4: printed on receipts (all optional).
+  TextColumn get phone => text().withLength(max: 20).nullable()();
+  TextColumn get location => text().withLength(max: 80).nullable()();
+
+  /// KRA PIN, e.g. P051234567X (format VERIFY AGAINST OFFICIAL DOCS: KRA iTax PIN format).
+  TextColumn get kraPin => text().withLength(max: 11).nullable()();
+
+  /// Last line on every receipt, e.g. "Goods once sold are not returnable".
+  TextColumn get receiptFooter => text().withLength(max: 120).nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -124,6 +134,9 @@ class StockLedger extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
+/// Screen colours a person can pick. Stored by name; never rename after release.
+enum ThemeChoice { light, dark }
+
 @DataClassName('User')
 class Users extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -138,6 +151,9 @@ class Users extends Table {
 
   /// Screen language chosen by this person ("en", "sw"). Null = the device language.
   TextColumn get languageCode => text().withLength(min: 2, max: 8).nullable()();
+
+  /// Light or dark screens, chosen by this person (schema v6). Null = the default (dark).
+  TextColumn get themeChoice => textEnum<ThemeChoice>().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -149,4 +165,85 @@ class UserPermissions extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {userId, permission};
+}
+
+// ---------------------------------------------------------------- sales (schema v3)
+
+/// Lifecycle of a sale. Stored by name; never rename after release.
+///  - awaitingPayment: created, waiting for M-Pesa confirmation (Phase 2b)
+///  - paid:            money received, stock deducted
+///  - cancelled:       voided; stock returned with saleCancelled ledger lines
+enum SaleStatus { awaitingPayment, paid, cancelled }
+
+enum PaymentMethod { cash, mpesa }
+
+/// One customer transaction (one receipt).
+@DataClassName('Sale')
+class Sales extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get status => textEnum<SaleStatus>()();
+
+  /// Cashier who made the sale.
+  @ReferenceName('salesMade')
+  IntColumn get userId => integer().references(Users, #id)();
+
+  /// VAT-inclusive total = SUM(line totals). Stored so receipts never change
+  /// even if a product's price changes later.
+  IntColumn get totalCents => integer().check(totalCents.isBiggerOrEqualValue(0))();
+
+  /// VAT contained in [totalCents] = SUM(line VAT).
+  IntColumn get vatCents => integer().check(vatCents.isBiggerOrEqualValue(0))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get paidAt => dateTime().nullable()();
+
+  /// Hub STK request id while awaiting M-Pesa confirmation (schema v5).
+  IntColumn get mpesaRequestId => integer().nullable()();
+  DateTimeColumn get cancelledAt => dateTime().nullable()();
+  @ReferenceName('salesCancelled')
+  IntColumn get cancelledBy => integer().nullable().references(Users, #id)();
+  TextColumn get cancelReason => text().withLength(max: 200).nullable()();
+}
+
+/// The items on a sale. Name, price and tax are COPIED from the product at the
+/// moment of sale (a "snapshot"), so old receipts stay correct forever.
+/// Lines are never edited or deleted (database triggers refuse it).
+@DataClassName('SaleLine')
+class SaleLines extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get saleId => integer().references(Sales, #id)();
+  IntColumn get productId => integer().references(Products, #id)();
+  TextColumn get productName => text().withLength(min: 1, max: 120)();
+  TextColumn get unit => text().withLength(min: 1, max: 12)();
+  IntColumn get qtyMilli => integer().check(qtyMilli.isBiggerThanValue(0))();
+  IntColumn get unitPriceCents => integer().check(unitPriceCents.isBiggerOrEqualValue(0))();
+  TextColumn get taxCode => text().withLength(min: 1, max: 4)();
+  IntColumn get taxRateBp => integer()();
+
+  /// unit price x quantity, rounded to the cent (VAT-inclusive).
+  IntColumn get lineTotalCents => integer().check(lineTotalCents.isBiggerOrEqualValue(0))();
+  IntColumn get vatCents => integer().check(vatCents.isBiggerOrEqualValue(0))();
+
+  /// The product's cost price per unit at the moment of sale, so profit stays right
+  /// even when the cost changes later (schema v7). Null = no cost price was set,
+  /// or the sale was made before v7; such lines are left out of profit.
+  IntColumn get unitCostCents => integer().nullable().check(unitCostCents.isBiggerOrEqualValue(0))();
+}
+
+/// Money received for a sale. Never edited or deleted (database triggers refuse it).
+@DataClassName('Payment')
+class Payments extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get saleId => integer().references(Sales, #id)();
+  TextColumn get method => textEnum<PaymentMethod>()();
+
+  /// Amount applied to the sale (for cash: total, not what the customer handed over).
+  IntColumn get amountCents => integer().check(amountCents.isBiggerThanValue(0))();
+
+  /// Cash only: what the customer handed over, and the change given back.
+  IntColumn get tenderedCents => integer().nullable()();
+  IntColumn get changeCents => integer().nullable().check(changeCents.isBiggerOrEqualValue(0))();
+
+  /// M-Pesa receipt code etc. (Phase 2b).
+  TextColumn get reference => text().withLength(max: 40).nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }

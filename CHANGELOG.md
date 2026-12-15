@@ -2,7 +2,85 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/).
 
-## [Unreleased] - Phase 1 (target v0.2.0)
+## [Unreleased] - New look: light/dark and sidebar
+
+### Added
+- Database schema v6: `users.theme_choice`. Each person picks **Light** or **Dark** (dark until they choose);
+  the new look spreads out in a circle from where they tapped.
+- Wide screens (840 px or wider) use a labelled **sidebar** (Menu / Account) that can shrink to icons only;
+  screens open beside it with a short fade. Owners and managers start on Reports.
+- Light theme, rounded cards and fade-in page transitions, all tinted with the shop's colour.
+- **Reports dashboard**: summary cards with % change against the period before and a takings sparkline,
+  an animated takings-over-time chart with a hover tooltip, a busy-hours grid (weekday × hour), bars for
+  payment methods and cashiers, and a "Running low" list. Cards slide in one by one; loading shows placeholders.
+  Charts use `fl_chart` 1.3.2.
+- Database schema v7: `sale_lines.unit_cost_cents`. Each sale line keeps the product's cost price at the
+  moment of sale. Older lines keep no cost and are left out of profit (not guessed from today's cost).
+- **Gross profit** card on Reports: sales excluding VAT minus cost, with the margin. If some items sold had no
+  cost price it says how many were covered. Before rent, wages and other expenses.
+- **Refunds per cashier**: cancelled sales are counted against the cashier who made them.
+- New **login and first-time setup** look: a panel in the shop's colour (logo, name, date) next to the form on
+  wide screens, on top on phones; steps slide in. During setup the panel previews the chosen colour, logo and name.
+- **Demo data** (debug/test builds only): Shop settings → *Load demo data* adds demo products, two demo
+  cashiers and ~6 weeks of sales through the normal sale code. It cannot be removed, so only use it on a test till.
+
+### Fixed
+- Product editor tax/unit boxes no longer overflow on narrow windows.
+
+## [Unreleased] - Phase 2a: checkout and cash sales
+
+### Added
+- Database schema v3: `sales`, `sale_lines`, `payments`. Sale lines and payments are append-only (triggers refuse
+  UPDATE/DELETE); a mistake is fixed by cancelling the sale. Existing v1/v2 databases upgrade automatically.
+- **Sell** screen: scan or search to add items (scanning the same item again adds 1), tap a line to change the
+  quantity, red warning when selling more than the stock count shows (allowed), running total with VAT included.
+- **Cash payment**: amount received with quick buttons (exact, next round notes), change shown, sale saved in one
+  transaction (sale + lines + payment + stock deduction). Name, price and tax are copied onto the sale so receipts
+  never change. A barcode scanned into the cash box is refused.
+- **Sales** screen: sales per day (cancelled sales shown but not counted), sale details with payment and change.
+- **Cancel sale** with a required reason: new permission "Cancel sales and refund" (in the Manager preset); goods
+  go back into stock as new ledger lines.
+
+- **Receipts** (Phase 2c): after each sale, and from any sale's details, share the receipt as a **picture**
+  (for WhatsApp) or a **PDF** through the system share sheet. Laid out as an 80 mm till slip with logo, shop
+  details, items with tax class, total, VAT per tax class, cash and change, and a footer message.
+  Uses pdf 3.13.1, printing 5.15.1 (PDF to picture) and share_plus 13.3.1.
+- Sale-complete dialog shows the change in large numbers, with the receipt buttons and **New sale**.
+- Database schema v4: shop phone, location, KRA PIN and receipt message (Shop settings), with upgrade test.
+- **M-Pesa STK Push (Phase 2b)**:
+  - Hub backend (`hub/`): SQLite schema with Fernet-encrypted per-shop Daraja Paybill/Till credentials,
+    per-shop `X-Api-Key` auth, STK Push + STK Query fallback, secret callback URL masked in access logs,
+    admin CLI (`create-shop`, `set-daraja`, `rotate-callback-secret`), and local dev runner (`app.local`).
+  - Client app: Hub address & Shop API key stored in OS secure storage (`flutter_secure_storage`) under
+    **Shop settings** with **Test connection**; **M-Pesa** button on **Sell** screen (phone prompt, STK push,
+    polling, retry on cancel/fail, M-Pesa receipt code on receipt & sale details, and **Check M-Pesa status**
+    for pending sales).
+  - Database schema v5: `sales.mpesa_request_id` with upgrade test.
+- **Reports (Phase 4a)**: new **Reports** screen (permission "View reports and metrics") for a day, week
+  (Monday–Sunday) or month: total sales, number of sales, average sale, VAT included, sales excluding VAT,
+  cancelled and awaiting-M-Pesa counts, takings by payment method, by cashier, and the top 10 best sellers.
+  Totals are summed by SQLite and refresh live. No schema change.
+
+### Known gaps
+- M-Pesa is tested against the Daraja sandbox; live production go-live still needs official Daraja docs
+  verification (`VERIFY AGAINST OFFICIAL DOCS` notes in `hub/app/daraja.py` and `hub/app/payments.py`).
+- No receipt printer support yet (waiting for printer models).
+- Receipts are not KRA eTIMS invoices yet (Phase 3).
+- Emoji and scripts outside Latin/Greek/Cyrillic print as "?" on receipts.
+- Reports show takings, not profit: sale lines don't yet record the buying price at the time of sale
+  (needs a schema change).
+- NCBA bank paybill (880100) STK push: waiting for NCBA API access; only Safaricom Daraja is supported.
+
+### Fixed
+- "Helvetica has no Unicode support" warnings on every receipt: receipts now use the bundled Noto Sans font
+  (SIL Open Font License 1.1, `assets/fonts/OFL.txt`), so accented letters, Greek and Cyrillic print correctly.
+- A barcode scanned while the sale-complete dialog is open closes it; scan that item again.
+
+### Changed
+- Cashiers see only their own sales. New permission "See every cashier's sales" (in the Manager preset);
+  cancelling another cashier's sale also needs it. Enforced in `SalesService`, not only on screen.
+
+## [0.2.0] - 2026-12-14 - Phase 1 (tester build `test-v0.2.0-b1`)
 
 ### Added
 - `Money` (integer cents) and `Quantity` (thousandths) types with exact parsing/formatting.

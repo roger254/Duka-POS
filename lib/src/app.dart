@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_localizations.dart';
 import 'auth/login_screen.dart';
 import 'auth/session.dart';
+import 'data/database.dart';
 import 'home/home_screen.dart';
 import 'shop/branding_widgets.dart';
 import 'shop/setup_wizard.dart';
 import 'shop/shop_settings_repository.dart';
+import 'ui/theme_sweep.dart';
 
 /// Root widget: theme (from the shop's chosen colour), translations, and [AppGate].
 ///
@@ -25,9 +27,14 @@ class DukaPosApp extends ConsumerWidget {
     // Language: the logged-in person's choice, else the forced one (tests),
     // else null = follow the device.
     final userLanguage = ref.watch(sessionProvider.select((s) => s?.user.languageCode));
+    // Light or dark: the logged-in person's choice; dark when nobody has chosen.
+    final userTheme = ref.watch(sessionProvider.select((s) => s?.user.themeChoice));
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-      theme: buildShopTheme(seed),
+      theme: buildShopTheme(seed, Brightness.light),
+      darkTheme: buildShopTheme(seed, Brightness.dark),
+      themeMode: userTheme == ThemeChoice.light ? ThemeMode.light : ThemeMode.dark,
+      builder: (context, child) => ThemeSweep(child: child ?? const SizedBox.shrink()),
       locale: userLanguage != null ? Locale(userLanguage) : locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,

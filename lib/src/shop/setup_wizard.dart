@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app_info.dart';
 import '../auth/auth_providers.dart';
 import '../auth/session.dart';
+import '../ui/auth_layout.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 import 'branding_widgets.dart';
@@ -74,23 +75,64 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
     final l10n = context.l10n;
     // Preview the chosen colour live, before it is saved.
     return Theme(
-      data: buildShopTheme(_colour),
+      data: buildShopTheme(_colour, Theme.of(context).brightness),
       child: Builder(
-        builder: (context) => Scaffold(
-          appBar: AppBar(title: Text(_step == 0 ? l10n.setupShopTitle : l10n.setupOwnerTitle)),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: FormWidth(child: _step == 0 ? _shopStep(context) : _ownerStep(context)),
-          ),
-          bottomNavigationBar: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(
-              l10n.versionLabel(ref.watch(appVersionProvider)),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
+        builder: (context) {
+          final theme = Theme.of(context);
+          final name = _shopName.text.trim();
+          return AuthLayout(
+            // The panel shows the chosen colour, logo and name as they are typed.
+            brand: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _logo == null
+                    ? const Icon(Icons.storefront_outlined, size: 64)
+                    : ShopLogo(bytes: _logo, size: 72),
+                const SizedBox(height: 20),
+                Text(
+                  name.isEmpty ? 'Duka POS' : name, // the app's name until the shop has one
+                  style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(l10n.setupBrandLine, style: theme.textTheme.titleMedium?.copyWith(color: Colors.white70)),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    for (var i = 0; i < 2; i++)
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        margin: const EdgeInsets.only(right: 6),
+                        width: i == _step ? 28 : 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: i == _step ? 1 : 0.4),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ),
-          ),
-        ),
+            footer: Text(l10n.versionLabel(ref.watch(appVersionProvider)), style: theme.textTheme.bodySmall),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  _step == 0 ? l10n.setupShopTitle : l10n.setupOwnerTitle,
+                  style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                StepSwitcher(
+                  child: KeyedSubtree(
+                    key: ValueKey('setup-step-$_step'),
+                    child: _step == 0 ? _shopStep(context) : _ownerStep(context),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -105,6 +147,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
         TextField(
           key: const Key('setup-shop-name'),
           controller: _shopName,
+          onChanged: (_) => setState(() {}), // the panel shows the name as it is typed
           maxLength: 80,
           textCapitalization: TextCapitalization.words,
           decoration: InputDecoration(labelText: l10n.shopNameLabel, hintText: l10n.shopNameHint),

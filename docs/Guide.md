@@ -127,7 +127,7 @@ Local Android builds need JDK 17+. Android Studio's bundled JDK works; the `java
 
 ---
 
-## Part 1: Inventory, login, permissions (Phase 1, in progress)
+## Part 1: Inventory, login, permissions (Phase 1, v0.2.0)
 
 Phase 1 replaces the Hello screen with: first-run shop setup → staff login → a home screen that only shows
 what you're allowed to do. Products, stock-in and scanning come next.
@@ -226,5 +226,106 @@ same idea as Flyway/Alembic numbered migrations in Java/Python.
 
 ---
 
+## Part 2: Checkout and payments (Phase 2)
+
+### 2.1 Cash sales (Phase 2a, `lib/src/sales/`)
+
+1. **Schema v3** (`tables.dart`, `database.dart`): `sales` (header: status, cashier, total, VAT, times, cancel info),
+   `sale_lines` (a *snapshot* of name, unit, price, tax code and rate at the moment of sale), `payments`.
+   Lines and payments get the same append-only triggers as the stock ledger. Two foreign keys from `sales` to
+   `users` (cashier, canceller) need `@ReferenceName`, or Drift can't name the reverse lookups.
+   The upgrade step is `if (from < 3) { createTable(...) }`, with its own v2→v3 test.
+2. **`sales_service.dart`**:
+   - `Cart` / `CartLine` are immutable values: `add` returns a *new* cart (like Java records or Python frozen
+     dataclasses). That makes the Riverpod `CartNotifier` trivial: `state = state.add(p)`.
+   - `checkoutCash` re-reads every product **inside the transaction**, so the price saved is the price in the
+     database right now, not what a screen cached. Sale, lines, payment and `-qty` ledger lines are written in
+     **one** `transaction`: if anything throws, SQLite rolls everything back (Java `@Transactional`, Python
+     `with conn:`).
+   - VAT is worked out **per line** and then added up (VERIFY AGAINST OFFICIAL DOCS: KRA eTIMS VSCU specification,
+     per-line vs per-receipt rounding, before Phase 3).
+   - `cancelSale` changes only the sale header (status, who, why) and writes `+qty` ledger lines with reason
+     `saleCancelled`. Lines and payments are untouched, so history is complete.
+   - Stock may go negative: refusing a sale because the count is wrong would only make cashiers skip the till.
+3. **`sales_providers.dart`**: `cartProvider` watches the logged-in user's id, so locking the till resets the cart.
+   `salesOfDayProvider` is a family keyed by `DateTime` (a value type, so the same day shares one query).
+4. **Screens**: `sell_screen.dart` (scan field keeps focus; `_QuantityDialog` and `CashPaymentDialog` are
+   `State` classes that *own* their `TextEditingController`. Disposing a controller right after `showDialog`
+   returns crashes, because the dialog is still drawn while it animates closed). `sales_screen.dart`: day list,
+   details, `CancelSaleDialog`.
+5. **Scanner guard**: the cash box treats 8+ digits as a scan (`looksScanned`), like the stock-in quantity box.
+
+Tests: `test/sales/sales_service_test.dart` (maths, atomicity, snapshot, permissions, cancel),
+`test/ui/sell_screen_test.dart`, `test/ui/sales_screen_test.dart`. `test/support/seed_products.dart` is shared.
+
+### 2.2 Who sees which sales
+
+`Permission.viewAllSales` (Manager preset; the owner always has it). Without it, `SalesService.watchSales` adds
+`WHERE user_id = me` in SQL and `watchSale` returns null for someone else's sale, so a cashier can't reach another
+cashier's sale even by id. `cancelSale` checks the same rule.
+
+### 2.3 Receipts (Phase 2c, `lib/src/sales/receipt.dart`)
+
+1. **`buildReceipt`** turns a `SaleView` + `ShopSettings` into a `Receipt`: plain text rows, nothing drawn yet.
+   Tests check that text; the PDF, the picture and (later) a thermal printer all print the same rows.
+   VAT is grouped per tax class from the stored line VAT.
+2. **`receiptPdf`** lays it out with the `pdf` package on `PdfPageFormat.roll80`: 80 mm wide, height grows with
+   the content, like a till roll. It draws with **Noto Sans** bundled as an asset (`assets/fonts`, open licence):
+   the PDF built-in Helvetica has no Unicode and logs a warning on every receipt. `ReceiptFonts.load` reads the
+   font once and caches it; `ReceiptFonts.safe` swaps characters the font lacks (emoji) for "?", using the
+   font's own character map (`TtfParser.charToGlyphIndexMap`).
+3. **`ReceiptSharer`** is an *interface* with a real implementation (writes a temp file, then
+   `SharePlus.instance.share`; for the picture, `Printing.raster` renders page 1 to PNG at 200 dpi) and a fake in
+   tests. Same idea as `PinHasher`: platform plugins don't exist under `flutter test`, so they sit behind an
+   interface that a Riverpod override swaps out.
+4. **Testing gotcha:** the pdf package compresses on a background isolate. Widget tests run on a fake clock, so
+   the test gives it real time with `tester.runAsync(...)` and then pumps (`letPdfFinish` in `sell_screen_test.dart`).
+5. **Schema v4** adds `phone`, `location`, `kra_pin`, `receipt_footer` to `shop_settings`. The upgrade tests now
+   share a `downgradeTo(db, version)` helper that strips newer tables/columns from a fresh DB.
+
+### 2.4 M-Pesa via the Hub (Phase 2b, `hub/app/` and `lib/src/hub/`)
+
+1. **Hub (`hub/app/`)**: FastAPI + SQLite (`PRAGMA user_version` migrations) + Fernet-encrypted per-shop Daraja
+   credentials (`keys.Vault`, `daraja.DarajaClient`, `payments.Payments`). The till authenticates with `X-Api-Key`
+   (only the SHA-256 hash is stored on the Hub). `POST /v1/payments/stk` sends the STK push using a per-shop secret
+   callback URL (`/v1/payments/callback/{secret}`, masked in uvicorn access logs via `HideCallbackSecret`), and
+   `GET /v1/payments/stk/{request_id}` falls back to Safaricom STK Query after 45 s if no callback arrived.
+2. **Admin CLI (`hub/app/admin.py`)**: `create-shop`, `set-daraja` (reads secrets from env vars),
+   `rotate-callback-secret`, and `new-encryption-key`. `hub/app/local.py` loads `hub/.env` for local sandbox runs.
+3. **Client Hub config (`lib/src/hub/hub_config.dart`)**: stores the Hub address and per-shop API key in the OS
+   secure store via `flutter_secure_storage` (`SecureHubConfigStore`), swapped for `InMemoryHubConfigStore` in tests.
+   **Shop settings** lets the owner enter both and tap **Test connection** (`GET /v1/shop`).
+4. **Checkout lifecycle (`SalesService`, `MpesaPaymentDialog`, schema v5)**:
+   - `startMpesaSale` validates whole shillings (`Money.isWholeShillings`) and inserts `Sales` with
+     `SaleStatus.awaitingPayment` without deducting stock yet.
+   - `MpesaPaymentDialog` normalises Kenyan phone numbers (`normaliseKenyanPhone`), starts the STK push, stores
+     `sales.mpesa_request_id`, and polls `/v1/payments/stk/{request_id}` every 3 s.
+   - `completeMpesaSale` marks the sale `paid`, writes `PaymentMethod.mpesa` with the M-Pesa receipt code, and
+     deducts stock; `abandonAwaitingSale` voids unpaid attempts without returning phantom stock.
+   - `SaleDetailScreen` lets staff re-check status on any `awaitingPayment` sale.
+
+---
+
+## Part 4: Reports and metrics (Phase 4)
+
+### 4.1 Sales reports (Phase 4a, `lib/src/reports/`)
+
+1. **`ReportPeriod`**: a day, a Monday-to-Sunday week or a month, `from` inclusive and `to` exclusive at local
+   midnight. Built only with `DateTime(y, m, d ± n)` so month ends, leap years and daylight-saving changes can't
+   move a boundary (adding `Duration(days: 1)` can, in countries with DST).
+2. **`ReportService.salesReport`**: four aggregate queries with drift's `selectOnly(...).addColumns([...])
+   ..groupBy([...])` (SQL `GROUP BY` + `SUM`/`COUNT`): per sale status, per payment method, per cashier, and the top
+   10 products. SQLite does the adding, so a busy month doesn't load thousands of rows into Dart. Rule (same as the
+   Sales screen): a sale belongs to the period it was **created** in; only `paid` sales count towards money.
+3. **Live updates**: `watchSalesReport` watches a tiny `SELECT 1` that declares `readsFrom: {sales, payments, ...}`;
+   drift re-emits it whenever one of those tables is written, and `asyncMap` rebuilds the report. (A hand-written
+   `async*` loop over `tableUpdates()` was tried first; its subscription never finished cancelling in tests.)
+4. **Permission**: `viewReports` (Manager preset and the owner). Reports cover every cashier.
+5. **Not yet**: profit needs the buying price copied onto each sale line at the time of sale (new column +
+   schema bump + upgrade test).
+
+---
+
 ## Later parts
-Phase 2 checkout & M-Pesa → Phase 3 KRA → … → Shipping to the customer.
+Phase 3 KRA → … → Shipping to the customer.
+
