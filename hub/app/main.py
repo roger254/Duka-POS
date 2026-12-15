@@ -23,6 +23,7 @@ from app.db import connect, migrate
 from app.devices import DeviceError, Devices
 from app.keys import Vault, token_hash
 from app.payments import CALLBACK_PATH, PaymentError, Payments
+from app.sync import MAX_PULL, Sync, SyncError
 
 _SECRET_IN_PATH = re.compile(re.escape(CALLBACK_PATH) + r"/[^/?\s\"]+")
 
@@ -66,6 +67,15 @@ class InviteIn(BaseModel):
 class RedeemInviteIn(BaseModel):
     code: str = Field(min_length=6, max_length=6)
     device_name: str = Field(min_length=1, max_length=60)
+
+
+class SelfRegisterIn(BaseModel):
+    device_name: str = Field(min_length=1, max_length=60)
+
+
+class SyncPushIn(BaseModel):
+    # Checked record by record in app.sync (entity, uuid, payload, size).
+    records: list = Field(max_length=500)
 
 
 def create_app(settings: Settings | None = None, daraja: DarajaClient | None = None) -> FastAPI:
@@ -116,6 +126,10 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
 
     @app.exception_handler(DeviceError)
     def device_error(_: Request, e: DeviceError) -> JSONResponse:
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+    @app.exception_handler(SyncError)
+    def sync_error(_: Request, e: SyncError) -> JSONResponse:
         return JSONResponse({"detail": e.message}, status_code=e.status)
 
     def current_device(conn: Db, x_device_token: Annotated[str | None, Header()] = None) -> dict:
@@ -179,6 +193,19 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
     @app.get("/v1/device/me")
     def device_me(device: CurrentDevice) -> dict:
         return device
+
+    @app.post("/v1/devices/self", status_code=201)
+    def register_self(body: SelfRegisterIn, conn: Db, shop: ShopId) -> dict:
+        return Devices(conn, settings.public_url).register_self(shop, device_name=body.device_name)
+
+    # Sync: device token only (never the shop API key), so a revoked device stops at once.
+    @app.post("/v1/sync/push")
+    def sync_push(body: SyncPushIn, conn: Db, device: CurrentDevice) -> dict:
+        return Sync(conn).push(device["shop_id"], device["id"], body.records)
+
+    @app.get("/v1/sync/pull")
+    def sync_pull(conn: Db, device: CurrentDevice, since: int = 0, limit: int = MAX_PULL) -> dict:
+        return Sync(conn).pull(device["shop_id"], since, limit)
 
     @app.post(CALLBACK_PATH + "/{secret}")
     async def callback(secret: str, request: Request) -> dict:

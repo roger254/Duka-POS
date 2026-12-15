@@ -112,6 +112,26 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX invite_attempts_time_idx ON invite_attempts (attempted_at, client);
     """,
+    # v3 (multi-device Phase 3): sync records, and tills that registered themselves.
+    """
+    ALTER TABLE devices ADD COLUMN self_registered INTEGER NOT NULL DEFAULT 0;
+
+    -- Every synced row of every shop, as JSON. The Hub doesn't need the app's tables in v1.
+    -- seq goes up on every accepted insert or change. Devices pull "everything after seq X".
+    -- (No semicolons in these comments: _split() cuts the script at every one.)
+    CREATE TABLE sync_records (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+        entity TEXT NOT NULL,
+        uuid TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        device_id INTEGER REFERENCES devices (id),
+        received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE UNIQUE INDEX sync_records_key_idx ON sync_records (shop_id, entity, uuid);
+    CREATE UNIQUE INDEX sync_records_seq_idx ON sync_records (shop_id, seq);
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)
