@@ -357,19 +357,27 @@ class SalesService {
   static bool canSee(Session actor, Sale sale) => actor.can(Permission.viewAllSales) || sale.userId == actor.user.id;
 
   /// Sales made between [from] (inclusive) and [to] (exclusive), newest first,
-  /// limited to the ones [actor] may see.
-  Stream<List<SaleSummary>> watchSales(Session actor, {required DateTime from, required DateTime to}) {
+  /// limited to the ones [actor] may see. Optionally filter by [userId] and [limit].
+  Stream<List<SaleSummary>> watchSales(
+    Session actor, {
+    required DateTime from,
+    required DateTime to,
+    int? userId,
+    int? limit,
+  }) {
     final s = _db.sales;
     final lineCount = _db.saleLines.id.count();
     final ownOnly = actor.can(Permission.viewAllSales) ? const Constant(true) : s.userId.equals(actor.user.id);
+    final byUser = userId == null ? const Constant(true) : s.userId.equals(userId);
     final query = _db.select(s).join([
       innerJoin(_db.users, _db.users.id.equalsExp(s.userId)),
       leftOuterJoin(_db.saleLines, _db.saleLines.saleId.equalsExp(s.id), useColumns: false),
     ])
       ..addColumns([lineCount])
-      ..where(s.createdAt.isBiggerOrEqualValue(from) & s.createdAt.isSmallerThanValue(to) & ownOnly)
+      ..where(s.createdAt.isBiggerOrEqualValue(from) & s.createdAt.isSmallerThanValue(to) & ownOnly & byUser)
       ..groupBy([s.id])
       ..orderBy([OrderingTerm.desc(s.id)]);
+    if (limit != null) query.limit(limit);
     return query.watch().map(
       (rows) => [
         for (final r in rows)

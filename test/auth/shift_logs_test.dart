@@ -49,4 +49,33 @@ void main() {
     expect(find.byKey(const Key('shift-preset-0')), findsOneWidget);
     await closeApp(tester, db);
   });
+
+  testWidgets('opening a staff person shows their recent sales and activity', (tester) async {
+    final db = memoryDb();
+    final ids = (await tester.runAsync(() => seedShop(db)))!;
+    await tester.runAsync(() async {
+      await db.into(db.sales).insert(
+            SalesCompanion.insert(
+              status: SaleStatus.paid,
+              userId: ids.cashierId,
+              totalCents: 25000,
+              vatCents: 3448,
+            ),
+          );
+      await ShiftLogRepository(db).record(ids.cashierId, ShiftEvent.login);
+    });
+    await pumpApp(tester, db);
+    await loginAs(tester, ids.ownerId, '2580');
+
+    await tapKey(tester, 'tile-staff');
+    await tester.tap(find.text('Brian'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.byKey(const Key('staff-activity-card')), 300);
+    expect(find.byKey(const Key('staff-sales-card')), findsOneWidget);
+    expect(find.textContaining('1 paid sale'), findsOneWidget);
+    expect(find.byKey(const Key('staff-activity-card')), findsOneWidget);
+    expect(find.text('Logged in'), findsOneWidget);
+    await closeApp(tester, db);
+  });
 }
