@@ -1,6 +1,7 @@
 """Run the Hub on your own PC with settings from hub/.env (development only).
 
     python -m app.local serve --public-url https://<tunnel>.trycloudflare.com
+    python -m app.local serve --lan          # phones on the same Wi-Fi, no tunnel (no M-Pesa)
     python -m app.local admin create-shop "Test Duka"
     python -m app.local admin set-daraja 1 --type paybill
 
@@ -15,6 +16,7 @@ What it does before handing over to uvicorn / the admin CLI:
 """
 
 import os
+import socket
 import sys
 from pathlib import Path
 
@@ -52,6 +54,24 @@ def load_env(env_file: Path = ENV_FILE) -> list[str]:
     return names
 
 
+def lan_ip() -> str:
+    """This PC's address on the local network (the one used to reach the internet)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("8.8.8.8", 80))  # UDP connect sends nothing; it only picks the route
+        return s.getsockname()[0]
+
+
+def serve_options(argv: list[str]) -> tuple[str, str] | None:
+    """(host to listen on, public URL) for `serve`, or None if the arguments are wrong."""
+    if argv == ["--lan"]:
+        ip = lan_ip()
+        return "0.0.0.0", f"http://{ip}:8000"  # noqa: S104 - on purpose: the shop Wi-Fi
+    if len(argv) == 2 and argv[0] == "--public-url":
+        # 127.0.0.1 only: the outside world reaches the Hub through the tunnel, not the LAN.
+        return "127.0.0.1", argv[1]
+    return None
+
+
 def main(argv: list[str]) -> int:
     if not argv or argv[0] not in ("serve", "admin"):
         print(__doc__)
@@ -64,14 +84,24 @@ def main(argv: list[str]) -> int:
 
         return admin.main(argv[1:])
 
-    if len(argv) != 3 or argv[1] != "--public-url":
-        print("usage: python -m app.local serve --public-url https://...", file=sys.stderr)
+    options = serve_options(argv[1:])
+    if options is None:
+        print(
+            "usage: python -m app.local serve --public-url https://...  |  serve --lan",
+            file=sys.stderr,
+        )
         return 2
-    os.environ["HUB_PUBLIC_URL"] = argv[2]
+    host, public_url = options
+    os.environ["HUB_PUBLIC_URL"] = public_url
+    if host != "127.0.0.1":
+        print(
+            f"Hub address for the app: {public_url}\n"
+            "(same Wi-Fi only; Android debug builds only, as it is plain http).\n"
+            "M-Pesa results can't reach this address: use a tunnel for payments."
+        )
     import uvicorn
 
-    # 127.0.0.1 only: the outside world reaches the Hub through the tunnel, not the LAN.
-    uvicorn.run("app.main:app", host="127.0.0.1", port=8000)
+    uvicorn.run("app.main:app", host=host, port=8000)
     return 0
 
 
