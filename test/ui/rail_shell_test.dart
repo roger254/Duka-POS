@@ -15,20 +15,35 @@ Future<void> _pumpWide(WidgetTester tester, AppDatabase db) async {
 Brightness _brightness(WidgetTester tester) => Theme.of(tester.element(find.byKey(const Key('tile-sell')))).brightness;
 
 void main() {
-  testWidgets('owner on a wide screen starts on Reports and switches screens from the sidebar', (tester) async {
+  testWidgets('owner on a wide screen starts on the Dashboard and switches screens from the sidebar', (tester) async {
     final db = memoryDb();
     final ids = (await tester.runAsync(() => seedShop(db)))!;
     await _pumpWide(tester, db);
     await loginAs(tester, ids.ownerId, '2580');
 
     // Dashboard first, every allowed screen in the sidebar, no back button.
-    expect(find.byKey(const Key('report-period')), findsOneWidget);
-    for (final id in ['sell', 'sales', 'products', 'stock-in', 'stock-levels', 'reports', 'staff', 'shop']) {
+    expect(find.byKey(const Key('welcome-banner')), findsOneWidget);
+    expect(find.byKey(const Key('dash-kpis')), findsOneWidget);
+    for (final id in [
+      'dashboard',
+      'sell',
+      'sales',
+      'products',
+      'stock-in',
+      'stock-levels',
+      'reports',
+      'staff',
+      'shop',
+    ]) {
       expect(find.byKey(Key('tile-$id')), findsOneWidget, reason: id);
     }
     expect(find.text('MENU'), findsOneWidget);
     expect(find.text('ACCOUNT'), findsOneWidget);
     expect(find.byType(BackButton), findsNothing);
+
+    // A dashboard shortcut opens that screen in the sidebar layout.
+    await tapKey(tester, 'dash-open-reports');
+    expect(find.byKey(const Key('report-period')), findsOneWidget);
 
     await tapKey(tester, 'tile-sales');
     expect(find.byKey(const Key('sales-day')), findsOneWidget);
