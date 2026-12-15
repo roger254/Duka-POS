@@ -10,6 +10,7 @@ import 'package:duka_pos/src/auth/permission.dart';
 import 'package:duka_pos/src/backup/backup_screen.dart';
 import 'package:duka_pos/src/data/database.dart';
 import 'package:duka_pos/src/data/database_provider.dart';
+import 'package:duka_pos/src/hub/device_link.dart';
 import 'package:duka_pos/src/hub/hub_client.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
 import 'package:duka_pos/src/intro/intro_screen.dart';
@@ -35,6 +36,7 @@ Widget buildTestApp(
   ReceiptSharer? sharer,
   HubConfigStore? hubStore,
   HubClient? hubClient,
+  DeviceLinkStore? linkStore,
   Directory? backupFolder,
   bool skipIntro = true,
 }) {
@@ -48,6 +50,7 @@ Widget buildTestApp(
       receiptSharerProvider.overrideWithValue(sharer ?? FakeReceiptSharer()),
       hubConfigStoreProvider.overrideWithValue(hubStore ?? InMemoryHubConfigStore()),
       hubClientProvider.overrideWithValue(hubClient ?? FakeHubClient()),
+      deviceLinkStoreProvider.overrideWithValue(linkStore ?? InMemoryDeviceLinkStore()),
       backupLocationProvider.overrideWith((ref) async {
         if (backupFolder == null) throw StateError('No backup folder in this test.');
         return (
@@ -68,6 +71,7 @@ Future<void> pumpApp(
   ReceiptSharer? sharer,
   HubConfigStore? hubStore,
   HubClient? hubClient,
+  DeviceLinkStore? linkStore,
   Directory? backupFolder,
   bool skipIntro = true,
   bool settle = true,
@@ -84,6 +88,7 @@ Future<void> pumpApp(
       sharer: sharer,
       hubStore: hubStore,
       hubClient: hubClient,
+      linkStore: linkStore,
       backupFolder: backupFolder,
       skipIntro: skipIntro,
     ),

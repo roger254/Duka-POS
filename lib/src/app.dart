@@ -10,6 +10,8 @@ import 'auth/session.dart';
 import 'backup/backup_screen.dart';
 import 'data/database.dart';
 import 'home/home_screen.dart';
+import 'hub/device_link.dart';
+import 'hub/join_shop_screen.dart';
 import 'intro/intro_screen.dart';
 import 'sales/sell_screen.dart';
 import 'shop/branding_widgets.dart';
@@ -97,7 +99,11 @@ class AppGate extends ConsumerWidget {
             ),
           ),
           data: (settings) {
-            if (settings == null) return const SetupWizard();
+            if (settings == null) {
+              // Joined a shop with a code but has no shop data yet (that arrives with Hub sync).
+              final link = ref.watch(deviceLinkProvider).value;
+              return link != null ? LinkedDeviceScreen(link: link) : const SetupWizard();
+            }
             final session = ref.watch(sessionProvider);
             if (session != null) return HomeScreen(settings: settings);
             // The feature tour, once per app start (switch off in Shop settings).

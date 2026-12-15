@@ -13,8 +13,17 @@ class HubConfig {
   /// Validates and normalises [rawUrl] and [rawApiKey].
   /// Throws [UserInputException] with a cashier/owner-friendly message on invalid input.
   static HubConfig parse({required String rawUrl, required String rawApiKey}) {
-    final trimmedUrl = rawUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+    final url = parseUrl(rawUrl);
     final trimmedKey = rawApiKey.trim();
+    if (trimmedKey.isEmpty) {
+      throw const UserInputException('Enter the shop API key from the Hub.');
+    }
+    return HubConfig(url: url, apiKey: trimmedKey);
+  }
+
+  /// Validates a Hub address and drops trailing slashes. Throws [UserInputException].
+  static String parseUrl(String rawUrl) {
+    final trimmedUrl = rawUrl.trim().replaceFirst(RegExp(r'/+$'), '');
     if (trimmedUrl.isEmpty) {
       throw const UserInputException('Enter the Hub address (e.g. https://hub.example.co.ke).');
     }
@@ -22,15 +31,11 @@ class HubConfig {
     if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) {
       throw const UserInputException('The Hub address should start with https:// (e.g. https://hub.example.co.ke).');
     }
-    if (trimmedKey.isEmpty) {
-      throw const UserInputException('Enter the shop API key from the Hub.');
-    }
-    return HubConfig(url: trimmedUrl, apiKey: trimmedKey);
+    return trimmedUrl;
   }
 
   @override
-  bool operator ==(Object other) =>
-      other is HubConfig && other.url == url && other.apiKey == apiKey;
+  bool operator ==(Object other) => other is HubConfig && other.url == url && other.apiKey == apiKey;
 
   @override
   int get hashCode => Object.hash(url, apiKey);
@@ -45,8 +50,7 @@ abstract interface class HubConfigStore {
 }
 
 class SecureHubConfigStore implements HubConfigStore {
-  SecureHubConfigStore([FlutterSecureStorage? storage])
-      : _storage = storage ?? const FlutterSecureStorage();
+  SecureHubConfigStore([FlutterSecureStorage? storage]) : _storage = storage ?? const FlutterSecureStorage();
 
   static const _urlKey = 'duka_pos_hub_url';
   static const _apiKeyKey = 'duka_pos_hub_api_key';

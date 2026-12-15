@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:duka_pos/src/auth/pin_hasher.dart';
+import 'package:duka_pos/src/hub/device_link.dart';
 import 'package:duka_pos/src/hub/hub_client.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
 import 'package:duka_pos/src/sales/receipt.dart';
@@ -62,8 +63,28 @@ class InMemoryHubConfigStore implements HubConfigStore {
   Future<void> clear() async => config = null;
 }
 
+class InMemoryDeviceLinkStore implements DeviceLinkStore {
+  InMemoryDeviceLinkStore([this.link]);
+  DeviceLink? link;
+
+  @override
+  Future<DeviceLink?> load() async => link;
+
+  @override
+  Future<void> save(DeviceLink value) async => link = value;
+
+  @override
+  Future<void> clear() async => link = null;
+}
+
 class FakeHubClient implements HubClient {
   HubShopInfo shopInfo = (shopId: 1, name: 'Test Duka', mpesaReady: true);
+  final List<({String staffName, String deviceType, int? localUserId})> invites = [];
+  final List<({String hubUrl, String code, String deviceName})> redeems = [];
+  final List<int> revoked = [];
+  List<HubDevice> devices = [];
+  String inviteCode = '123456';
+  Duration inviteTtl = const Duration(minutes: 15);
   final List<({String saleRef, int amount, String phone})> pushes = [];
   final List<StkStatus> statusQueue = [];
   StkStatus? lastStatus;
@@ -93,6 +114,65 @@ class FakeHubClient implements HubClient {
       status: StkPushStatus.pending,
       customerMessage: 'Success. Request accepted for processing',
     );
+  }
+
+  @override
+  Future<HubInvite> createInvite(
+    HubConfig config, {
+    required String staffName,
+    required String deviceType,
+    int? localUserId,
+  }) async {
+    if (error != null) throw error!;
+    invites.add((staffName: staffName, deviceType: deviceType, localUserId: localUserId));
+    return (
+      code: inviteCode,
+      expiresAt: DateTime.now().add(inviteTtl),
+      qrPayload: '{"hub_url":"${config.url}","code":"$inviteCode"}',
+      deviceType: deviceType,
+    );
+  }
+
+  @override
+  Future<DeviceLink> redeemInvite(String hubUrl, {required String code, required String deviceName}) async {
+    if (error != null) throw error!;
+    redeems.add((hubUrl: hubUrl, code: code, deviceName: deviceName));
+    return DeviceLink(
+      hubUrl: hubUrl,
+      deviceToken: 'fake-device-token',
+      deviceId: 3,
+      deviceName: deviceName,
+      deviceType: 'phone',
+      receiptPrefix: 'PH1',
+      shopName: shopInfo.name,
+      staffName: 'Wanjiru',
+      localUserId: 2,
+    );
+  }
+
+  @override
+  Future<List<HubDevice>> listDevices(HubConfig config) async {
+    if (error != null) throw error!;
+    return devices;
+  }
+
+  @override
+  Future<void> revokeDevice(HubConfig config, int deviceId) async {
+    if (error != null) throw error!;
+    revoked.add(deviceId);
+    devices = [
+      for (final d in devices)
+        d.id == deviceId
+            ? (
+                id: d.id,
+                name: d.name,
+                deviceType: d.deviceType,
+                receiptPrefix: d.receiptPrefix,
+                lastSeenAt: d.lastSeenAt,
+                revokedAt: DateTime(2026, 12, 15),
+              )
+            : d,
+    ];
   }
 
   @override

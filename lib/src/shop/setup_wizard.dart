@@ -9,6 +9,7 @@ import '../app_info.dart';
 import '../auth/auth_providers.dart';
 import '../auth/session.dart';
 import '../backup/backup_screen.dart';
+import '../hub/join_shop_screen.dart';
 import '../ui/auth_layout.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
@@ -77,13 +78,15 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
     }
     setState(() => _saving = true);
     await runGuarded(context, () async {
-      final session = await ref.read(authServiceProvider).completeSetup(
-        shopName: _shopName.text,
-        themeSeedArgb: _colour,
-        logo: _logo,
-        ownerName: _ownerName.text,
-        pin: _pin.text,
-      );
+      final session = await ref
+          .read(authServiceProvider)
+          .completeSetup(
+            shopName: _shopName.text,
+            themeSeedArgb: _colour,
+            logo: _logo,
+            ownerName: _ownerName.text,
+            pin: _pin.text,
+          );
       ref.read(sessionProvider.notifier).signIn(session);
     });
     if (mounted) setState(() => _saving = false);
@@ -106,9 +109,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _logo == null
-                    ? const Icon(Icons.storefront_outlined, size: 64)
-                    : ShopLogo(bytes: _logo, size: 72),
+                _logo == null ? const Icon(Icons.storefront_outlined, size: 64) : ShopLogo(bytes: _logo, size: 72),
                 const SizedBox(height: 20),
                 Text(
                   name.isEmpty ? 'Duka POS' : name, // the app's name until the shop has one
@@ -189,6 +190,14 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
           icon: const Icon(Icons.settings_backup_restore),
           label: Text(l10n.setupRestore),
         ),
+        TextButton.icon(
+          key: const Key('setup-join'),
+          onPressed: _saving
+              ? null
+              : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const JoinShopScreen())),
+          icon: const Icon(Icons.group_add_outlined),
+          label: Text(l10n.setupJoin),
+        ),
       ],
     );
   }
@@ -220,10 +229,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
         const SizedBox(height: 32),
         Row(
           children: [
-            TextButton(
-              onPressed: _saving ? null : () => setState(() => _step = 0),
-              child: Text(l10n.commonBack),
-            ),
+            TextButton(onPressed: _saving ? null : () => setState(() => _step = 0), child: Text(l10n.commonBack)),
             const Spacer(),
             FilledButton(
               key: const Key('setup-finish'),

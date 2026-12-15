@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Link devices to a shop** (no app schema change; Hub schema v2):
+  - **Staff → person → Link a device** makes a one-time 6-digit code and QR code on the Hub for a phone or
+    till, valid for 15 minutes, with a countdown and *New code* when it expires. Needs the Hub set up.
+  - **Join an existing shop** on the first-run screen: scan the QR (Android, iPhone, Mac) or type the Hub
+    address and code. The device token is kept in the OS secure store.
+  - A joined device shows *Linked to <shop>* until Hub sync (next phase) copies the shop's products and
+    staff to it. *Unlink this device* undoes it.
+  - **Shop settings → Linked devices** lists joined tills and phones with their receipt prefix and last seen
+    time; *Revoke* stops one working with the Hub straight away.
+  - Hub: wrong codes are limited (10 per address, 200 overall per 15 minutes); codes work once.
 - **Shift logs** (database schema v10: `shift_logs` table):
   - Every staff login and lock/logout is recorded locally with the date and time.
   - **Staff → Shift logs** (clock icon) shows who logged in and out for Today, Yesterday or the Last 7 days,

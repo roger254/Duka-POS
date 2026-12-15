@@ -25,7 +25,11 @@ Status as of 2026-12-15. Pick up from the first unchecked phase below.
 - l10n strings in both `lib/l10n/app_en.arb` and `lib/l10n/app_sw.arb`.
 - Docs: updated `CHANGELOG.md` and `docs/User_Guide.md`.
 
-### 2. Hub device registry & one-time invites — **Hub side DONE (`feature/hub-devices`); app side NEXT**
+### 2. Hub device registry & one-time invites — **DONE (Hub: PR #32; app: `feature/join-shop`, PR #33)**
+- App: Staff → person → **Link a device** (code + QR + countdown); first-run **Join an existing shop** (scan QR or type
+  Hub address + code; token in secure store); a joined device without shop data shows **Linked to <shop>** until
+  Phase 3 sync; Shop settings → **Linked devices** with Revoke. No app schema change.
+- Still open for Phase 3: joined devices need device-token auth on the sync endpoints (today only `/v1/device/me`).
 - Done on the Hub: schema v2 (`devices`, `invites`, `invite_attempts`), endpoints below, tests in `hub/tests/test_devices.py`.
 - Invite codes are unique only among unused invites; expired unused invites are purged when a new one is made.
 - Redeem is rate limited: 10 wrong codes per client address and 200 overall per 15 minutes (HTTP 429). Behind a reverse proxy all callers share the proxy address, so the overall cap is what limits guessing there.

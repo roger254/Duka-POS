@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../hub/invite_device_dialog.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 import '../ui/shell_scope.dart';
@@ -28,9 +29,8 @@ class StaffScreen extends ConsumerWidget {
             key: const Key('staff-shift-logs'),
             tooltip: l10n.shiftLogsTitle,
             icon: const Icon(Icons.schedule_outlined),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const ShiftLogsScreen()),
-            ),
+            onPressed: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ShiftLogsScreen())),
           ),
         ],
       ),
@@ -484,6 +484,17 @@ class _StaffEditorState extends ConsumerState<StaffEditor> {
                     icon: const Icon(Icons.password),
                     label: Text(l10n.staffSetNewPin),
                   ),
+                // A one-time code + QR so this person's own phone or a new till can join the shop.
+                if (member.user.active) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    key: const Key('staff-link-device'),
+                    onPressed: () =>
+                        showInviteDeviceDialog(context, staffName: member.user.name, userId: member.user.id),
+                    icon: const Icon(Icons.qr_code_2),
+                    label: Text(l10n.staffLinkDevice),
+                  ),
+                ],
                 if (!isOwner && !isSelf) ...[
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
