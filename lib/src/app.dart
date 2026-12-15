@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
 import 'auth/login_screen.dart';
 import 'auth/session.dart';
+import 'backup/backup_screen.dart';
 import 'data/database.dart';
 import 'home/home_screen.dart';
 import 'shop/branding_widgets.dart';
@@ -56,6 +59,8 @@ class AppGate extends ConsumerWidget {
     // (e.g. Staff) so the next person starts from a clean home screen.
     ref.listen(sessionProvider, (previous, next) {
       if (next == null) Navigator.of(context).popUntil((route) => route.isFirst);
+      // First login of the day: an automatic backup in the background.
+      if (previous == null && next != null) unawaited(runDailyBackup(ref));
     });
 
     return ref.watch(shopSettingsProvider).when(

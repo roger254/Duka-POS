@@ -103,9 +103,14 @@ void main() {
   test('restoring puts back the data as it was at the backup', () async {
     final b = await backups.backupNow(owner);
     await db.customStatement("UPDATE shop_settings SET shop_name = 'Changed later' WHERE id = 1");
-    await db.close();
-
-    await BackupService.replaceDatabaseFile(b.file, dbFile);
+    var closed = false;
+    await BackupService.replaceDatabaseFile(b.file, dbFile, closeDatabase: () async {
+      closed = true;
+      await db.close();
+    });
+    expect(closed, isTrue);
+    expect(File('${dbFile.path}.restoring').existsSync(), isFalse);
+    expect(File('${dbFile.path}.old').existsSync(), isFalse);
     db = AppDatabase(NativeDatabase(dbFile));
     final name = await db.customSelect('SELECT shop_name FROM shop_settings').getSingle();
     expect(name.read<String>('shop_name'), 'Mama Njeri Hardware');

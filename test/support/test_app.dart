@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:duka_pos/src/app.dart';
@@ -5,6 +7,7 @@ import 'package:duka_pos/src/app_info.dart';
 import 'package:duka_pos/src/auth/auth_providers.dart';
 import 'package:duka_pos/src/auth/auth_service.dart';
 import 'package:duka_pos/src/auth/permission.dart';
+import 'package:duka_pos/src/backup/backup_screen.dart';
 import 'package:duka_pos/src/data/database.dart';
 import 'package:duka_pos/src/data/database_provider.dart';
 import 'package:duka_pos/src/hub/hub_client.dart';
@@ -23,13 +26,16 @@ AppDatabase memoryDb() =>
     AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
 
 /// The real app, wired to a test DB, an instant fake PIN hasher, a fake receipt
-/// sharer, a fake Hub store/client and a fixed version.
+/// sharer, a fake Hub store/client and a fixed version. Backups go to
+/// [backupFolder]; without one, backups fail quietly (tests never write to the
+/// real app folder).
 Widget buildTestApp(
   AppDatabase db, {
   Locale? locale,
   ReceiptSharer? sharer,
   HubConfigStore? hubStore,
   HubClient? hubClient,
+  Directory? backupFolder,
 }) {
   return ProviderScope(
     overrides: [
@@ -39,6 +45,13 @@ Widget buildTestApp(
       receiptSharerProvider.overrideWithValue(sharer ?? FakeReceiptSharer()),
       hubConfigStoreProvider.overrideWithValue(hubStore ?? InMemoryHubConfigStore()),
       hubClientProvider.overrideWithValue(hubClient ?? FakeHubClient()),
+      backupLocationProvider.overrideWith((ref) async {
+        if (backupFolder == null) throw StateError('No backup folder in this test.');
+        return (
+          database: File('${backupFolder.path}/duka_pos.sqlite'),
+          folder: Directory('${backupFolder.path}/backups'),
+        );
+      }),
     ],
     child: DukaPosApp(locale: locale ?? const Locale('en')),
   );
@@ -52,6 +65,7 @@ Future<void> pumpApp(
   ReceiptSharer? sharer,
   HubConfigStore? hubStore,
   HubClient? hubClient,
+  Directory? backupFolder,
 }) async {
   // Narrower than kRailBreakpoint (840): phone layout, screens open on top with a back
   // button. Wide-window (sidebar) tests set their own size.
@@ -59,7 +73,14 @@ Future<void> pumpApp(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    buildTestApp(db, locale: locale, sharer: sharer, hubStore: hubStore, hubClient: hubClient),
+    buildTestApp(
+      db,
+      locale: locale,
+      sharer: sharer,
+      hubStore: hubStore,
+      hubClient: hubClient,
+      backupFolder: backupFolder,
+    ),
   );
   await tester.pumpAndSettle();
 }

@@ -95,12 +95,11 @@ class BackupService {
   /// Backups in the folder, newest first.
   Future<List<BackupInfo>> list() async {
     if (!backupDir.existsSync()) return const [];
-    final found = <BackupInfo>[];
-    await for (final e in backupDir.list()) {
-      if (e is File) {
-        if (_info(e) case final info?) found.add(info);
-      }
-    }
+    // A small folder (14 automatic + a few manual files): reading it directly is quick.
+    final found = [
+      for (final e in backupDir.listSync())
+        if (e is File) ?_info(e),
+    ];
     return found..sort((a, b) => b.takenAt.compareTo(a.takenAt));
   }
 
@@ -166,19 +165,36 @@ class BackupService {
     return _write('_before_restore');
   }
 
-  /// Replaces the database file with [from]. The caller must have CLOSED the
-  /// database first and opens a fresh connection afterwards (see backup_screen).
-  /// An older backup is upgraded by the normal migrations when it is opened.
-  static Future<void> replaceDatabaseFile(File from, File databaseFile) async {
+  /// Replaces the database file with [from].
+  ///
+  /// The backup is first copied next to the database (slow part, database still
+  /// open), then [closeDatabase] is called and the files are swapped by renaming
+  /// (fast). If the swap fails, the old file is put back. The caller opens a
+  /// fresh connection afterwards (see backup_screen). An older backup is upgraded
+  /// by the normal migrations when it is opened.
+  static Future<void> replaceDatabaseFile(
+    File from,
+    File databaseFile, {
+    required Future<void> Function() closeDatabase,
+  }) async {
     final staged = File('${databaseFile.path}.restoring');
+    final old = File('${databaseFile.path}.old');
     await from.copy(staged.path);
-    // Leftover journal files belong to the old data and must not be applied to the new file.
+    await closeDatabase();
+    if (old.existsSync()) await old.delete();
+    if (databaseFile.existsSync()) await databaseFile.rename(old.path);
+    try {
+      await staged.rename(databaseFile.path);
+    } catch (_) {
+      if (old.existsSync()) await old.rename(databaseFile.path);
+      rethrow;
+    }
+    // Journal files belong to the old data and must not be applied to the restored file.
     for (final suffix in ['-wal', '-shm', '-journal']) {
       final f = File('${databaseFile.path}$suffix');
       if (f.existsSync()) await f.delete();
     }
-    if (databaseFile.existsSync()) await databaseFile.delete();
-    await staged.rename(databaseFile.path);
+    if (old.existsSync()) await old.delete();
   }
 }
 
