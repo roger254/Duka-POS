@@ -54,6 +54,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     return AuthLayout(
       watermark: widget.settings.logo,
+      background: widget.settings.brandBackground,
       brand: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
