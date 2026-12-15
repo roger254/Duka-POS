@@ -23,6 +23,8 @@ import '../shop/branding_widgets.dart';
 import '../shop/shop_settings_screen.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import '../ui/shell_scope.dart';
+import '../ui/theme.dart';
 import '../ui/theme_sweep.dart';
 
 /// One tile on the home screen. A tile is shown only if the logged-in person
@@ -249,15 +251,19 @@ class _GridHome extends StatelessWidget {
     return Card(
       child: InkWell(
         key: Key('tile-${t.id}'),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(kCardRadius),
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => t.open())),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CircleAvatar(
-              radius: 30,
-              backgroundColor: scheme.primary.withValues(alpha: 0.15),
-              child: Icon(t.icon, size: 30, color: scheme.primary),
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(t.icon, size: 28, color: scheme.primary),
             ),
             const SizedBox(height: 12),
             Text(
@@ -298,6 +304,10 @@ class _RailShellState extends State<_RailShell> {
 
   void _select(_Tile t) => setState(() => _selectedId = t.id);
 
+  void _openId(String id) {
+    if (widget.tiles.any((t) => t.id == id)) setState(() => _selectedId = id);
+  }
+
   @override
   Widget build(BuildContext context) {
     final selected = _selected;
@@ -325,7 +335,10 @@ class _RailShellState extends State<_RailShell> {
                 ),
               ),
               // A new key per screen so switching screens starts that screen fresh.
-              child: KeyedSubtree(key: ValueKey('screen-${selected.id}'), child: selected.open()),
+              child: KeyedSubtree(
+                key: ValueKey('screen-${selected.id}'),
+                child: ShellScope(trailing: const _HeaderTrailing(), open: _openId, child: selected.open()),
+              ),
             ),
           ),
         ],
@@ -357,7 +370,7 @@ class _Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(end: collapsed ? 84 : 248),
+    tween: Tween(end: collapsed ? 84 : 264),
     duration: const Duration(milliseconds: 220),
     curve: Curves.easeOutCubic,
     // Labels only once there is room for them, so nothing overflows mid-animation.
@@ -371,35 +384,45 @@ class _Sidebar extends StatelessWidget {
     final account = tiles.where((t) => _accountTileIds.contains(t.id)).toList();
     _Tile? byId(String id) => tiles.where((t) => t.id == id).firstOrNull;
 
+    // Flat white panel joined to the window's left edge, with a hairline on its right.
     return Container(
       width: width,
       clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border(right: BorderSide(color: scheme.outlineVariant)),
       ),
       child: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 16, 8, 4),
+            // Same height as the top bar so the two line up.
+            Container(
+              height: DukaAppBar.height,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+              ),
               child: Row(
+                mainAxisAlignment: narrow ? MainAxisAlignment.center : MainAxisAlignment.start,
                 children: [
-                  ShopLogo(bytes: settings.logo, size: 36),
+                  ShopLogo(bytes: settings.logo, size: 42),
                   if (!narrow) ...[
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        settings.shopName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            settings.shopName.toUpperCase(),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, height: 1.2),
+                          ),
+                          Text(l10n.appTitle, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                        ],
                       ),
                     ),
-                    const HubStatusDot(),
-                    const SizedBox(width: 6),
                   ],
                 ],
               ),
@@ -432,7 +455,6 @@ class _Sidebar extends StatelessWidget {
               ),
             ),
             const Divider(),
-            Wrap(alignment: WrapAlignment.center, children: const [_UserMenu(), _LockButton()]),
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
               child: _ThemeToggle(compact: narrow),
@@ -493,11 +515,21 @@ class _NavListState extends State<_NavList> {
               right: 0,
               top: pill.top,
               height: pill.height,
+              // Soft tint of the shop colour with a solid bar on its right edge.
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: scheme.primary,
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [BoxShadow(color: scheme.primary.withValues(alpha: 0.35), blurRadius: 16)],
+                  color: scheme.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    width: 3,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      borderRadius: const BorderRadius.horizontal(left: Radius.circular(3)),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -508,7 +540,11 @@ class _NavListState extends State<_NavList> {
                 if (!widget.narrow)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
-                    child: Text(title, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.outline)),
+                    child: Text(
+                      title.toUpperCase(),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: scheme.onSurfaceVariant, letterSpacing: 0.8, fontWeight: FontWeight.w600),
+                    ),
                   )
                 else
                   const SizedBox(height: 12),
@@ -549,15 +585,15 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final label = tile.title(context.l10n);
-    final colour = selected ? scheme.onPrimary : scheme.onSurfaceVariant;
+    final colour = selected ? scheme.primary : scheme.onSurfaceVariant;
     final item = Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           key: Key('tile-${tile.id}'),
-          borderRadius: BorderRadius.circular(14),
-          hoverColor: scheme.primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(10),
+          hoverColor: scheme.primary.withValues(alpha: 0.06),
           onTap: onTap,
           child: Container(
             key: boxKey,
@@ -573,7 +609,7 @@ class _NavItem extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: colour, fontWeight: selected ? FontWeight.w700 : FontWeight.w500),
+                      style: TextStyle(color: colour, fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
                     ),
                   ),
                 ],
@@ -675,9 +711,64 @@ class _ThemeToggle extends ConsumerWidget {
 
 // ---------------------------------------------------------------- shared
 
+/// Right side of the wide-layout header: Hub dot, account block, lock.
+class _HeaderTrailing extends StatelessWidget {
+  const _HeaderTrailing();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [HubStatusDot(), SizedBox(width: 12), _UserMenu(rich: true), SizedBox(width: 4), _LockButton()],
+    );
+  }
+}
+
+class _UserBlock extends StatelessWidget {
+  const _UserBlock({required this.name, required this.role});
+  final String name;
+  final String role;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(name, style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              if (role.isNotEmpty) Text(role, style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+            ],
+          ),
+          const SizedBox(width: 10),
+          InitialsBadge(name: name),
+        ],
+      ),
+    );
+  }
+}
+
 /// Account menu: who is logged in, change PIN, language.
 class _UserMenu extends ConsumerWidget {
-  const _UserMenu();
+  const _UserMenu({this.rich = false});
+
+  /// Wide header style: name, role and initials avatar instead of an icon.
+  final bool rich;
+
+  static String roleOf(AppLocalizations l10n, Session session) {
+    if (session.user.isOwner) return l10n.roleOwner;
+    final p = session.permissions;
+    final preset = RolePreset.values
+        .where((r) => r.permissions.length == p.length && r.permissions.containsAll(p))
+        .firstOrNull;
+    return preset == null ? '' : l10n.role(preset);
+  }
 
   Future<void> _setLanguage(BuildContext context, WidgetRef ref, String code) async {
     final session = ref.read(sessionProvider);
@@ -696,7 +787,9 @@ class _UserMenu extends ConsumerWidget {
     return PopupMenuButton<String>(
       key: const Key('home-user-menu'),
       tooltip: session.user.name,
-      icon: const Icon(Icons.account_circle_outlined),
+      icon: rich ? null : const Icon(Icons.account_circle_outlined),
+      position: PopupMenuPosition.under,
+      child: rich ? _UserBlock(name: session.user.name, role: roleOf(l10n, session)) : null,
       onSelected: (v) {
         switch (v) {
           case 'pin':

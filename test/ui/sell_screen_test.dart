@@ -33,7 +33,6 @@ void main() {
     final sharer = FakeReceiptSharer();
     await pumpApp(tester, db, sharer: sharer);
     await loginAs(tester, ids!.cashierId, '1357');
-    await tapKey(tester, 'tile-sell');
 
     expect(tester.widget<FilledButton>(find.byKey(const Key('sell-pay-cash'))).onPressed, isNull);
 
@@ -76,6 +75,16 @@ void main() {
     await letPdfFinish(tester);
     expect(sharer.shared.map((s) => s.$1), ['receipt-1.png', 'receipt-1.pdf']);
     expect(String.fromCharCodes(sharer.shared.last.$2.take(5)), '%PDF-');
+
+    // View the receipt on screen (works on a till with nowhere to share to).
+    // Plain tap: a spinner shows while the PDF is built, so pumpAndSettle would wait forever.
+    await tester.tap(find.byKey(const Key('done-view-receipt')));
+    await tester.pump();
+    await letPdfFinish(tester);
+    expect(sharer.previews, 1);
+    expect(find.byKey(const Key('receipt-image')), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
 
     await tapKey(tester, 'done-new-sale');
     expect(find.text('Scan or search for a product to start a sale.'), findsOneWidget);
@@ -215,7 +224,6 @@ void main() {
 
     await pumpApp(tester, db, hubStore: hubStore, hubClient: hubClient);
     await loginAs(tester, ids!.cashierId, '1357');
-    await tapKey(tester, 'tile-sell');
     await scan(tester, '6001111000017');
     await tapKey(tester, 'sell-pay-mpesa');
     await tester.enterText(find.byKey(const Key('mpesa-phone')), '0712051960');

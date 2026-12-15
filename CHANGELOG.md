@@ -5,6 +5,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Admin look** (no schema change):
+  - Light grey-blue background, white cards with thin borders, a flat white sidebar with uppercase section
+    labels and an accent bar on the selected item. One header bar per screen: bold title on the left; Hub dot,
+    the person's name, role and initials (opens the account menu) and Lock on the right.
+  - Dashboard: a welcome banner ("Good morning, Amina" + shortcuts to Sell, Receive stock and Products),
+    Day / Week / Month tabs, stat cards with a coloured icon and an up/down arrow, dots and a dotted grid on
+    the takings chart, and three tables: latest sales (with Paid / Cancelled / Awaiting chips), best sellers
+    and the latest stock in and out.
+  - Sales and Reports: tap the date to pick any past day from a calendar.
+  - Products and Stock levels: summary pills that filter (all, low stock, out of stock), a sort menu
+    (name, price, stock) and, on wide screens, a table with product, category, VAT, stock bar and price.
+  - Staff: person cards with the role colour, an active dot and icons for what each person may do; the
+    editor offers role cards (Cashier, Storekeeper, Manager) with a short description.
+  - Shop settings: **VAT rates** — add a rate, rename it, change it, or switch it off (the default 16% rate
+    always stays on). Past sales keep the rate they were sold at.
+  - Phones: cashiers (people who sell but don't see reports) start on Sell; Back leads to the home tiles.
 - Database schema v6: `users.theme_choice`. Each person picks **Light** or **Dark** (dark until they choose);
   the new look spreads out in a circle from where they tapped.
 - Wide screens (840 px or wider) use a labelled **sidebar** (Menu / Account) that can shrink to icons only;
@@ -56,6 +72,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   cashiers and ~6 weeks of sales through the normal sale code. It cannot be removed, so only use it on a test till.
 
 ### Fixed
+- Receipts could not be viewed on a till with nowhere to share to (e.g. Windows): a **View receipt** button
+  now shows the receipt on screen, after a sale and on the sale details screen.
 - Product editor tax/unit boxes no longer overflow on narrow windows.
 
 ## [Unreleased] - Phase 2a: checkout and cash sales

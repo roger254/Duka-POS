@@ -18,15 +18,13 @@ void main() {
     expect(find.text('Wrong PIN. 4 attempts left.'), findsOneWidget);
 
     await typePin(tester, '1357');
+    // Cashiers land straight on Sell.
+    expect(find.text('Scan or search for a product to start a sale.'), findsOneWidget);
+    await backToHome(tester);
     expect(find.byKey(const Key('tile-sell')), findsOneWidget);
     expect(find.byKey(const Key('tile-stock-levels')), findsOneWidget);
     expect(find.byKey(const Key('tile-staff')), findsNothing);
     expect(find.byKey(const Key('tile-products')), findsNothing);
-
-    await tapKey(tester, 'tile-sell');
-    expect(find.text('Scan or search for a product to start a sale.'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
 
     await tapKey(tester, 'home-lock');
     expect(find.text('Who is using the till?'), findsOneWidget);
@@ -59,6 +57,7 @@ void main() {
     final ids = await tester.runAsync(() => seedShop(db));
     await pumpApp(tester, db);
     await loginAs(tester, ids!.cashierId, '1357');
+    await backToHome(tester);
     expect(find.text('Sell'), findsOneWidget);
 
     await tapKey(tester, 'home-user-menu');
@@ -71,6 +70,7 @@ void main() {
     expect(find.text('Who is using the till?'), findsOneWidget);
     // ...and Brian gets Kiswahili again as soon as he logs in.
     await loginAs(tester, ids.cashierId, '1357');
+    await backToHome(tester);
     expect(find.text('Uza'), findsOneWidget);
 
     final brian = await (db.select(db.users)..where((u) => u.id.equals(ids.cashierId))).getSingle();
