@@ -264,3 +264,21 @@ class Payments extends Table {
   TextColumn get reference => text().withLength(max: 40).nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
+
+// ------------------------------------------------------------ shift logs (schema v10)
+
+/// Login / logout events for staff attendance. Stored by name; never rename after release.
+enum ShiftEvent { login, logout }
+
+/// One staff login or logout event on this device.
+@DataClassName('ShiftLog')
+class ShiftLogs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get userId => integer().references(Users, #id)();
+  TextColumn get event => textEnum<ShiftEvent>()();
+  DateTimeColumn get occurredAt => dateTime().withDefault(currentDateAndTime)();
+
+  /// Device label once multi-device sync is connected (null = this device).
+  TextColumn get deviceLabel => text().withLength(max: 60).nullable()();
+  TextColumn get note => text().withLength(max: 120).nullable()();
+}

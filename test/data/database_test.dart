@@ -180,7 +180,7 @@ void main() {
     });
   });
 
-  const latest = 9;
+  const latest = 10;
 
   test('schemaVersion is $latest (bump it with a migration on every schema change)', () {
     expect(db.schemaVersion, latest);
@@ -190,6 +190,9 @@ void main() {
   /// by removing everything added after it, so a test can fake an older file.
   /// (The v1 users table is rebuilt by the v1 test itself.)
   Future<void> downgradeTo(AppDatabase d, int version) async {
+    if (version < 10) {
+      await d.customStatement('DROP TABLE shift_logs');
+    }
     if (version < 9) {
       for (final c in ['brand_background', 'show_intro', 'dashboard_layout']) {
         await d.customStatement('ALTER TABLE shop_settings DROP COLUMN $c');
@@ -221,6 +224,31 @@ void main() {
       await d.customStatement('DROP TABLE sales');
     }
   }
+
+  test('a v9 database file is upgraded to v10: shift_logs table is created and usable', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 9);
+    await old.customStatement(
+      "INSERT INTO users (id, name, pin_hash, is_owner, active) VALUES (1, 'Amina', 'h', 1, 1)",
+    );
+    await old.customStatement('PRAGMA user_version = 9');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    await upgraded.into(upgraded.shiftLogs).insert(
+          ShiftLogsCompanion.insert(userId: 1, event: ShiftEvent.login),
+        );
+    final rows = await upgraded.select(upgraded.shiftLogs).get();
+    expect(rows.length, 1);
+    expect((rows.single.userId, rows.single.event), (1, ShiftEvent.login));
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
 
   test('a v8 database file is upgraded to v9: shop keeps its name, tour on, default dashboard', () async {
     final dir = await Directory.systemTemp.createTemp('duka_migration');
