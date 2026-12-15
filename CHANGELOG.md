@@ -77,8 +77,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - No receipt printer support yet (waiting for printer models).
 - Receipts are not KRA eTIMS invoices yet (Phase 3).
 - Emoji and scripts outside Latin/Greek/Cyrillic print as "?" on receipts.
-- Reports show takings, not profit: sale lines don't yet record the buying price at the time of sale
-  (needs a schema change).
+- ~~Reports show takings, not profit~~ fixed later: schema v7 records the buying price on each sale line
+  and Reports has a gross profit card (sales made before v7 count as "no cost recorded").
 - NCBA bank paybill (880100) STK push: waiting for NCBA API access; only Safaricom Daraja is supported.
 
 ### Fixed
