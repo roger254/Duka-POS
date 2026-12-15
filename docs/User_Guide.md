@@ -99,6 +99,9 @@ Open **Staff** from the home screen.
 
 **Someone leaves:** tap their name, then **Deactivate**. They can no longer log in, but their past sales and stock records stay. You can **Reactivate** them later.
 
+**Shift logs (login and logout times):** tap the **clock icon** at the top right of **Staff** to see who logged in
+and locked the till for **Today**, **Yesterday** or the **Last 7 days**, and filter by person.
+
 **Rules that protect the shop:**
 - The owner always has every permission and cannot be deactivated.
 - Only the owner can change the owner's PIN.

@@ -9,6 +9,7 @@ import 'auth_providers.dart';
 import 'auth_service.dart';
 import 'permission.dart';
 import 'session.dart';
+import 'shift_logs_screen.dart';
 
 /// List of everyone who can log in. Needs [Permission.manageUsers].
 class StaffScreen extends ConsumerWidget {
@@ -19,7 +20,19 @@ class StaffScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final staff = ref.watch(staffListProvider);
     return Scaffold(
-      appBar: DukaAppBar(title: l10n.staffTitle),
+      appBar: DukaAppBar(
+        title: l10n.staffTitle,
+        actions: [
+          IconButton(
+            key: const Key('staff-shift-logs'),
+            tooltip: l10n.shiftLogsTitle,
+            icon: const Icon(Icons.schedule_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ShiftLogsScreen()),
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('staff-add'),
         onPressed: () => _open(context, null),

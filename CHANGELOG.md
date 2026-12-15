@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Shift logs** (database schema v10: `shift_logs` table):
+  - Every staff login and lock/logout is recorded locally with the date and time.
+  - **Staff → Shift logs** (clock icon) shows who logged in and out for Today, Yesterday or the Last 7 days,
+    with a staff filter.
 - **Dashboard, tour and custom reports** (database schema v9: `shop_settings.brand_background`, `show_intro`,
   `dashboard_layout`):
   - **Dashboard** for owners and managers (their new start page): welcome banner, today's figures (takings,
