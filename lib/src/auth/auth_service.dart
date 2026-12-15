@@ -81,17 +81,17 @@ class AuthService {
 
     final hash = await _hasher.hash(pin);
     final ownerId = await _db.transaction(() async {
-      await _db.into(_db.shopSettingsTable).insert(
-        ShopSettingsTableCompanion.insert(
-          id: const Value(1),
-          shopName: shop,
-          themeSeedArgb: Value(themeSeedArgb),
-          logo: Value(logo),
-        ),
-      );
-      return _db.into(_db.users).insert(
-        UsersCompanion.insert(name: name, pinHash: hash, isOwner: const Value(true)),
-      );
+      await _db
+          .into(_db.shopSettingsTable)
+          .insert(
+            ShopSettingsTableCompanion.insert(
+              id: const Value(1),
+              shopName: shop,
+              themeSeedArgb: Value(themeSeedArgb),
+              logo: Value(logo),
+            ),
+          );
+      return _db.into(_db.users).insert(UsersCompanion.insert(name: name, pinHash: hash, isOwner: const Value(true)));
     });
     final owner = await (_db.select(_db.users)..where((u) => u.id.equals(ownerId))).getSingle();
     return Session(user: owner, permissions: Permission.values.toSet());
@@ -101,17 +101,14 @@ class AuthService {
   Stream<List<User>> watchLoginUsers() {
     return (_db.select(_db.users)
           ..where((u) => u.active.equals(true))
-          ..orderBy([
-            (u) => OrderingTerm.desc(u.isOwner),
-            (u) => OrderingTerm.asc(u.name),
-          ]))
+          ..orderBy([(u) => OrderingTerm.desc(u.isOwner), (u) => OrderingTerm.asc(u.name)]))
         .watch();
   }
 
   Future<LoginResult> login(int userId, String pin) async {
-    final user = await (_db.select(_db.users)
-          ..where((u) => u.id.equals(userId) & u.active.equals(true)))
-        .getSingleOrNull();
+    final user = await (_db.select(
+      _db.users,
+    )..where((u) => u.id.equals(userId) & u.active.equals(true))).getSingleOrNull();
     if (user == null) return const LoginUnknownUser();
 
     final attempts = _attempts.putIfAbsent(userId, _Attempts.new);
@@ -171,8 +168,7 @@ class StaffService {
   Stream<List<StaffMember>> watchStaff() {
     final query = _db.select(_db.users).join([
       leftOuterJoin(_db.userPermissions, _db.userPermissions.userId.equalsExp(_db.users.id)),
-    ])
-      ..orderBy([OrderingTerm.desc(_db.users.isOwner), OrderingTerm.asc(_db.users.name)]);
+    ])..orderBy([OrderingTerm.desc(_db.users.isOwner), OrderingTerm.asc(_db.users.name)]);
 
     return query.watch().map((rows) {
       final byId = <int, StaffMember>{};
@@ -223,8 +219,7 @@ class StaffService {
     final target = await _get(userId);
     if (target.isOwner) throw const AuthInputException('The owner account cannot be deactivated.');
     if (target.id == actor.user.id) throw const AuthInputException('You cannot deactivate yourself.');
-    await (_db.update(_db.users)..where((u) => u.id.equals(userId)))
-        .write(UsersCompanion(active: Value(active)));
+    await (_db.update(_db.users)..where((u) => u.id.equals(userId))).write(UsersCompanion(active: Value(active)));
   }
 
   Future<void> resetPin(Session actor, int userId, String newPin) async {
@@ -237,8 +232,7 @@ class StaffService {
     final pinError = validatePin(newPin);
     if (pinError != null) throw AuthInputException(pinError);
     final hash = await _hasher.hash(newPin);
-    await (_db.update(_db.users)..where((u) => u.id.equals(userId)))
-        .write(UsersCompanion(pinHash: Value(hash)));
+    await (_db.update(_db.users)..where((u) => u.id.equals(userId))).write(UsersCompanion(pinHash: Value(hash)));
   }
 
   /// Everyone may choose their own screen language; nobody else's.
@@ -247,20 +241,29 @@ class StaffService {
     if (languageCode != null && !const {'en', 'sw'}.contains(languageCode)) {
       throw const AuthInputException('Unsupported language.');
     }
-    await (_db.update(_db.users)..where((u) => u.id.equals(actor.user.id)))
-        .write(UsersCompanion(languageCode: Value(languageCode)));
+    await (_db.update(
+      _db.users,
+    )..where((u) => u.id.equals(actor.user.id))).write(UsersCompanion(languageCode: Value(languageCode)));
     return _get(actor.user.id);
   }
 
   /// Everyone may choose light or dark screens for themselves (null = default).
   Future<User> setOwnTheme(Session actor, ThemeChoice? choice) async {
-    await (_db.update(_db.users)..where((u) => u.id.equals(actor.user.id)))
-        .write(UsersCompanion(themeChoice: Value(choice)));
+    await (_db.update(
+      _db.users,
+    )..where((u) => u.id.equals(actor.user.id))).write(UsersCompanion(themeChoice: Value(choice)));
     return _get(actor.user.id);
   }
 
-  Future<User> _get(int userId) =>
-      (_db.select(_db.users)..where((u) => u.id.equals(userId))).getSingle();
+  /// Everyone may switch high contrast (stronger text and borders) on for themselves.
+  Future<User> setOwnHighContrast(Session actor, bool on) async {
+    await (_db.update(
+      _db.users,
+    )..where((u) => u.id.equals(actor.user.id))).write(UsersCompanion(highContrast: Value(on)));
+    return _get(actor.user.id);
+  }
+
+  Future<User> _get(int userId) => (_db.select(_db.users)..where((u) => u.id.equals(userId))).getSingle();
 
   Future<void> _writePermissions(int userId, Set<Permission> permissions) async {
     await _db.batch((b) {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +13,7 @@ import 'camera_scan.dart';
 import 'inventory_providers.dart';
 import 'inventory_service.dart';
 import 'inventory_widgets.dart';
+import 'product_visuals.dart';
 
 /// Add a product ([existing] == null) or edit one. Pops with the product id when saved.
 class ProductEditor extends ConsumerStatefulWidget {
@@ -33,7 +35,11 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
   final _cost = TextEditingController();
   final _reorder = TextEditingController();
   final _barcode = TextEditingController();
+  final _category = TextEditingController();
   final _barcodeFocus = FocusNode();
+
+  Uint8List? _photo;
+  bool _photoChanged = false;
 
   int? _taxClassId;
   String _unit = 'pc';
@@ -57,6 +63,10 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
       _unit = v.product.unit;
       _barcodes.addAll(v.barcodes);
       _active = v.product.active;
+      _category.text = v.product.category ?? '';
+      ref.read(inventoryServiceProvider).watchPhoto(v.product.id).first.then((p) {
+        if (mounted && !_photoChanged) setState(() => _photo = p);
+      });
     } else {
       _name.text = widget.initialName ?? '';
       if (widget.initialBarcode != null) _barcodes.add(widget.initialBarcode!);
@@ -65,7 +75,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
 
   @override
   void dispose() {
-    for (final c in [_name, _sku, _price, _cost, _reorder, _barcode]) {
+    for (final c in [_name, _sku, _price, _cost, _reorder, _barcode, _category]) {
       c.dispose();
     }
     _barcodeFocus.dispose();
@@ -108,6 +118,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
       reorderLevel: reorder,
       barcodes: List.of(_barcodes),
       active: _active,
+      category: _category.text,
     );
 
     setState(() => _saving = true);
@@ -122,6 +133,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
         await service.updateProduct(session, existing.product.id, input);
         id = existing.product.id;
       }
+      if (_photoChanged) await service.setPhoto(session, id!, _photo);
     });
     if (!mounted) return;
     setState(() => _saving = false);
@@ -168,6 +180,48 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(labelText: l10n.productName, hintText: l10n.productNameHint),
             ),
+            ProductPhotoPicker(
+              bytes: _photo,
+              onChanged: (b) => setState(() {
+                _photo = b;
+                _photoChanged = true;
+              }),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const Key('product-category'),
+              controller: _category,
+              maxLength: 40,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(labelText: l10n.productCategory, hintText: l10n.productCategoryHint),
+              onChanged: (_) => setState(() {}),
+            ),
+            // Tap an existing category instead of typing it (keeps spelling the same).
+            Builder(
+              builder: (context) {
+                final typed = _category.text.trim().toLowerCase();
+                final existing = (ref.watch(categoriesProvider).value ?? const <String>[])
+                    .where((c) => c.toLowerCase() != typed && c.toLowerCase().contains(typed))
+                    .take(8)
+                    .toList();
+                if (existing.isEmpty) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final c in existing)
+                        ActionChip(
+                          avatar: CircleAvatar(backgroundColor: categoryColour(c), radius: 6),
+                          label: Text(c),
+                          onPressed: () => setState(() => _category.text = c),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
             NumberField(
               key: const Key('product-price'),
               controller: _price,
@@ -187,8 +241,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
                     decoration: InputDecoration(labelText: l10n.productTaxClass),
                     items: [
                       // Tax class names stay as KRA writes them (seeded data).
-                      for (final t in taxClasses)
-                        DropdownMenuItem(value: t.id, child: Text('${t.code} - ${t.name}')),
+                      for (final t in taxClasses) DropdownMenuItem(value: t.id, child: Text('${t.code} - ${t.name}')),
                     ],
                     onChanged: (v) => setState(() => _taxClassId = v),
                   ),

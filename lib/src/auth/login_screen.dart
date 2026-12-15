@@ -53,6 +53,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final users = ref.watch(loginUsersProvider);
 
     return AuthLayout(
+      watermark: widget.settings.logo,
       brand: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

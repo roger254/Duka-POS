@@ -37,7 +37,12 @@ class Receipt {
     required this.paymentLines,
     required this.footer,
     required this.cancelled,
+    this.accentArgb,
   });
+
+  /// The shop's theme colour (0xAARRGGBB) for the shop name and top band on
+  /// shared receipts. A thermal printer will just print it dark.
+  final int? accentArgb;
 
   final String shopName;
   final Uint8List? logo;
@@ -78,6 +83,7 @@ Receipt buildReceipt({
   final codes = vatByCode.keys.toList()..sort();
 
   return Receipt(
+    accentArgb: shop.themeSeedArgb,
     shopName: shop.shopName,
     logo: shop.logo,
     header: [
@@ -112,9 +118,7 @@ Receipt buildReceipt({
             Money.cents(p.changeCents ?? 0).format(),
           )
         else if (p.method == PaymentMethod.mpesa)
-          (p.reference != null && p.reference!.isNotEmpty)
-              ? l10n.salePaidMpesa(p.reference!)
-              : l10n.salePaidMpesaNoRef,
+          (p.reference != null && p.reference!.isNotEmpty) ? l10n.salePaidMpesa(p.reference!) : l10n.salePaidMpesaNoRef,
     ],
     footer: [l10n.receiptPricesIncludeVat, ?shop.receiptFooter],
     cancelled: view.isCancelled
@@ -152,8 +156,7 @@ class ReceiptFonts {
 
   /// Replaces characters the font doesn't have (e.g. emoji) with "?", so nothing
   /// silently disappears from a receipt.
-  String safe(String text) =>
-      String.fromCharCodes(text.runes.map((r) => r == 0x20 || _chars.contains(r) ? r : 0x3F));
+  String safe(String text) => String.fromCharCodes(text.runes.map((r) => r == 0x20 || _chars.contains(r) ? r : 0x3F));
 }
 
 /// Lays the receipt out on an 80 mm till-roll page (the page grows with the content),
@@ -169,8 +172,9 @@ Future<Uint8List> receiptPdf(Receipt r, ReceiptFonts fonts) {
     textAlign: align,
     style: pw.TextStyle(fontSize: size, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal),
   );
-  pw.Widget centred(String s, {double size = 8, bool bold = false}) =>
-      pw.Center(child: text(s, size: size, bold: bold, align: pw.TextAlign.center));
+  pw.Widget centred(String s, {double size = 8, bool bold = false}) => pw.Center(
+    child: text(s, size: size, bold: bold, align: pw.TextAlign.center),
+  );
   final rule = pw.Divider(thickness: 0.5, height: 8);
 
   doc.addPage(
@@ -179,9 +183,22 @@ Future<Uint8List> receiptPdf(Receipt r, ReceiptFonts fonts) {
       build: (_) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
-          if (r.logo != null)
-            pw.Center(child: pw.Image(pw.MemoryImage(r.logo!), height: 40, fit: pw.BoxFit.contain)),
-          centred(r.shopName, size: 11, bold: true),
+          if (r.accentArgb != null) ...[
+            pw.Container(height: 4, color: PdfColor.fromInt(r.accentArgb!)),
+            pw.SizedBox(height: 6),
+          ],
+          if (r.logo != null) pw.Center(child: pw.Image(pw.MemoryImage(r.logo!), height: 40, fit: pw.BoxFit.contain)),
+          pw.Center(
+            child: pw.Text(
+              fonts.safe(r.shopName),
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(
+                fontSize: 11,
+                fontWeight: pw.FontWeight.bold,
+                color: r.accentArgb == null ? null : PdfColor.fromInt(r.accentArgb!),
+              ),
+            ),
+          ),
           for (final h in r.header) centred(h),
           rule,
           centred(r.title, size: 9, bold: true),

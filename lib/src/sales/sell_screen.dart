@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
@@ -12,6 +13,7 @@ import '../hub/hub_config.dart';
 import '../inventory/inventory_providers.dart';
 import '../inventory/inventory_service.dart';
 import '../inventory/inventory_widgets.dart';
+import '../inventory/product_visuals.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 import 'receipt_actions.dart';
@@ -37,6 +39,9 @@ class _SellScreenState extends ConsumerState<SellScreen> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
 
+  /// A category chip picked: list that category's products (cleared after adding one).
+  String? _category;
+
   @override
   void dispose() {
     _search.dispose();
@@ -46,7 +51,7 @@ class _SellScreenState extends ConsumerState<SellScreen> {
 
   void _backToScanning() {
     _search.clear();
-    setState(() {});
+    setState(() => _category = null);
     _searchFocus.requestFocus();
   }
 
@@ -162,73 +167,96 @@ class _SellScreenState extends ConsumerState<SellScreen> {
     final cart = ref.watch(cartProvider);
     final text = _search.text.trim();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.tileSell),
-        actions: [
-          if (!cart.isEmpty)
-            IconButton(
-              key: const Key('sell-clear'),
-              tooltip: l10n.sellClear,
-              icon: const Icon(Icons.remove_shopping_cart_outlined),
-              onPressed: _clear,
-            ),
-        ],
-      ),
-      // Wide screens (till PCs, tablets): basket on the left, checkout panel on the right.
-      // Narrow screens (phones): checkout bar along the bottom.
-      body: LayoutBuilder(
-        builder: (context, box) {
-          final wide = box.maxWidth >= 900;
-          final left = Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: ScanSearchField(
-                  controller: _search,
-                  focusNode: _searchFocus,
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: _onSubmitted,
-                ),
+    // Till keyboard: F2 search, F8 cash, F9 M-Pesa, Esc clear the basket.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.f2): () {
+          _searchFocus.requestFocus();
+          _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
+        },
+        const SingleActivator(LogicalKeyboardKey.f8): () => unawaited(_payCash()),
+        const SingleActivator(LogicalKeyboardKey.f9): () => unawaited(_payMpesa()),
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_search.text.isNotEmpty) return _backToScanning();
+          if (!ref.read(cartProvider).isEmpty) unawaited(_clear());
+        },
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(l10n.tileSell),
+          actions: [
+            if (!cart.isEmpty)
+              IconButton(
+                key: const Key('sell-clear'),
+                tooltip: '${l10n.sellClear} (Esc)',
+                icon: const Icon(Icons.remove_shopping_cart_outlined),
+                onPressed: _clear,
               ),
-              Expanded(child: text.isNotEmpty ? _searchResults(text) : _cartList(cart)),
-            ],
-          );
-          if (wide) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          ],
+        ),
+        // Wide screens (till PCs, tablets): basket on the left, checkout panel on the right.
+        // Narrow screens (phones): checkout bar along the bottom.
+        body: LayoutBuilder(
+          builder: (context, box) {
+            final wide = box.maxWidth >= 900;
+            final left = Column(
               children: [
-                Expanded(child: PageBody(maxWidth: 820, child: left)),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(0, 8, 16, 16),
-                  child: SizedBox(width: 340, child: _checkoutPanel(cart)),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: ScanSearchField(
+                    controller: _search,
+                    focusNode: _searchFocus,
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: _onSubmitted,
+                  ),
                 ),
+                if (text.isEmpty) _QuickPick(onPick: _add),
+                if (text.isEmpty) CategoryChips(selected: _category, onChanged: (c) => setState(() => _category = c)),
+                Expanded(child: text.isNotEmpty || _category != null ? _searchResults(text) : _cartList(cart)),
               ],
             );
-          }
-          return Column(
-            children: [
-              Expanded(child: PageBody(maxWidth: 720, child: left)),
-              _totalBar(cart),
-            ],
-          );
-        },
+            if (wide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: PageBody(maxWidth: 820, child: left)),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 8, 16, 16),
+                    child: SizedBox(width: 340, child: _checkoutPanel(cart)),
+                  ),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                Expanded(child: PageBody(maxWidth: 720, child: left)),
+                _totalBar(cart),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 
-  Widget _payMpesaButton(Cart cart) => OutlinedButton.icon(
-    key: const Key('sell-pay-mpesa'),
-    onPressed: cart.isEmpty ? null : _payMpesa,
-    icon: const Icon(Icons.phone_android),
-    label: Text(context.l10n.sellPayMpesa),
+  Widget _payMpesaButton(Cart cart) => Tooltip(
+    message: '${context.l10n.sellPayMpesa} (F9)',
+    child: OutlinedButton.icon(
+      key: const Key('sell-pay-mpesa'),
+      onPressed: cart.isEmpty ? null : _payMpesa,
+      icon: const Icon(Icons.phone_android),
+      label: Text(context.l10n.sellPayMpesa),
+    ),
   );
 
-  Widget _payCashButton(Cart cart) => FilledButton.icon(
-    key: const Key('sell-pay-cash'),
-    onPressed: cart.isEmpty ? null : _payCash,
-    icon: const Icon(Icons.payments_outlined),
-    label: Text(context.l10n.sellPayCash),
+  Widget _payCashButton(Cart cart) => Tooltip(
+    message: '${context.l10n.sellPayCash} (F8)',
+    child: FilledButton.icon(
+      key: const Key('sell-pay-cash'),
+      onPressed: cart.isEmpty ? null : _payCash,
+      icon: const Icon(Icons.payments_outlined),
+      label: Text(context.l10n.sellPayCash),
+    ),
   );
 
   /// The right-hand checkout card on wide screens.
@@ -278,11 +306,18 @@ class _SellScreenState extends ConsumerState<SellScreen> {
         .watch(productListProvider((search: text, includeInactive: false, lowOnly: false)))
         .when(
           skipLoadingOnReload: true,
-          loading: () => const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator()),
+          loading: () => const SkeletonList(rows: 4),
           error: (e, _) => Text(l10n.loadFailed('$e')),
-          data: (list) {
-            if (list.isEmpty) return EmptyState(icon: Icons.search_off, text: l10n.sellNotFound(text));
-            final shown = list.take(30).toList();
+          data: (all) {
+            final list = [
+              for (final v in all)
+                if (_category == null || v.product.category == _category) v,
+            ];
+            if (list.isEmpty) {
+              return EmptyState(icon: Icons.search_off, text: l10n.sellNotFound(text.isEmpty ? _category! : text));
+            }
+            // A whole category can be long; a search is narrowed by what was typed.
+            final shown = list.take(text.isEmpty ? 100 : 30).toList();
             return ListPanel(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               itemCount: shown.length,
@@ -290,7 +325,7 @@ class _SellScreenState extends ConsumerState<SellScreen> {
                 final v = shown[i];
                 return ListTile(
                   key: Key('sell-pick-${v.product.id}'),
-                  leading: InitialsBadge(name: v.product.name),
+                  leading: ProductAvatar(view: v),
                   title: Text(v.product.name),
                   subtitle: Text(l10n.productInStock(stockText(v))),
                   trailing: Text(
@@ -315,35 +350,50 @@ class _SellScreenState extends ConsumerState<SellScreen> {
       itemCount: lines.length,
       itemBuilder: (context, i) {
         final line = lines[i];
-        return ListTile(
-          key: Key('cart-line-${line.productId}'),
-          title: Text(line.product.product.name),
-          subtitle: Text(
-            line.exceedsStock
-                ? '${l10n.sellPriceEach('${line.quantity.format()} ${line.product.product.unit}', line.unitPrice.format())}'
-                      '  -  ${l10n.sellOverStock(stockText(line.product))}'
-                : l10n.sellPriceEach('${line.quantity.format()} ${line.product.product.unit}', line.unitPrice.format()),
-            style: line.exceedsStock ? TextStyle(color: error) : null,
+        return _CartRow(
+          key: ValueKey(line.productId),
+          onRemoved: () {
+            ref.read(cartProvider.notifier).remove(line.productId);
+            _searchFocus.requestFocus();
+          },
+          builder: (animateOut) => ListTile(
+            key: Key('cart-line-${line.productId}'),
+            title: Text(line.product.product.name),
+            subtitle: Text(
+              line.exceedsStock
+                  ? '${l10n.sellPriceEach('${line.quantity.format()} ${line.product.product.unit}', line.unitPrice.format())}'
+                        '  -  ${l10n.sellOverStock(stockText(line.product))}'
+                  : l10n.sellPriceEach(
+                      '${line.quantity.format()} ${line.product.product.unit}',
+                      line.unitPrice.format(),
+                    ),
+              style: line.exceedsStock ? TextStyle(color: error) : null,
+            ),
+            leading: line.exceedsStock
+                ? InitialsBadge(icon: Icons.warning_amber, color: error)
+                : ProductAvatar(view: line.product),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Scanning the same item again makes the line total "bump".
+                TweenAnimationBuilder<double>(
+                  key: ValueKey(line.quantity.format()),
+                  tween: Tween(begin: 1.25, end: 1),
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.easeOutBack,
+                  builder: (context, s, child) => Transform.scale(scale: s, child: child),
+                  child: Text(line.total.format(), style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                IconButton(
+                  key: Key('cart-remove-${line.productId}'),
+                  tooltip: l10n.commonRemove,
+                  icon: const Icon(Icons.close),
+                  onPressed: animateOut,
+                ),
+              ],
+            ),
+            onTap: () => _editQuantity(line),
           ),
-          leading: line.exceedsStock
-              ? InitialsBadge(icon: Icons.warning_amber, color: error)
-              : InitialsBadge(name: line.product.product.name),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(line.total.format(), style: const TextStyle(fontWeight: FontWeight.w600)),
-              IconButton(
-                key: Key('cart-remove-${line.productId}'),
-                tooltip: l10n.commonRemove,
-                icon: const Icon(Icons.close),
-                onPressed: () {
-                  ref.read(cartProvider.notifier).remove(line.productId);
-                  _searchFocus.requestFocus();
-                },
-              ),
-            ],
-          ),
-          onTap: () => _editQuantity(line),
         );
       },
     );
@@ -486,6 +536,19 @@ class _CashPaymentDialogState extends ConsumerState<CashPaymentDialog> {
     setState(() {});
   }
 
+  /// A key on the on-screen pad: a digit, '00', '.', or '<' (delete one).
+  void _key(String key) {
+    final text = _tendered.text;
+    if (key == '<') {
+      if (text.isNotEmpty) _tendered.text = text.substring(0, text.length - 1);
+    } else if (key == '.' && text.contains('.')) {
+      return;
+    } else if (text.length < 9) {
+      _tendered.text = text + key;
+    }
+    setState(() {});
+  }
+
   Future<void> _complete() async {
     final l10n = context.l10n;
     final text = _tendered.text.trim();
@@ -519,6 +582,7 @@ class _CashPaymentDialogState extends ConsumerState<CashPaymentDialog> {
       final t => l10n.cashShort((_total - t).format()),
     };
     return AlertDialog(
+      scrollable: true,
       title: Text(l10n.cashTitle),
       content: SizedBox(
         width: 360,
@@ -526,19 +590,28 @@ class _CashPaymentDialogState extends ConsumerState<CashPaymentDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(_total.format(), style: theme.textTheme.headlineMedium, textAlign: TextAlign.center),
+            Text(
+              _total.format(),
+              style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
+            Row(
               children: [
-                for (final (i, m) in _suggestions.indexed)
-                  ActionChip(
-                    key: Key('cash-quick-$i'),
-                    label: Text(i == 0 ? l10n.cashExact : m.formatAmount()),
-                    onPressed: () => _setAmount(m),
+                for (final (i, m) in _suggestions.indexed) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.tonal(
+                      key: Key('cash-quick-$i'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                      ),
+                      onPressed: () => _setAmount(m),
+                      child: FittedBox(child: Text(i == 0 ? l10n.cashExact : m.formatAmount())),
+                    ),
                   ),
+                ],
               ],
             ),
             const SizedBox(height: 12),
@@ -551,6 +624,13 @@ class _CashPaymentDialogState extends ConsumerState<CashPaymentDialog> {
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _complete(),
             ),
+            // On-screen keys for touch tills and tablets (phones have their own keyboard).
+            if (MediaQuery.sizeOf(context) case Size(:final width, :final height)
+                when width >= 600 && height >= 700) ...[
+              const SizedBox(height: 12),
+              // The keys never take focus, so Enter (and the scanner) still go to the amount box.
+              ExcludeFocus(child: _CashKeypad(onKey: _key)),
+            ],
             const SizedBox(height: 12),
             if (status != null)
               Text(
@@ -571,6 +651,167 @@ class _CashPaymentDialogState extends ConsumerState<CashPaymentDialog> {
           onPressed: _saving || tendered == null || tendered < _total ? null : _complete,
           child: Text(l10n.cashComplete),
         ),
+      ],
+    );
+  }
+}
+
+/// A basket line that slides in when added and slides out when removed with its X.
+class _CartRow extends StatefulWidget {
+  const _CartRow({super.key, required this.builder, required this.onRemoved});
+
+  /// Builds the row; call the given function to play the exit and then remove it.
+  final Widget Function(VoidCallback animateOut) builder;
+  final VoidCallback onRemoved;
+
+  @override
+  State<_CartRow> createState() => _CartRowState();
+}
+
+class _CartRowState extends State<_CartRow> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 240))..forward();
+  late final _curve = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+  bool _leaving = false;
+
+  Future<void> _animateOut() async {
+    if (_leaving) return;
+    _leaving = true;
+    await _c.reverse();
+    if (mounted) widget.onRemoved();
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizeTransition(
+    sizeFactor: _curve,
+    alignment: Alignment.topCenter,
+    child: FadeTransition(
+      opacity: _curve,
+      child: SlideTransition(
+        position: Tween(begin: const Offset(0.06, 0), end: Offset.zero).animate(_curve),
+        child: widget.builder(_animateOut),
+      ),
+    ),
+  );
+}
+
+/// A row of big tiles for the best sellers: one tap adds the item (handy for
+/// things without a barcode). Hidden until the shop has made some sales.
+class _QuickPick extends ConsumerWidget {
+  const _QuickPick({required this.onPick});
+  final ValueChanged<ProductView> onPick;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final list = ref.watch(bestSellersProvider).value ?? const [];
+    if (list.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 16, 6),
+          child: Text(context.l10n.sellQuickPick, style: theme.textTheme.labelLarge),
+        ),
+        SizedBox(
+          height: 96,
+          child: ListView.separated(
+            key: const Key('quick-pick'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: list.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final v = list[i];
+              return HoverLift(
+                child: SizedBox(
+                  width: 128,
+                  child: Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: Key('quick-pick-${v.product.id}'),
+                      // Never take the focus from the search box (the scanner types there).
+                      canRequestFocus: false,
+                      onTap: () => onPick(v),
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                SizedBox.square(dimension: 28, child: ProductAvatar(view: v, size: 28)),
+                                const Spacer(),
+                                Text(
+                                  v.sellPrice.formatAmount(),
+                                  style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                            const Spacer(),
+                            Text(
+                              v.product.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 1-9, then 00 0 and delete, as big touch keys.
+class _CashKeypad extends StatelessWidget {
+  const _CashKeypad({required this.onKey});
+  final ValueChanged<String> onKey;
+
+  @override
+  Widget build(BuildContext context) {
+    const rows = [
+      ['1', '2', '3'],
+      ['4', '5', '6'],
+      ['7', '8', '9'],
+      ['00', '0', '<'],
+    ];
+    return Column(
+      children: [
+        for (final row in rows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: [
+                for (final (i, k) in row.indexed) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: OutlinedButton(
+                      key: Key('cash-key-$k'),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                      onPressed: () => onKey(k),
+                      child: k == '<'
+                          ? Icon(Icons.backspace_outlined, semanticLabel: context.l10n.commonRemove)
+                          : Text(k, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
       ],
     );
   }

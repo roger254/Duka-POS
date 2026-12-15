@@ -6,6 +6,7 @@ import '../ui/labels.dart';
 import 'inventory_service.dart';
 import 'inventory_widgets.dart';
 import 'product_editor.dart';
+import 'product_visuals.dart';
 
 /// Product catalogue. Needs "Add and edit products".
 class ProductsScreen extends ConsumerStatefulWidget {
@@ -19,6 +20,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   bool _showInactive = false;
+  String? _category;
 
   @override
   void dispose() {
@@ -70,43 +72,51 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 ],
               ),
             ),
+            CategoryChips(selected: _category, onChanged: (c) => setState(() => _category = c)),
             Expanded(
-              child: products.when(
-                // Keep showing the old list while a new search runs (no flicker).
-                skipLoadingOnReload: true,
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
-                data: (list) => list.isEmpty
-                    ? EmptyState(
-                        icon: _search.text.isEmpty ? Icons.inventory_2_outlined : Icons.search_off,
-                        text: _search.text.isEmpty ? l10n.productsEmpty : l10n.productsNoMatch,
-                      )
-                    : ListPanel(
-                        itemCount: list.length,
-                        itemBuilder: (_, i) {
-                          final v = list[i];
-                          return ListTile(
-                            key: Key('product-${v.product.id}'),
-                            enabled: v.product.active,
-                            leading: InitialsBadge(name: v.product.name, muted: !v.product.active),
-                            title: Text(v.product.name),
-                            subtitle: Text(
-                              [
-                                ?v.product.sku,
-                                l10n.productTax(v.taxClass.code),
-                                l10n.productInStock(stockText(v)),
-                                if (!v.product.active) l10n.commonDeactivated,
-                              ].join(' · '),
-                            ),
-                            trailing: Text(
-                              l10n.productPricePerUnit(v.sellPrice.format(), v.product.unit),
-                              style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                            onTap: () => _open(existing: v),
-                          );
-                        },
-                      ),
-              ),
+              child: products
+                  .whenData(
+                    (all) => [
+                      for (final v in all)
+                        if (_category == null || v.product.category == _category) v,
+                    ],
+                  )
+                  .when(
+                    // Keep showing the old list while a new search runs (no flicker).
+                    skipLoadingOnReload: true,
+                    loading: () => const SkeletonList(),
+                    error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
+                    data: (list) => list.isEmpty
+                        ? EmptyState(
+                            icon: _search.text.isEmpty ? Icons.inventory_2_outlined : Icons.search_off,
+                            text: _search.text.isEmpty ? l10n.productsEmpty : l10n.productsNoMatch,
+                          )
+                        : ListPanel(
+                            itemCount: list.length,
+                            itemBuilder: (_, i) {
+                              final v = list[i];
+                              return ListTile(
+                                key: Key('product-${v.product.id}'),
+                                enabled: v.product.active,
+                                leading: ProductAvatar(view: v, muted: !v.product.active),
+                                title: Text(v.product.name),
+                                subtitle: Text(
+                                  [
+                                    ?v.product.sku,
+                                    l10n.productTax(v.taxClass.code),
+                                    l10n.productInStock(stockText(v)),
+                                    if (!v.product.active) l10n.commonDeactivated,
+                                  ].join(' · '),
+                                ),
+                                trailing: Text(
+                                  l10n.productPricePerUnit(v.sellPrice.format(), v.product.unit),
+                                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                                onTap: () => _open(existing: v),
+                              );
+                            },
+                          ),
+                  ),
             ),
           ],
         ),

@@ -1,13 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// Layout for the login and first-time setup screens: a panel in the shop's
 /// colour (logo, name, greeting) and the form. Wide screens put them side by
 /// side; phones show a shorter panel on top. The form fades up on first show.
 class AuthLayout extends StatelessWidget {
-  const AuthLayout({super.key, required this.brand, required this.child, this.footer});
+  const AuthLayout({super.key, required this.brand, required this.child, this.footer, this.watermark});
 
   /// Content of the coloured panel (white text reads on it).
   final Widget brand;
+
+  /// The shop logo, drawn large and faint in the corner of the wide panel.
+  final Uint8List? watermark;
   final Widget child;
   final Widget? footer;
 
@@ -32,7 +36,10 @@ class AuthLayout extends StatelessWidget {
           if (box.maxWidth >= wideBreakpoint) {
             return Row(
               children: [
-                Expanded(flex: 5, child: _BrandPanel(wide: true, child: brand)),
+                Expanded(
+                  flex: 5,
+                  child: _BrandPanel(wide: true, watermark: watermark, child: brand),
+                ),
                 Expanded(
                   flex: 6,
                   child: Center(
@@ -67,9 +74,10 @@ class AuthLayout extends StatelessWidget {
 
 /// Gradient panel in the shop colour with two soft circles for depth.
 class _BrandPanel extends StatelessWidget {
-  const _BrandPanel({required this.wide, required this.child});
+  const _BrandPanel({required this.wide, required this.child, this.watermark});
   final bool wide;
   final Widget child;
+  final Uint8List? watermark;
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +95,18 @@ class _BrandPanel extends StatelessWidget {
         children: [
           Positioned(right: -60, top: -60, child: _Circle(size: 220)),
           Positioned(left: -40, bottom: -80, child: _Circle(size: 180)),
+          if (watermark case final logo?)
+            Positioned(
+              right: -40,
+              bottom: -40,
+              child: IgnorePointer(
+                child: Opacity(
+                  key: const Key('brand-watermark'),
+                  opacity: 0.10,
+                  child: Image.memory(logo, width: 280, height: 280, fit: BoxFit.contain, gaplessPlayback: true),
+                ),
+              ),
+            ),
           SafeArea(
             bottom: false,
             child: Padding(
@@ -112,10 +132,10 @@ class _Circle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.07)),
-      );
+    width: size,
+    height: size,
+    decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.07)),
+  );
 }
 
 class _FadeUp extends StatelessWidget {
@@ -145,20 +165,17 @@ class StepSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-        duration: const Duration(milliseconds: 260),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.topCenter,
-          children: [...previous, ?current],
-        ),
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween(begin: const Offset(0.04, 0), end: Offset.zero).animate(animation),
-            child: child,
-          ),
-        ),
+    duration: const Duration(milliseconds: 260),
+    switchInCurve: Curves.easeOutCubic,
+    switchOutCurve: Curves.easeInCubic,
+    layoutBuilder: (current, previous) => Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
+    transitionBuilder: (child, animation) => FadeTransition(
+      opacity: animation,
+      child: SlideTransition(
+        position: Tween(begin: const Offset(0.04, 0), end: Offset.zero).animate(animation),
         child: child,
-      );
+      ),
+    ),
+    child: child,
+  );
 }

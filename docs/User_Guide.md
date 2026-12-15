@@ -253,6 +253,25 @@ exist in the version shops receive.
 
 ---
 
+## 12b. Handy extras
+
+- **Best sellers (Sell):** after a few sales, a row of your most-sold items appears under the search box.
+  One tap adds the item - useful for things with no barcode.
+- **Till keys (keyboard):** **F2** search, **F8** pay Cash, **F9** pay M-Pesa, **Esc** clear the search, or
+  (with an empty search) clear the basket after asking.
+- **Cash keypad:** on tablets and till PCs the Cash window has big number keys and quick buttons
+  (Exact, then the next round notes). The scanner still types into the amount box.
+- **Photos and categories (Products > a product):** *Add photo* (any picture; it is shrunk automatically)
+  and *Category* (type one, or tap an existing one so spelling stays the same). Category chips then
+  appear on Products, Stock levels and Sell to show just that group.
+- **Today strip (home):** today's sales total (cashiers: their own sales) and how many items are low.
+  Tap either to open that screen.
+- **Hub dot (next to the shop name):** green = M-Pesa ready, grey = Hub offline (selling still works),
+  amber = checking. No dot = no Hub set up.
+- **Stock health bar (Stock levels):** red at or below the warn level, amber up to twice it, green above.
+- **High contrast (account menu, top or bottom of the menu bar):** stronger text and borders for your own
+  screens. It also switches on by itself if the device's own high-contrast setting is on.
+
 ## 13. Where is my data?
 
 Everything is saved **on this device** (and M-Pesa payment requests go through your Hub).

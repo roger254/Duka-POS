@@ -26,7 +26,7 @@ class StaffScreen extends ConsumerWidget {
         label: Text(l10n.staffAdd),
       ),
       body: staff.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonList(rows: 3),
         error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
         data: (list) => PageBody(
           maxWidth: 760,

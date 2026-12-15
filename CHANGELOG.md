@@ -14,6 +14,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   an animated takings-over-time chart with a hover tooltip, a busy-hours grid (weekday × hour), bars for
   payment methods and cashiers, and a "Running low" list. Cards slide in one by one; loading shows placeholders.
   Charts use `fl_chart` 1.3.2.
+- **Look and feel pack:**
+  - Sell: a *Best sellers* row (the top 12 of the last 30 days, one tap adds the item); basket lines
+    slide in and out, and the line total "bumps" when the same item is scanned again; category chips list a
+    category's products. Till keys: F2 search, F8 Cash, F9 M-Pesa, Esc clear (shown in button tooltips).
+  - Cash: big quick-amount buttons (exact and the next round notes) and an on-screen number pad on
+    tablets and till PCs (the keys never take focus, so the scanner still works).
+  - Sale complete: a full card with an animated tick and the change in very large numbers.
+  - Product photos (optional, shrunk to 320 px before saving) and categories (optional, each with its own
+    colour). Photos and categories show on Products, Stock levels, Stock in and Sell, with category filters.
+  - Home: a *Today* strip (sales total and low-stock count, each opens its screen; cashiers see their own
+    sales only) and a Hub status dot (green = connected, grey = offline, amber = checking; hidden when no Hub
+    is set up; checks every 2 minutes).
+  - Stock levels: a stock health bar per item (red at or below the warn level, amber up to twice it, green).
+  - Loading placeholders instead of spinners; the sidebar's selected pill slides between entries; tiles lift
+    under the mouse.
+  - Branding: the shop logo appears large and faint on the login and setup panels; shared receipts show
+    the shop name and a top band in the shop colour. Four more theme colours (Forest green, Navy, Magenta,
+    Coffee brown).
+  - High contrast: a per-person switch in the account menu (also follows the device's own high-contrast
+    setting).
+- Database schema v8: `products.category`, `users.high_contrast`, new table `product_photos`.
 - **Screens polished to the new look:** Products, Stock levels and stock history, Sales and sale details,
   Staff, Stock in and Shop settings now use rounded panel lists, initials badges, status chips and friendly
   empty states. Shop settings is grouped into cards (Shop and look, Receipt details, Hub). On wide screens
@@ -77,8 +98,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - No receipt printer support yet (waiting for printer models).
 - Receipts are not KRA eTIMS invoices yet (Phase 3).
 - Emoji and scripts outside Latin/Greek/Cyrillic print as "?" on receipts.
-- Reports show takings, not profit: sale lines don't yet record the buying price at the time of sale
-  (needs a schema change).
+- ~~Reports show takings, not profit~~ fixed later: schema v7 records the buying price on each sale line
+  and Reports has a gross profit card (sales made before v7 count as "no cost recorded").
 - NCBA bank paybill (880100) STK push: waiting for NCBA API access; only Safaricom Daraja is supported.
 
 ### Fixed

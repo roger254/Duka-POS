@@ -75,6 +75,65 @@ class ReceiptButtons extends ConsumerWidget {
   }
 }
 
+/// A green circle that pops in with a tick drawn inside it.
+class _SuccessTick extends StatelessWidget {
+  const _SuccessTick();
+
+  @override
+  Widget build(BuildContext context) {
+    final green = Colors.green.shade600;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 700),
+      builder: (context, t, _) {
+        final pop = Curves.elasticOut.transform((t * 1.4).clamp(0.0, 1.0));
+        final draw = Curves.easeOut.transform(((t - 0.35) / 0.65).clamp(0.0, 1.0));
+        return Transform.scale(
+          scale: pop,
+          child: Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(
+              color: green.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+              border: Border.all(color: green, width: 3),
+            ),
+            child: CustomPaint(painter: _TickPainter(draw, green)),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TickPainter extends CustomPainter {
+  _TickPainter(this.progress, this.colour);
+  final double progress;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0) return;
+    final path = Path()
+      ..moveTo(size.width * 0.28, size.height * 0.52)
+      ..lineTo(size.width * 0.44, size.height * 0.67)
+      ..lineTo(size.width * 0.73, size.height * 0.36);
+    final metric = path.computeMetrics().first;
+    canvas.drawPath(
+      metric.extractPath(0, metric.length * progress),
+      Paint()
+        ..color = colour
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TickPainter old) => old.progress != progress || old.colour != colour;
+}
+
 /// Shown after a completed sale: change or M-Pesa receipt, share buttons, New sale.
 class SaleDoneDialog extends StatelessWidget {
   const SaleDoneDialog({
@@ -94,42 +153,64 @@ class SaleDoneDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    return AlertDialog(
-      title: Text(l10n.saleDoneTitle),
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (paidByMpesa) ...[
-              Text(l10n.saleDonePaidMpesa, style: theme.textTheme.titleMedium),
-              if (mpesaReceipt != null && mpesaReceipt!.isNotEmpty)
+    final scheme = theme.colorScheme;
+    // Big and bold so the cashier (and the customer across the counter) can read it.
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(28, 32, 28, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const _SuccessTick(),
+              const SizedBox(height: 16),
+              Text(l10n.saleDoneTitle, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 12),
+              if (paidByMpesa) ...[
+                Text(l10n.saleDonePaidMpesa, style: theme.textTheme.titleMedium),
+                if (mpesaReceipt != null && mpesaReceipt!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      l10n.saleDoneReceiptCode(mpesaReceipt!),
+                      key: const Key('done-mpesa-receipt'),
+                      style: theme.textTheme.headlineSmall?.copyWith(color: scheme.primary),
+                    ),
+                  ),
+              ] else ...[
                 Text(
-                  l10n.saleDoneReceiptCode(mpesaReceipt!),
-                  key: const Key('done-mpesa-receipt'),
-                  style: theme.textTheme.headlineSmall,
+                  change.isZero ? l10n.saleDoneNoChange : l10n.saleDoneGiveChange,
+                  style: theme.textTheme.titleMedium,
                 ),
-            ] else ...[
-              Text(
-                change.isZero ? l10n.saleDoneNoChange : l10n.saleDoneGiveChange,
-                style: theme.textTheme.titleMedium,
+                if (!change.isZero)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      change.format(),
+                      key: const Key('done-change'),
+                      style: theme.textTheme.displayLarge?.copyWith(fontWeight: FontWeight.w800, color: scheme.primary),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 24),
+              ReceiptButtons(saleId: saleId, keyPrefix: 'done'),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const Key('done-new-sale'),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                  autofocus: true, // Enter (or the scanner's Enter) closes it and starts the next sale
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.add_shopping_cart),
+                  label: Text(l10n.saleDoneNewSale),
+                ),
               ),
-              if (!change.isZero)
-                Text(change.format(), key: const Key('done-change'), style: theme.textTheme.displaySmall),
             ],
-            const SizedBox(height: 16),
-            ReceiptButtons(saleId: saleId, keyPrefix: 'done'),
-          ],
+          ),
         ),
       ),
-      actions: [
-        FilledButton(
-          key: const Key('done-new-sale'),
-          autofocus: true, // Enter (or the scanner's Enter) closes it and starts the next sale
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.saleDoneNewSale),
-        ),
-      ],
     );
   }
 }

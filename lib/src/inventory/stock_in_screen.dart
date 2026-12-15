@@ -11,6 +11,7 @@ import 'inventory_providers.dart';
 import 'inventory_service.dart';
 import 'inventory_widgets.dart';
 import 'product_editor.dart';
+import 'product_visuals.dart';
 
 /// Receive a delivery: scan/search -> quantity (+ cost) -> Add. Repeat per item.
 /// Needs "Receive stock".
@@ -232,7 +233,7 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
                         for (final v in list.take(20))
                           ListTile(
                             key: Key('stockin-pick-${v.product.id}'),
-                            leading: InitialsBadge(name: v.product.name),
+                            leading: ProductAvatar(view: v),
                             title: Text(v.product.name),
                             subtitle: Text(l10n.productInStock(stockText(v))),
                             onTap: () => _select(v),
