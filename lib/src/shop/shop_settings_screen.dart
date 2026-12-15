@@ -11,6 +11,7 @@ import '../ui/labels.dart';
 import '../ui/shell_scope.dart';
 import 'branding_widgets.dart';
 import 'shop_settings_repository.dart';
+import 'vat_rates_card.dart';
 
 /// Change shop name, colour, logo, receipt details, and M-Pesa Hub settings.
 class ShopSettingsScreen extends ConsumerStatefulWidget {
@@ -203,6 +204,8 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
+                const VatRatesCard(),
                 const SizedBox(height: 16),
                 SectionCard(
                   icon: Icons.cloud_sync_outlined,

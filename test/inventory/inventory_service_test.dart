@@ -200,6 +200,53 @@ void main() {
     });
   });
 
+  group('VAT rates and dashboard', () {
+    test('owner adds and edits a VAT rate; codes stay unique; default stays on', () async {
+      await inv.saveTaxClass(owner, code: ' f ', name: 'Tourism levy', rateBp: 200);
+      var all = await inv.watchAllTaxClasses().first;
+      final f = all.singleWhere((t) => t.code == 'F');
+      expect((f.name, f.rateBp, f.active), ('Tourism levy', 200, true));
+
+      await expectLater(
+        inv.saveTaxClass(owner, code: 'B', name: 'Copy', rateBp: 1600),
+        throwsA(isA<UserInputException>()),
+      );
+      await expectLater(
+        inv.saveTaxClass(owner, code: 'G', name: 'Too much', rateBp: 10001),
+        throwsA(isA<UserInputException>()),
+      );
+      await expectLater(
+        inv.saveTaxClass(owner, id: vatB, code: 'B', name: 'VAT 16%', rateBp: 1600, active: false),
+        throwsA(isA<UserInputException>()),
+      );
+
+      await inv.saveTaxClass(owner, id: f.id, code: 'F', name: 'Levy', rateBp: 250, active: false);
+      all = await inv.watchAllTaxClasses().first;
+      expect(all.singleWhere((t) => t.id == f.id).rateBp, 250);
+      // Switched off: no longer offered for products.
+      expect((await inv.watchTaxClasses().first).map((t) => t.code), isNot(contains('F')));
+    });
+
+    test('a cashier cannot change VAT rates', () async {
+      final cashier = await staff('Brian', RolePreset.cashier.permissions);
+      await expectLater(inv.saveTaxClass(cashier, code: 'F', name: 'X', rateBp: 100), throwsA(isA<PermissionDenied>()));
+    });
+
+    test('recent movements: newest first, with the product', () async {
+      final id = await inv.createProduct(owner, cable());
+      for (final (delta, reason) in [(5000, LedgerReason.stockIn), (-1000, LedgerReason.sale)]) {
+        await db
+            .into(db.stockLedger)
+            .insert(StockLedgerCompanion.insert(productId: id, qtyDeltaMilli: delta, reason: reason));
+      }
+      final moves = await inv.watchRecentMovements().first;
+      expect(
+        [for (final (e, p) in moves) (e.reason, p.name)],
+        [(LedgerReason.sale, 'Cable 2.5mm red'), (LedgerReason.stockIn, 'Cable 2.5mm red')],
+      );
+    });
+  });
+
   group('look and feel (v8)', () {
     Future<void> sold(int productId, {int times = 1, DateTime? at}) async {
       for (var i = 0; i < times; i++) {

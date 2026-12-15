@@ -82,6 +82,42 @@ class InventoryService {
   Future<TaxClass> defaultTaxClass() =>
       (_db.select(_db.taxClasses)..where((t) => t.code.equals(AppDatabase.defaultTaxCode))).getSingle();
 
+  /// Every VAT rate, switched-off ones too (Shop settings list).
+  Stream<List<TaxClass>> watchAllTaxClasses() =>
+      (_db.select(_db.taxClasses)..orderBy([(t) => OrderingTerm.asc(t.code)])).watch();
+
+  /// Adds a VAT rate ([id] null) or changes one. Past sales keep the rate they
+  /// were sold at (sale lines store their own copy), so editing is safe.
+  /// The default rate cannot be switched off.
+  Future<void> saveTaxClass(
+    Session actor, {
+    int? id,
+    required String code,
+    required String name,
+    required int rateBp,
+    bool active = true,
+  }) async {
+    _require(actor, Permission.manageUsers);
+    final c = code.trim().toUpperCase();
+    final n = name.trim();
+    if (c.isEmpty || c.length > 4) throw const UserInputException('The VAT code must be 1 to 4 letters or digits.');
+    if (n.isEmpty || n.length > 60) throw const UserInputException('Give the VAT rate a name (up to 60 letters).');
+    if (rateBp < 0 || rateBp > 10000) throw const UserInputException('The rate must be between 0% and 100%.');
+    final clash = await (_db.select(_db.taxClasses)..where((t) => t.code.equals(c))).getSingleOrNull();
+    if (clash != null && clash.id != id) throw UserInputException('VAT code "$c" is already used by ${clash.name}.');
+    if (id == null) {
+      await _db.into(_db.taxClasses).insert(TaxClassesCompanion.insert(code: c, name: n, rateBp: rateBp));
+      return;
+    }
+    final old = await (_db.select(_db.taxClasses)..where((t) => t.id.equals(id))).getSingle();
+    if (old.code == AppDatabase.defaultTaxCode && (!active || c != old.code)) {
+      throw const UserInputException('The default VAT rate cannot be switched off or recoded.');
+    }
+    await (_db.update(_db.taxClasses)..where((t) => t.id.equals(id))).write(
+      TaxClassesCompanion(code: Value(c), name: Value(n), rateBp: Value(rateBp), active: Value(active)),
+    );
+  }
+
   /// Products with stock on hand, sorted by name.
   ///
   /// [search] matches part of the name or SKU, or a whole barcode. It is passed to
@@ -203,6 +239,20 @@ class InventoryService {
           ..limit(limit);
     return query.watch().map(
       (rows) => [for (final r in rows) (r.readTable(_db.stockLedger), r.readTableOrNull(_db.users)?.name)],
+    );
+  }
+
+  /// The latest stock movements across all products, newest first (dashboard
+  /// "stock in and out" card).
+  Stream<List<(LedgerEntry, Product)>> watchRecentMovements({int limit = 6}) {
+    final query =
+        _db.select(_db.stockLedger).join([
+            innerJoin(_db.products, _db.products.id.equalsExp(_db.stockLedger.productId)),
+          ])
+          ..orderBy([OrderingTerm.desc(_db.stockLedger.id)])
+          ..limit(limit);
+    return query.watch().map(
+      (rows) => [for (final r in rows) (r.readTable(_db.stockLedger), r.readTable(_db.products))],
     );
   }
 
