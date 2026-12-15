@@ -10,6 +10,7 @@ import 'auth_service.dart';
 import 'permission.dart';
 import 'session.dart';
 import 'shift_logs_screen.dart';
+import 'staff_activity_section.dart';
 
 /// List of everyone who can log in. Needs [Permission.manageUsers].
 class StaffScreen extends ConsumerWidget {
@@ -492,6 +493,7 @@ class _StaffEditorState extends ConsumerState<StaffEditor> {
                     label: Text(member.user.active ? l10n.staffDeactivate : l10n.staffReactivate),
                   ),
                 ],
+                StaffActivitySection(userId: member.user.id),
               ],
             ],
           ),

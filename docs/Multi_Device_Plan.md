@@ -21,6 +21,7 @@ Status as of 2026-12-15. Pick up from the first unchecked phase below.
 - Repository: `ShiftLogRepository` (`record`, `watchRecent`).
 - Hooked into `SessionNotifier.signIn` / `signOut`.
 - UI: **Shift logs** screen opened from the clock icon in **Staff** appBar (Today / Yesterday / Last 7 days + staff filter).
+- Per-staff view: tapping a person in **Staff** shows their recent sales (with paid total & tap-to-open receipt) and recent login/logout activity (`StaffActivitySection`).
 - l10n strings in both `lib/l10n/app_en.arb` and `lib/l10n/app_sw.arb`.
 - Docs: updated `CHANGELOG.md` and `docs/User_Guide.md`.
 
