@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
 import '../dev/demo_data_button.dart';
+import '../hub/devices_card.dart';
 import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
 import '../ui/common.dart';
@@ -282,6 +283,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                     ],
                   ],
                 ),
+                const DevicesCard(),
                 const SizedBox(height: 24),
                 FilledButton(
                   key: const Key('settings-save'),
