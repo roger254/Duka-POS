@@ -42,6 +42,8 @@ dependencies:
   intl: ^0.20.3
   flutter_localizations:
     sdk: flutter
+  # Draws the device-invite QR code (already in the lock file via pdf; pinned to that version).
+  barcode: 2.2.9
   bcrypt: ^1.2.2
   file_picker: ^13.6.3
   mobile_scanner: 7.5.1
