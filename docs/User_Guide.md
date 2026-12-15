@@ -28,6 +28,9 @@ The first time Duka POS opens, it asks you to set up the shop. This takes about 
 
 ## 2. Logging in
 
+When the app opens you may first see a short animated **welcome tour** showing what Duka POS can do. Tap
+**Get started** or **Skip** to go to login. Owners can switch the tour off in **Shop settings → Login screen**.
+
 1. Tap your name on the **"Who is using the till?"** screen.
    (If the owner is the only account, this step is skipped.)
 2. Type your PIN on the keypad and press **OK**. On a computer you can also type the digits on the keyboard and press **Enter**.
@@ -45,6 +48,7 @@ You only see the buttons you are allowed to use. A cashier, for example, sees **
 
 | Button | Who sees it | Status |
 |---|---|---|
+| Dashboard | "View reports and metrics" | Available (today's summary and shortcuts) |
 | Sell | "Make sales" | Available (cash and M-Pesa) |
 | Sales | "Make sales" | Available |
 | Products | "Add and edit products" | Available |
@@ -54,6 +58,11 @@ You only see the buttons you are allowed to use. A cashier, for example, sees **
 | Staff | "Manage staff and permissions" | Available |
 | Shop settings | "Manage staff and permissions" | Available |
 | Backup | "Back up and restore data" | Available (backups and restore) |
+
+**Dashboard** (owners and managers): shows today's key figures (takings, sales, average, profit), shortcuts to every
+screen you are allowed to open, and cards for the takings chart, latest sales, low stock, best sellers, stock in
+and out, and payment methods. Tap the **Customise dashboard** icon in the top bar (or go to **Shop settings →
+Dashboard**) to switch cards on or off and drag them into any order. The layout is saved for the whole shop.
 
 **Top right:**
 - 👤 **Account menu → Change my PIN**: type your current PIN, then the new PIN twice.
@@ -65,8 +74,9 @@ You only see the buttons you are allowed to use. A cashier, for example, sees **
 
 **On a wide screen** (a till PC or a large tablet, 840 pixels or wider) the buttons become a **sidebar** on the
 left, grouped under **Menu** and **Account**. The chosen screen opens beside it, and owners and managers start on
-**Reports**. The arrow at the top of the sidebar shrinks it to icons only (hover over an icon to see its name).
-At the bottom of the sidebar are the account menu, Lock, and the **Light | Dark** switch.
+**Dashboard** (cashiers start on **Sell**). The arrow at the top of the sidebar shrinks it to icons only (hover
+over an icon to see its name). At the bottom of the sidebar are the account menu, Lock, and the **Light | Dark**
+switch.
 
 ---
 
@@ -101,6 +111,11 @@ Open **Staff** from the home screen.
 ## 5. Shop settings
 
 Open **Shop settings** to change the shop name, theme colour or logo, then tap **Save**.
+
+- **Login screen**: choose a **background picture** for the welcome panel and tour (shrunk automatically and tinted
+  in the shop colour so text stays readable), and switch the **welcome tour** on or off when the app starts.
+- **Dashboard**: switch Dashboard cards on or off and drag to reorder them. Changes save straight away for the
+  whole shop.
 
 **Receipt details** (all optional) are printed at the top and bottom of every receipt: **phone**, **location**,
 **KRA PIN** (looks like P051234567X), and a **message** for the bottom (e.g. *Karibu tena*).
@@ -245,6 +260,10 @@ and use the arrows to go back in time.
 
 A sale counts on the day it was **started**. The figures update by themselves while the screen is open.
 The VAT figures help with your records but are **not** a tax return: check them with your accountant.
+
+**Custom report:** tap **Custom report** on the Reports screen to pick any date range (or **Day**, **This week**,
+**This month**, **Last 30 days**), group sales by **Product**, **Category**, **Cashier**, **Payment** or **Day**,
+and tap **Copy as CSV** to paste the table into a spreadsheet.
 
 **Trying it out (test builds only):** *Shop settings → Load demo data* adds 12 "Demo:" products, two demo
 cashiers (Demo Wanjiku, PIN 4826; Demo Otieno, PIN 7319) and about 6 weeks of made-up sales, so the Reports

@@ -56,8 +56,10 @@ void main() {
     late ProductView cable; // KES 120 per metre
 
     Future<Session> staff(String name, Set<Permission> perms) async {
-      final id = await StaffService(db, const FakePinHasher())
-          .addStaff(owner, name: name, pin: '2468', permissions: perms);
+      final id = await StaffService(
+        db,
+        const FakePinHasher(),
+      ).addStaff(owner, name: name, pin: '2468', permissions: perms);
       final user = await (db.select(db.users)..where((u) => u.id.equals(id))).getSingle();
       return Session(user: user, permissions: perms);
     }
@@ -90,18 +92,64 @@ void main() {
       inv = InventoryService(db);
       sales = SalesService(db);
       reports = ReportService(db);
-      owner = await AuthService(db, const FakePinHasher()).completeSetup(
-        shopName: 'Test Duka',
-        themeSeedArgb: 0xFF1F6F43,
-        ownerName: 'Amina',
-        pin: '2580',
-      );
+      owner = await AuthService(
+        db,
+        const FakePinHasher(),
+      ).completeSetup(shopName: 'Test Duka', themeSeedArgb: 0xFF1F6F43, ownerName: 'Amina', pin: '2580');
       cashier = await staff('Brian', RolePreset.cashier.permissions);
       manager = await staff('Wanjiru', RolePreset.manager.permissions);
       bulb = await product('Bulb 9W', 150);
       cable = await product('Cable 2.5mm', 120, unit: 'm');
     });
     tearDown(() => db.close());
+
+    test('custom report: by product, cashier, payment and day over a date range', () async {
+      await cash(cashier, const Cart().add(bulb, Quantity.units(2)));
+      final mpesa = await sales.startMpesaSale(manager, const Cart().add(cable, Quantity.units(1)).add(bulb));
+      await sales.completeMpesaSale(manager, mpesa.saleId, receipt: 'ULE2U6A2ZJ');
+      final old = await cash(cashier, const Cart().add(bulb));
+      final now = DateTime.now();
+      final todayStart = DateTime(now.year, now.month, now.day);
+      await moveTo(old, todayStart.subtract(const Duration(days: 3)));
+
+      Future<List<CustomRow>> run(CustomGroup g, {int daysBack = 0}) => reports.customReport(
+        owner,
+        from: todayStart.subtract(Duration(days: daysBack)),
+        to: todayStart.add(const Duration(days: 1)),
+        group: g,
+      );
+
+      // Today only: the 3-day-old sale is left out.
+      expect((await run(CustomGroup.product)).map((r) => (r.label, r.sales, r.quantity, r.total)), [
+        ('Bulb 9W', 2, Quantity.units(3), Money.shillings(450)),
+        ('Cable 2.5mm', 1, Quantity.units(1), Money.shillings(120)),
+      ]);
+      expect((await run(CustomGroup.cashier)).map((r) => (r.label, r.sales, r.total)), [
+        ('Brian', 1, Money.shillings(300)),
+        ('Wanjiru', 1, Money.shillings(270)),
+      ]);
+      expect((await run(CustomGroup.payment)).map((r) => (r.label, r.total)), [
+        ('cash', Money.shillings(300)),
+        ('mpesa', Money.shillings(270)),
+      ]);
+      expect((await run(CustomGroup.category)).single.label, isNull);
+
+      // A week: two days with sales, oldest first.
+      final days = await run(CustomGroup.day, daysBack: 6);
+      expect(days.map((r) => (r.sales, r.total)), [(1, Money.shillings(150)), (2, Money.shillings(570))]);
+
+      await expectLater(
+        run(CustomGroup.product).then(
+          (_) => reports.customReport(
+            cashier,
+            from: todayStart,
+            to: todayStart.add(const Duration(days: 1)),
+            group: CustomGroup.product,
+          ),
+        ),
+        throwsA(isA<PermissionDenied>()),
+      );
+    });
 
     test('an empty period reports zeros', () async {
       final r = await reports.salesReport(owner, today);
@@ -114,10 +162,7 @@ void main() {
     test('totals, VAT, payment methods, cashiers and best sellers', () async {
       // Brian: 2 bulbs (300) in cash. Wanjiru: 2.5 m cable (300) + 1 bulb (150) by M-Pesa.
       await cash(cashier, const Cart().add(bulb, Quantity.units(2)));
-      final mpesa = await sales.startMpesaSale(
-        manager,
-        const Cart().add(cable, Quantity.tryParse('2.5')!).add(bulb),
-      );
+      final mpesa = await sales.startMpesaSale(manager, const Cart().add(cable, Quantity.tryParse('2.5')!).add(bulb));
       await sales.completeMpesaSale(manager, mpesa.saleId, receipt: 'ULE2U6A2ZJ');
 
       final r = await reports.salesReport(owner, today);
@@ -222,7 +267,12 @@ void main() {
       await inv.updateProduct(
         owner,
         lamp.product.id,
-        ProductInput(name: 'Lamp', taxClassId: tax.id, sellPrice: Money.shillings(1160), costPrice: Money.shillings(900)),
+        ProductInput(
+          name: 'Lamp',
+          taxClassId: tax.id,
+          sellPrice: Money.shillings(1160),
+          costPrice: Money.shillings(900),
+        ),
       );
 
       final r = await reports.salesReport(owner, today);
@@ -247,8 +297,10 @@ void main() {
 
       final r = await reports.salesReport(owner, today);
       final brian = r.byCashier.firstWhere((c) => c.userId == cashier.user.id);
-      expect((brian.saleCount, brian.total, brian.refundCount, brian.refundTotal),
-          (1, Money.shillings(150), 1, Money.shillings(300)));
+      expect(
+        (brian.saleCount, brian.total, brian.refundCount, brian.refundTotal),
+        (1, Money.shillings(150), 1, Money.shillings(300)),
+      );
       // Someone with only refunds still appears, after the people who took money.
       expect(r.byCashier.last.userId, manager.user.id);
       expect((r.byCashier.last.saleCount, r.byCashier.last.refundCount), (0, 1));

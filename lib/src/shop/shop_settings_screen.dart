@@ -10,6 +10,7 @@ import '../ui/common.dart';
 import '../ui/labels.dart';
 import '../ui/shell_scope.dart';
 import 'branding_widgets.dart';
+import 'dashboard_layout_card.dart';
 import 'shop_settings_repository.dart';
 import 'vat_rates_card.dart';
 
@@ -32,6 +33,9 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
   int? _colour;
   Uint8List? _logo;
   bool _logoChanged = false;
+  Uint8List? _background;
+  bool _backgroundChanged = false;
+  bool _showIntro = true;
   bool _loaded = false;
   bool _hubLoaded = false;
   bool _saving = false;
@@ -88,6 +92,9 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
             location: _location.text,
             kraPin: _kraPin.text,
             receiptFooter: _footer.text,
+            brandBackground: _backgroundChanged ? _background : null,
+            removeBrandBackground: _backgroundChanged && _background == null,
+            showIntro: _showIntro,
           );
       if (nextHub == null) {
         await ref.read(hubConfigProvider.notifier).clear();
@@ -118,6 +125,8 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
       _name.text = settings.shopName;
       _colour = settings.themeSeedArgb;
       _logo = settings.logo;
+      _background = settings.brandBackground;
+      _showIntro = settings.showIntro;
       _phone.text = settings.phone ?? '';
       _location.text = settings.location ?? '';
       _kraPin.text = settings.kraPin ?? '';
@@ -170,6 +179,32 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
+                SectionCard(
+                  icon: Icons.wallpaper_outlined,
+                  title: l10n.settingsLoginLook,
+                  hint: l10n.settingsLoginLookHint,
+                  children: [
+                    BackgroundPicker(
+                      bytes: _background,
+                      onChanged: (b) => setState(() {
+                        _background = b;
+                        _backgroundChanged = true;
+                      }),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      key: const Key('settings-show-intro'),
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(l10n.settingsShowIntro),
+                      subtitle: Text(l10n.settingsShowIntroHint),
+                      value: _showIntro,
+                      onChanged: (v) => setState(() => _showIntro = v),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const DashboardLayoutCard(),
                 const SizedBox(height: 16),
                 SectionCard(
                   icon: Icons.receipt_long_outlined,

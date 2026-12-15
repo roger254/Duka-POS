@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 /// who is logged in, light/dark, lock) then appears on the right of that
 /// screen's top bar, so the window has one header like an admin dashboard.
 class ShellScope extends InheritedWidget {
-  const ShellScope({super.key, required this.trailing, this.open, required super.child});
-  final Widget trailing;
+  const ShellScope({super.key, this.trailing, this.open, required super.child});
+
+  /// Null on phones (the screen keeps its own plain top bar).
+  final Widget? trailing;
 
   /// Switches the sidebar to another screen by tile id ('sell', 'stock-in'...).
   final void Function(String tileId)? open;

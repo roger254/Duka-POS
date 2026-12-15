@@ -29,6 +29,10 @@ class ShopSettingsRepository {
     String? location,
     String? kraPin,
     String? receiptFooter,
+    Uint8List? brandBackground,
+    bool removeBrandBackground = false,
+    bool? showIntro,
+    String? dashboardLayout,
   }) async {
     if (!actor.can(Permission.manageUsers)) throw const PermissionDenied(Permission.manageUsers);
     final name = shopName?.trim();
@@ -52,6 +56,11 @@ class ShopSettingsRepository {
         location: _optional(location, 80, 'Location'),
         kraPin: _optional(pin, 11, 'KRA PIN'),
         receiptFooter: _optional(receiptFooter, 120, 'Receipt message'),
+        brandBackground: removeBrandBackground
+            ? const Value(null)
+            : (brandBackground == null ? const Value.absent() : Value(brandBackground)),
+        showIntro: showIntro == null ? const Value.absent() : Value(showIntro),
+        dashboardLayout: _optional(dashboardLayout, 200, 'Dashboard layout'),
       ),
     );
   }
@@ -74,9 +83,7 @@ final shopSettingsRepositoryProvider = Provider<ShopSettingsRepository>(
   (ref) => ShopSettingsRepository(ref.watch(appDatabaseProvider)),
 );
 
-final shopSettingsProvider = StreamProvider<ShopSettings?>(
-  (ref) => ref.watch(shopSettingsRepositoryProvider).watch(),
-);
+final shopSettingsProvider = StreamProvider<ShopSettings?>((ref) => ref.watch(shopSettingsRepositoryProvider).watch());
 
 /// Theme colours the owner can pick from (0xAARRGGBB). A fixed palette keeps
 /// text readable on every choice.
