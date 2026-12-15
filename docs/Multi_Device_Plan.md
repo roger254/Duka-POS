@@ -91,7 +91,8 @@ device. Sales made before linking keep their current number.
 
 **Hub schema v3:** `sync_records` and `devices.self_registered`.
 
-**Order of PRs:** (a) Hub sync endpoints + tests → (b) app schema v11 + uuid backfill + upgrade test →
+**Order of PRs:** (a) Hub sync endpoints + tests (**done**: `hub/app/sync.py`, `POST /v1/devices/self`,
+`POST /v1/sync/push`, `GET /v1/sync/pull`, Hub schema v3, `hub/tests/test_sync.py`) → (b) app schema v11 + uuid backfill + upgrade test →
 (c) push/pull engine + Sync now + status → (d) applying pulled rows (a joined phone fills up) →
 (e) negative-stock flag + receipt prefixes.
 

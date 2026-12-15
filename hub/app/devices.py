@@ -150,22 +150,9 @@ class Devices:
 
             shop_id = int(invite["shop_id"])
             device_type = invite["device_type"]
-            count = self._conn.execute(
-                "SELECT COUNT(*) FROM devices WHERE shop_id = ? AND device_type = ?",
-                (shop_id, device_type),
-            ).fetchone()[0]
-            receipt_prefix = f"{_PREFIX[device_type]}{count + 1}"
-
-            raw_token = secrets.token_urlsafe(32)
-            cur = self._conn.execute(
-                """
-                INSERT INTO devices
-                    (shop_id, name, device_type, receipt_prefix, token_hash, last_seen_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (shop_id, name, device_type, receipt_prefix, token_hash(raw_token), now_iso),
+            device_id, receipt_prefix, raw_token = self._new_device(
+                shop_id, name, device_type, now_iso
             )
-            device_id = int(cur.lastrowid)
             self._conn.execute(
                 "UPDATE invites SET used_at = ?, used_by_device_id = ? WHERE id = ?",
                 (now_iso, device_id, invite["id"]),
@@ -185,6 +172,68 @@ class Devices:
             "receipt_prefix": receipt_prefix,
             "staff_name": invite["staff_name"],
             "local_user_id": invite["local_user_id"],
+            "device_token": raw_token,
+        }
+
+    def _new_device(
+        self,
+        shop_id: int,
+        name: str,
+        device_type: str,
+        now_iso: str,
+        *,
+        self_registered: bool = False,
+    ) -> tuple[int, str, str]:
+        """Inside a write transaction: adds a device. Returns (id, receipt prefix, raw token)."""
+        count = self._conn.execute(
+            "SELECT COUNT(*) FROM devices WHERE shop_id = ? AND device_type = ?",
+            (shop_id, device_type),
+        ).fetchone()[0]
+        receipt_prefix = f"{_PREFIX[device_type]}{count + 1}"
+        raw_token = secrets.token_urlsafe(32)
+        cur = self._conn.execute(
+            """
+            INSERT INTO devices (shop_id, name, device_type, receipt_prefix, token_hash,
+                                 last_seen_at, self_registered)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                shop_id,
+                name,
+                device_type,
+                receipt_prefix,
+                token_hash(raw_token),
+                now_iso,
+                int(self_registered),
+            ),
+        )
+        return int(cur.lastrowid), receipt_prefix, raw_token
+
+    def register_self(self, shop_id: int, *, device_name: str) -> dict:
+        """The owner's till (it has the shop API key) gets its own device token for syncing."""
+        name = device_name.strip()
+        if not name or len(name) > 60:
+            raise DeviceError(400, "device_name must be 1-60 characters")
+        self._conn.execute("BEGIN IMMEDIATE")
+        try:
+            shop_name = self._conn.execute(
+                "SELECT name FROM shops WHERE id = ?", (shop_id,)
+            ).fetchone()[0]
+            device_id, receipt_prefix, raw_token = self._new_device(
+                shop_id, name, "till", _now_iso(), self_registered=True
+            )
+            self._conn.execute("COMMIT")
+        except Exception:
+            if self._conn.in_transaction:
+                self._conn.execute("ROLLBACK")
+            raise
+        return {
+            "device_id": device_id,
+            "shop_id": shop_id,
+            "shop_name": shop_name,
+            "device_name": name,
+            "device_type": "till",
+            "receipt_prefix": receipt_prefix,
             "device_token": raw_token,
         }
 
