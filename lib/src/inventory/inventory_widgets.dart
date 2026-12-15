@@ -80,7 +80,6 @@ class ScanSearchField extends StatelessWidget {
               )
             : const Icon(Icons.qr_code_scanner),
         hintText: hint ?? l10n.searchHint,
-        border: const OutlineInputBorder(),
         suffixIcon: IconButton(
           tooltip: l10n.commonClear,
           icon: const Icon(Icons.clear),
@@ -124,12 +123,7 @@ class NumberField extends StatelessWidget {
       controller: controller,
       keyboardType: TextInputType.numberWithOptions(decimal: true, signed: allowNegative),
       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(allowNegative ? r'[0-9.,\-]' : r'[0-9.,]'))],
-      decoration: InputDecoration(
-        labelText: label,
-        prefixText: prefix,
-        suffixText: suffix,
-        helperText: helper,
-      ),
+      decoration: InputDecoration(labelText: label, prefixText: prefix, suffixText: suffix, helperText: helper),
       onChanged: onChanged,
     );
   }

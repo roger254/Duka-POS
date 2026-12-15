@@ -28,20 +28,23 @@ class StaffScreen extends ConsumerWidget {
       body: staff.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
-        data: (list) => ListView(
-          padding: const EdgeInsets.only(bottom: 88),
-          children: [
-            for (final m in list)
-              ListTile(
+        data: (list) => PageBody(
+          maxWidth: 760,
+          child: ListPanel(
+            itemCount: list.length,
+            itemBuilder: (context, i) {
+              final m = list[i];
+              return ListTile(
                 key: Key('staff-${m.user.id}'),
-                leading: CircleAvatar(child: Text(m.user.name.characters.first.toUpperCase())),
+                leading: InitialsBadge(name: m.user.name, muted: !m.user.active),
                 title: Text(m.user.name),
                 subtitle: Text(_summary(l10n, m)),
                 enabled: m.user.active,
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _open(context, m),
-              ),
-          ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -175,9 +178,11 @@ class _StaffEditorState extends ConsumerState<StaffEditor> {
                 const SizedBox(height: 16),
               ],
               if (isOwner)
-                ListTile(
-                  leading: const Icon(Icons.verified_user_outlined),
-                  title: Text(l10n.staffOwnerAll),
+                Card(
+                  child: ListTile(
+                    leading: const InitialsBadge(icon: Icons.verified_user_outlined),
+                    title: Text(l10n.staffOwnerAll),
+                  ),
                 )
               else ...[
                 Text(l10n.staffStartFromRole, style: Theme.of(context).textTheme.titleSmall),
@@ -196,13 +201,24 @@ class _StaffEditorState extends ConsumerState<StaffEditor> {
                 ),
                 const SizedBox(height: 16),
                 Text(l10n.staffAllowedTo, style: Theme.of(context).textTheme.titleSmall),
-                for (final p in Permission.values)
-                  CheckboxListTile(
-                    key: Key('perm-${p.name}'),
-                    title: Text(l10n.permission(p)),
-                    value: _perms.contains(p),
-                    onChanged: (v) => setState(() => v == true ? _perms.add(p) : _perms.remove(p)),
+                const SizedBox(height: 8),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+                    child: Column(
+                      children: [
+                        for (final p in Permission.values)
+                          CheckboxListTile(
+                            key: Key('perm-${p.name}'),
+                            title: Text(l10n.permission(p)),
+                            value: _perms.contains(p),
+                            onChanged: (v) => setState(() => v == true ? _perms.add(p) : _perms.remove(p)),
+                          ),
+                      ],
+                    ),
                   ),
+                ),
                 const SizedBox(height: 16),
                 FilledButton(
                   key: const Key('staff-save'),

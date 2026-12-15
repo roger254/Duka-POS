@@ -35,68 +35,72 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final list = ref.watch(productListProvider((search: _search.text, includeInactive: false, lowOnly: _lowOnly)));
-    final lowCount = ref
-        .watch(productListProvider((search: '', includeInactive: false, lowOnly: true)))
-        .value
-        ?.length;
+    final lowCount = ref.watch(productListProvider((search: '', includeInactive: false, lowOnly: true))).value?.length;
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.tileStockLevels)),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: ScanSearchField(controller: _search, onChanged: (_) => setState(() {})),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                FilterChip(
-                  key: const Key('stock-low-only'),
-                  avatar: const Icon(Icons.warning_amber_rounded),
-                  label: Text(lowCount == null ? l10n.stockLowStock : l10n.stockLowStockCount(lowCount)),
-                  selected: _lowOnly,
-                  onSelected: (v) => setState(() => _lowOnly = v),
-                ),
-              ],
+      body: PageBody(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ScanSearchField(controller: _search, onChanged: (_) => setState(() {})),
+                  ),
+                  const SizedBox(width: 12),
+                  FilterChip(
+                    key: const Key('stock-low-only'),
+                    avatar: const Icon(Icons.warning_amber_rounded),
+                    label: Text(lowCount == null ? l10n.stockLowStock : l10n.stockLowStockCount(lowCount)),
+                    selected: _lowOnly,
+                    onSelected: (v) => setState(() => _lowOnly = v),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: list.when(
-              skipLoadingOnReload: true,
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
-              data: (items) => items.isEmpty
-                  ? Center(child: Text(_lowOnly ? l10n.stockNothingLow : l10n.stockNoProducts))
-                  : ListView.separated(
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final v = items[i];
-                        return ListTile(
-                          key: Key('stock-${v.product.id}'),
-                          leading: v.isLow ? Icon(Icons.warning_amber_rounded, color: scheme.error) : null,
-                          title: Text(v.product.name),
-                          subtitle: v.reorderLevel.isPositive
-                              ? Text(l10n.stockWarnAt('${v.reorderLevel.format()} ${v.product.unit}'))
-                              : null,
-                          trailing: Text(
-                            stockText(v),
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              color: v.onHand.isNegative || v.isLow ? scheme.error : null,
+            Expanded(
+              child: list.when(
+                skipLoadingOnReload: true,
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
+                data: (items) => items.isEmpty
+                    ? EmptyState(
+                        icon: _lowOnly ? Icons.check_circle_outline : Icons.inventory_2_outlined,
+                        text: _lowOnly ? l10n.stockNothingLow : l10n.stockNoProducts,
+                      )
+                    : ListPanel(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                        itemCount: items.length,
+                        itemBuilder: (_, i) {
+                          final v = items[i];
+                          final warn = v.onHand.isNegative || v.isLow;
+                          return ListTile(
+                            key: Key('stock-${v.product.id}'),
+                            leading: v.isLow
+                                ? InitialsBadge(icon: Icons.warning_amber_rounded, color: scheme.error)
+                                : InitialsBadge(name: v.product.name),
+                            title: Text(v.product.name),
+                            subtitle: v.reorderLevel.isPositive
+                                ? Text(l10n.stockWarnAt('${v.reorderLevel.format()} ${v.product.unit}'))
+                                : null,
+                            trailing: Text(
+                              stockText(v),
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600, color: warn ? scheme.error : null),
                             ),
-                          ),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(builder: (_) => StockDetailScreen(productId: v.product.id)),
-                          ),
-                        );
-                      },
-                    ),
+                            onTap: () => Navigator.of(
+                              context,
+                            ).push(MaterialPageRoute<void>(builder: (_) => StockDetailScreen(productId: v.product.id))),
+                          );
+                        },
+                      ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -122,52 +126,85 @@ class StockDetailScreen extends ConsumerWidget {
       floatingActionButton: canAdjust && v != null && v.product.active
           ? FloatingActionButton.extended(
               key: const Key('stock-adjust'),
-              onPressed: () => showDialog<void>(context: context, builder: (_) => AdjustStockDialog(product: v)),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => AdjustStockDialog(product: v),
+              ),
               icon: const Icon(Icons.tune),
               label: Text(l10n.stockAdjust),
             )
           : null,
       body: v == null
           ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                ListTile(
-                  title: Text(l10n.stockInStockNow),
-                  trailing: Text(
-                    stockText(v),
-                    key: const Key('stock-on-hand'),
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                ),
-                const Divider(),
-                Expanded(
-                  child: history.isEmpty
-                      ? Center(child: Text(l10n.stockNoMovements))
-                      : ListView(
-                          padding: const EdgeInsets.only(bottom: 88),
-                          children: [
-                            for (final (e, who) in history)
-                              ListTile(
-                                dense: true,
-                                title: Text(
-                                  '${l10n.ledgerReason(e.reason)}  '
-                                  '${e.qtyDeltaMilli > 0 ? '+' : ''}${Quantity.milli(e.qtyDeltaMilli).format()} '
-                                  '${v.product.unit}',
-                                ),
-                                // `?x` in a list = add x only if it isn't null (Dart 3.8+).
-                                subtitle: Text(
-                                  [
-                                    dateFormat.format(e.createdAt.toLocal()),
-                                    ?who,
-                                    if (e.reference != null) l10n.stockRef(e.reference!),
-                                    ?e.note,
-                                  ].join(' · '),
-                                ),
-                              ),
-                          ],
+          : PageBody(
+              maxWidth: 760,
+              child: Builder(
+                builder: (context) {
+                  final scheme = Theme.of(context).colorScheme;
+                  final header = Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Row(
+                        children: [
+                          InitialsBadge(
+                            icon: v.isLow ? Icons.warning_amber_rounded : Icons.inventory_2_outlined,
+                            color: v.isLow ? scheme.error : null,
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(child: Text(l10n.stockInStockNow, style: Theme.of(context).textTheme.titleMedium)),
+                          Text(
+                            stockText(v),
+                            key: const Key('stock-on-hand'),
+                            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: v.onHand.isNegative || v.isLow ? scheme.error : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                  if (history.isEmpty) {
+                    return Column(
+                      children: [
+                        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: header),
+                        Expanded(
+                          child: EmptyState(icon: Icons.history, text: l10n.stockNoMovements),
                         ),
-                ),
-              ],
+                      ],
+                    );
+                  }
+                  return ListPanel(
+                    header: header,
+                    itemCount: history.length,
+                    itemBuilder: (context, i) {
+                      final (e, who) = history[i];
+                      final up = e.qtyDeltaMilli > 0;
+                      return ListTile(
+                        dense: true,
+                        leading: InitialsBadge(
+                          icon: up ? Icons.add_rounded : Icons.remove_rounded,
+                          color: up ? Colors.green.shade600 : scheme.error,
+                        ),
+                        title: Text(
+                          '${l10n.ledgerReason(e.reason)}  '
+                          '${up ? '+' : ''}${Quantity.milli(e.qtyDeltaMilli).format()} '
+                          '${v.product.unit}',
+                        ),
+                        // `?x` in a list = add x only if it isn't null (Dart 3.8+).
+                        subtitle: Text(
+                          [
+                            dateFormat.format(e.createdAt.toLocal()),
+                            ?who,
+                            if (e.reference != null) l10n.stockRef(e.reference!),
+                            ?e.note,
+                          ].join(' · '),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
     );
   }
@@ -201,12 +238,9 @@ class _AdjustStockDialogState extends ConsumerState<AdjustStockDialog> {
     setState(() => _saving = true);
     final ok = await runGuarded(
       context,
-      () => ref.read(inventoryServiceProvider).adjust(
-        ref.read(sessionProvider)!,
-        widget.product.product.id,
-        _remove ? -qty : qty,
-        reason: _reason.text,
-      ),
+      () => ref
+          .read(inventoryServiceProvider)
+          .adjust(ref.read(sessionProvider)!, widget.product.product.id, _remove ? -qty : qty, reason: _reason.text),
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -218,7 +252,13 @@ class _AdjustStockDialogState extends ConsumerState<AdjustStockDialog> {
     final l10n = context.l10n;
     final unit = widget.product.product.unit;
     // Quick reasons are saved in the language of whoever taps them; the note is free text.
-    final quickReasons = [l10n.reasonDamaged, l10n.reasonLost, l10n.reasonCount, l10n.reasonExpired, l10n.reasonShopUse];
+    final quickReasons = [
+      l10n.reasonDamaged,
+      l10n.reasonLost,
+      l10n.reasonCount,
+      l10n.reasonExpired,
+      l10n.reasonShopUse,
+    ];
     return AlertDialog(
       title: Text(l10n.stockAdjustTitle(widget.product.product.name)),
       content: SizedBox(

@@ -62,6 +62,13 @@ void main() {
     expect(find.byKey(const Key('tile-staff')), findsNothing);
     expect(find.byKey(const Key('tile-sell')), findsOneWidget);
     expect(find.text('Sell'), findsWidgets); // sidebar label + the Sell screen's title
+    // Wide Sell screen: the checkout panel (total + pay buttons) sits on the right.
+    expect(find.byKey(const Key('sell-total')), findsOneWidget);
+    expect(tester.getCenter(find.byKey(const Key('sell-pay-cash'))).dx, greaterThan(1000));
+    expect(
+      tester.getCenter(find.byKey(const Key('sell-pay-mpesa'))).dy,
+      greaterThan(tester.getCenter(find.byKey(const Key('sell-pay-cash'))).dy),
+    );
     await closeApp(tester, db);
   });
 
