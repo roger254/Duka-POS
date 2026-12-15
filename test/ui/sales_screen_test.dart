@@ -37,6 +37,7 @@ void main() {
     final (ownerSale, _, _) = (await tester.runAsync(() => seedSales(db, ids!.ownerId, bulbId!)))!;
     await pumpApp(tester, db);
     await loginAs(tester, ids!.cashierId, '1357');
+    await backToHome(tester);
     await tapKey(tester, 'tile-sales');
 
     expect(find.text('2 sales · KES 650.00'), findsOneWidget);
@@ -120,6 +121,7 @@ void main() {
 
     await pumpApp(tester, db, hubStore: hubStore, hubClient: hubClient);
     await loginAs(tester, ids!.cashierId, '1357');
+    await backToHome(tester);
     await tapKey(tester, 'tile-sales');
 
     expect(find.text('Awaiting M-Pesa'), findsOneWidget);

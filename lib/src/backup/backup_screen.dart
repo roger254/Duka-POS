@@ -12,6 +12,7 @@ import '../core/errors.dart';
 import '../data/database_provider.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import '../ui/shell_scope.dart';
 import 'backup_service.dart';
 
 /// Where the database file and the backups folder are (application support dir,
@@ -167,7 +168,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final fresh = latest != null && DateTime.now().difference(latest.takenAt) < const Duration(days: 1);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.tileBackup)),
+      appBar: DukaAppBar(title: l10n.tileBackup),
       body: FormWidth(
         maxWidth: 760,
         child: ListView(

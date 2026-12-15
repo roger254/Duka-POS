@@ -22,8 +22,7 @@ import 'fakes.dart';
 /// Fresh in-memory database. `closeStreamsSynchronously` stops drift leaving a
 /// pending timer behind when the widget tree is torn down (widget tests fail on
 /// leftover timers).
-AppDatabase memoryDb() =>
-    AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+AppDatabase memoryDb() => AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
 
 /// The real app, wired to a test DB, an instant fake PIN hasher, a fake receipt
 /// sharer, a fake Hub store/client and a fixed version. Backups go to
@@ -88,14 +87,17 @@ Future<void> pumpApp(
 /// Owner "Amina" (PIN 2580), cashier "Brian" (PIN 1357), storekeeper "Wanjiru" (PIN 1470).
 Future<({int ownerId, int cashierId, int storekeeperId})> seedShop(AppDatabase db) async {
   const hasher = FakePinHasher();
-  final owner = await AuthService(db, hasher).completeSetup(
-    shopName: 'Test Duka',
-    themeSeedArgb: 0xFF1F6F43,
-    ownerName: 'Amina',
-    pin: '2580',
-  );
+  final owner = await AuthService(
+    db,
+    hasher,
+  ).completeSetup(shopName: 'Test Duka', themeSeedArgb: 0xFF1F6F43, ownerName: 'Amina', pin: '2580');
   final staff = StaffService(db, hasher);
-  final cashierId = await staff.addStaff(owner, name: 'Brian', pin: '1357', permissions: RolePreset.cashier.permissions);
+  final cashierId = await staff.addStaff(
+    owner,
+    name: 'Brian',
+    pin: '1357',
+    permissions: RolePreset.cashier.permissions,
+  );
   final storekeeperId = await staff.addStaff(
     owner,
     name: 'Wanjiru',
@@ -109,6 +111,13 @@ Future<({int ownerId, int cashierId, int storekeeperId})> seedShop(AppDatabase d
 Future<void> loginAs(WidgetTester tester, int userId, String pin) async {
   await tapKey(tester, 'login-user-$userId');
   await typePin(tester, pin);
+}
+
+/// On a phone-size window cashiers land on Sell; this goes back to the home tiles.
+Future<void> backToHome(WidgetTester tester) async {
+  // Not tester.pageBack(): that looks for the English "Back" tooltip.
+  await tester.tap(find.byType(BackButton));
+  await tester.pumpAndSettle();
 }
 
 /// Removes the app and closes the DB at the end of a test.

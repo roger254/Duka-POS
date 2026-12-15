@@ -252,6 +252,9 @@ abstract interface class ReceiptSharer {
   /// Turns the first page of [pdf] into a PNG picture and shares that.
   /// WhatsApp shows pictures inline, which customers read more easily than a PDF.
   Future<void> shareImage(Uint8List pdf, String fileName);
+
+  /// The first page of [pdf] as PNG bytes, for showing the receipt on screen.
+  Future<Uint8List> preview(Uint8List pdf);
 }
 
 class PlatformReceiptSharer implements ReceiptSharer {
@@ -265,6 +268,12 @@ class PlatformReceiptSharer implements ReceiptSharer {
     // 200 dpi: sharp on a phone screen, still a small file (about 100-300 KB).
     final page = await Printing.raster(pdf, pages: const [0], dpi: 200).first;
     await _share(await page.toPng(), fileName, 'image/png');
+  }
+
+  @override
+  Future<Uint8List> preview(Uint8List pdf) async {
+    final page = await Printing.raster(pdf, pages: const [0], dpi: 150).first;
+    return page.toPng();
   }
 
   /// Writes to the app's temp folder first: every platform's share sheet can

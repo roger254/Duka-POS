@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,22 +14,10 @@ import 'sales_providers.dart';
 /// as a picture (for WhatsApp). Shows a message instead of crashing on failure.
 Future<void> shareReceipt(BuildContext context, WidgetRef ref, int saleId, {required bool asImage}) async {
   final l10n = context.l10n;
-  final material = MaterialLocalizations.of(context);
-  final bundle = DefaultAssetBundle.of(context);
-  final session = ref.read(sessionProvider);
-  if (session == null) return;
+  final build = _pdfBuilder(context, ref, saleId);
   try {
-    final view = await ref.read(salesServiceProvider).getSale(session, saleId);
-    final shop = await ref.read(shopSettingsRepositoryProvider).watch().first;
-    if (view == null || shop == null) return;
-    final at = view.sale.createdAt;
-    final receipt = buildReceipt(
-      view: view,
-      shop: shop,
-      l10n: l10n,
-      when: '${material.formatShortDate(at)}  ${material.formatTimeOfDay(TimeOfDay.fromDateTime(at))}',
-    );
-    final pdf = await receiptPdf(receipt, await ReceiptFonts.load(bundle));
+    final pdf = await build();
+    if (pdf == null) return;
     final sharer = ref.read(receiptSharerProvider);
     if (asImage) {
       await sharer.shareImage(pdf, receiptFileName(saleId, 'png'));
@@ -40,6 +29,83 @@ Future<void> shareReceipt(BuildContext context, WidgetRef ref, int saleId, {requ
     // itself is already saved, so this is only ever a message.
     if (context.mounted) showMessage(context, l10n.receiptShareFailed('$e'));
   }
+}
+
+/// Captures what's needed from [context] up front, then builds the receipt PDF
+/// (null when the sale or shop is missing).
+Future<Uint8List?> Function() _pdfBuilder(BuildContext context, WidgetRef ref, int saleId) {
+  final l10n = context.l10n;
+  final material = MaterialLocalizations.of(context);
+  final bundle = DefaultAssetBundle.of(context);
+  final session = ref.read(sessionProvider);
+  return () async {
+    if (session == null) return null;
+    final view = await ref.read(salesServiceProvider).getSale(session, saleId);
+    final shop = await ref.read(shopSettingsRepositoryProvider).watch().first;
+    if (view == null || shop == null) return null;
+    final at = view.sale.createdAt;
+    final receipt = buildReceipt(
+      view: view,
+      shop: shop,
+      l10n: l10n,
+      when: '${material.formatShortDate(at)}  ${material.formatTimeOfDay(TimeOfDay.fromDateTime(at))}',
+    );
+    return receiptPdf(receipt, await ReceiptFonts.load(bundle));
+  };
+}
+
+/// Shows the receipt on screen as a picture (works without any share target,
+/// e.g. on a Windows till).
+Future<void> viewReceipt(BuildContext context, WidgetRef ref, int saleId) {
+  final build = _pdfBuilder(context, ref, saleId);
+  final sharer = ref.read(receiptSharerProvider);
+  final picture = build().then<Uint8List?>((pdf) async => pdf == null ? null : await sharer.preview(pdf));
+  return showDialog<void>(
+    context: context,
+    builder: (context) => Dialog(
+      key: const Key('receipt-view'),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420, maxHeight: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: FutureBuilder<Uint8List?>(
+                future: picture,
+                builder: (context, snap) => switch (snap) {
+                  AsyncSnapshot(hasError: true, :final error) => Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(context.l10n.receiptShareFailed('$error')),
+                  ),
+                  AsyncSnapshot(connectionState: ConnectionState.done, data: final png?) => InteractiveViewer(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: Image.memory(png, key: const Key('receipt-image'), fit: BoxFit.fitWidth),
+                    ),
+                  ),
+                  AsyncSnapshot(connectionState: ConnectionState.done) => const SizedBox(height: 24),
+                  _ => const Padding(padding: EdgeInsets.all(48), child: CircularProgressIndicator()),
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Wrap(
+                spacing: 8,
+                alignment: WrapAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// The two receipt buttons, used on the sale details screen and after a sale.
@@ -58,6 +124,12 @@ class ReceiptButtons extends ConsumerWidget {
       runSpacing: 8,
       alignment: WrapAlignment.center,
       children: [
+        FilledButton.tonalIcon(
+          key: Key('$keyPrefix-view-receipt'),
+          icon: const Icon(Icons.receipt_long_outlined),
+          label: Text(l10n.receiptView),
+          onPressed: () => viewReceipt(context, ref, saleId),
+        ),
         OutlinedButton.icon(
           key: Key('$keyPrefix-share-image'),
           icon: const Icon(Icons.image_outlined),

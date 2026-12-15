@@ -54,7 +54,6 @@ void main() {
     final bulbId = await tester.runAsync(() => seedBulb(db, ids!.ownerId));
     await pumpApp(tester, db);
     await loginAs(tester, ids!.cashierId, '1357');
-    await tapKey(tester, 'tile-sell');
     expect(find.byKey(const Key('quick-pick')), findsNothing); // no sales yet
 
     await scan(tester, '6001111000017');

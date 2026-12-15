@@ -10,6 +10,7 @@ import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import '../ui/shell_scope.dart';
 import 'receipt_actions.dart';
 import 'sales_providers.dart';
 import 'sales_service.dart';
@@ -39,7 +40,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
     final sales = ref.watch(salesOfDayProvider(_day));
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.tileSales)),
+      appBar: DukaAppBar(title: l10n.tileSales),
       body: PageBody(
         maxWidth: 760,
         child: Column(
@@ -58,11 +59,13 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                         onPressed: () => _move(-1),
                       ),
                       Expanded(
-                        child: Text(
-                          material.formatFullDate(_day),
-                          key: const Key('sales-day'),
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleMedium,
+                        child: Center(
+                          child: DatePill(
+                            label: material.formatFullDate(_day),
+                            labelKey: const Key('sales-day'),
+                            initial: _day,
+                            onPicked: (d) => setState(() => _day = _dateOnly(d)),
+                          ),
                         ),
                       ),
                       IconButton(

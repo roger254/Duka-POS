@@ -16,6 +16,7 @@ import '../inventory/inventory_widgets.dart';
 import '../inventory/product_visuals.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import '../ui/shell_scope.dart';
 import 'receipt_actions.dart';
 import 'sales_providers.dart';
 import 'sales_service.dart';
@@ -182,8 +183,8 @@ class _SellScreenState extends ConsumerState<SellScreen> {
         },
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(l10n.tileSell),
+        appBar: DukaAppBar(
+          title: l10n.tileSell,
           actions: [
             if (!cart.isEmpty)
               IconButton(
