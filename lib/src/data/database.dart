@@ -54,8 +54,9 @@ class AppDatabase extends _$AppDatabase {
   ///   6  users.theme_choice (per-person light/dark screens)
   ///   7  sale_lines.unit_cost_cents (cost snapshot for profit)
   ///   8  products.category, product_photos table, users.high_contrast (look and feel)
+  ///   9  shop_settings.brand_background, show_intro, dashboard_layout (login look, dashboard)
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   /// Default tax class for new products. Shops are VAT-registered by default (16%).
   static const String defaultTaxCode = 'B';
@@ -65,9 +66,7 @@ class AppDatabase extends _$AppDatabase {
     onCreate: (m) async {
       await m.createAll();
       await _createLedgerGuards();
-      await customStatement(
-        'CREATE INDEX stock_ledger_product_idx ON stock_ledger (product_id)',
-      );
+      await customStatement('CREATE INDEX stock_ledger_product_idx ON stock_ledger (product_id)');
       await _createSalesExtras();
       await batch((b) {
         b.insertAll(taxClasses, [
@@ -77,9 +76,9 @@ class AppDatabase extends _$AppDatabase {
       });
     },
     // Runs once when an older database file is opened by a newer app.
-    // Steps run in order, so a v1 file upgrading straight to v8 gets 2, 3, 4, 5, 6, 7, 8.
+    // Steps run in order, so a v1 file upgrading straight to v9 gets 2, 3, ... 9.
     onUpgrade: (m, from, to) async {
-      if (from < 1 || to > 8) {
+      if (from < 1 || to > 9) {
         throw UnsupportedError('No migration path from schema $from to $to');
       }
       if (from < 2) {
@@ -115,6 +114,12 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(products, products.category);
         await m.addColumn(users, users.highContrast);
         await m.createTable(productPhotos);
+      }
+      if (from < 9) {
+        final s = shopSettingsTable;
+        for (final column in [s.brandBackground, s.showIntro, s.dashboardLayout]) {
+          await m.addColumn(s, column);
+        }
       }
     },
     beforeOpen: (details) async {

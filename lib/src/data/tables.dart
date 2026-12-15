@@ -44,6 +44,16 @@ class ShopSettingsTable extends Table {
   /// Last line on every receipt, e.g. "Goods once sold are not returnable".
   TextColumn get receiptFooter => text().withLength(max: 120).nullable()();
 
+  // v9: look of the login screen and the owner's dashboard.
+  /// Picture behind the welcome panel on the login screen (shrunk before saving).
+  BlobColumn get brandBackground => blob().nullable()();
+
+  /// Show the animated feature tour when the app starts.
+  BoolColumn get showIntro => boolean().withDefault(const Constant(true))();
+
+  /// Dashboard cards in order, comma-separated ids ("kpis,shortcuts,..."); null = default.
+  TextColumn get dashboardLayout => text().withLength(max: 200).nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -54,8 +64,7 @@ class TaxClasses extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get code => text().withLength(min: 1, max: 4).unique()();
   TextColumn get name => text().withLength(min: 1, max: 60)();
-  IntColumn get rateBp =>
-      integer().check(rateBp.isBiggerOrEqualValue(0) & rateBp.isSmallerOrEqualValue(10000))();
+  IntColumn get rateBp => integer().check(rateBp.isBiggerOrEqualValue(0) & rateBp.isSmallerOrEqualValue(10000))();
   BoolColumn get active => boolean().withDefault(const Constant(true))();
 }
 
@@ -72,16 +81,14 @@ class Products extends Table {
   IntColumn get sellPriceCents => integer().check(sellPriceCents.isBiggerOrEqualValue(0))();
 
   /// Buying price per unit in cents (for profit reports later). Optional.
-  IntColumn get costPriceCents =>
-      integer().nullable().check(costPriceCents.isBiggerOrEqualValue(0))();
+  IntColumn get costPriceCents => integer().nullable().check(costPriceCents.isBiggerOrEqualValue(0))();
 
   /// Unit label: "pc", "m", "roll", "pack"...
   TextColumn get unit => text().withLength(min: 1, max: 12).withDefault(const Constant('pc'))();
 
   /// Show in "low stock" when stock <= this level (milli-units). 0 = never warn.
-  IntColumn get reorderLevelMilli => integer()
-      .check(reorderLevelMilli.isBiggerOrEqualValue(0))
-      .withDefault(const Constant(0))();
+  IntColumn get reorderLevelMilli =>
+      integer().check(reorderLevelMilli.isBiggerOrEqualValue(0)).withDefault(const Constant(0))();
 
   /// Products are never deleted (the ledger points at them); they are deactivated.
   BoolColumn get active => boolean().withDefault(const Constant(true))();
@@ -114,14 +121,7 @@ class ProductBarcodes extends Table {
 }
 
 /// Why stock moved. Stored by name; never rename values after release.
-enum LedgerReason {
-  stockIn,
-  sale,
-  saleCancelled,
-  adjustment,
-  returnIn,
-  stocktake,
-}
+enum LedgerReason { stockIn, sale, saleCancelled, adjustment, returnIn, stocktake }
 
 /// Append-only stock ledger. Stock on hand = SUM(qty_delta_milli) per product.
 /// Database triggers (see database.dart) refuse every UPDATE and DELETE: a mistake
@@ -142,8 +142,7 @@ class StockLedger extends Table {
   TextColumn get reference => text().withLength(max: 80).nullable()();
 
   /// Unit cost for stock-in lines (cents), used later for valuation reports.
-  IntColumn get unitCostCents =>
-      integer().nullable().check(unitCostCents.isBiggerOrEqualValue(0))();
+  IntColumn get unitCostCents => integer().nullable().check(unitCostCents.isBiggerOrEqualValue(0))();
   IntColumn get userId => integer().nullable().references(Users, #id)();
   TextColumn get note => text().withLength(max: 200).nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();

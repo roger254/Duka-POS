@@ -180,7 +180,7 @@ void main() {
     });
   });
 
-  const latest = 8;
+  const latest = 9;
 
   test('schemaVersion is $latest (bump it with a migration on every schema change)', () {
     expect(db.schemaVersion, latest);
@@ -190,6 +190,11 @@ void main() {
   /// by removing everything added after it, so a test can fake an older file.
   /// (The v1 users table is rebuilt by the v1 test itself.)
   Future<void> downgradeTo(AppDatabase d, int version) async {
+    if (version < 9) {
+      for (final c in ['brand_background', 'show_intro', 'dashboard_layout']) {
+        await d.customStatement('ALTER TABLE shop_settings DROP COLUMN $c');
+      }
+    }
     if (version < 8) {
       await d.customStatement('DROP TABLE product_photos');
       await d.customStatement('ALTER TABLE products DROP COLUMN category');
@@ -216,6 +221,25 @@ void main() {
       await d.customStatement('DROP TABLE sales');
     }
   }
+
+  test('a v8 database file is upgraded to v9: shop keeps its name, tour on, default dashboard', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 8);
+    await old.customStatement("INSERT INTO shop_settings (id, shop_name) VALUES (1, 'Mama Duka')");
+    await old.customStatement('PRAGMA user_version = 8');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final s = await upgraded.select(upgraded.shopSettingsTable).getSingle();
+    expect((s.shopName, s.brandBackground, s.showIntro, s.dashboardLayout), ('Mama Duka', null, true, null));
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
 
   test('a v7 database file is upgraded to v8: products get no category, users normal contrast, photos work', () async {
     final dir = await Directory.systemTemp.createTemp('duka_migration');
