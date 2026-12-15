@@ -12,8 +12,7 @@ Future<void> _pumpWide(WidgetTester tester, AppDatabase db) async {
   await tester.pumpAndSettle();
 }
 
-Brightness _brightness(WidgetTester tester) =>
-    Theme.of(tester.element(find.byKey(const Key('tile-sell')))).brightness;
+Brightness _brightness(WidgetTester tester) => Theme.of(tester.element(find.byKey(const Key('tile-sell')))).brightness;
 
 void main() {
   testWidgets('owner on a wide screen starts on Reports and switches screens from the sidebar', (tester) async {
@@ -27,8 +26,8 @@ void main() {
     for (final id in ['sell', 'sales', 'products', 'stock-in', 'stock-levels', 'reports', 'staff', 'shop']) {
       expect(find.byKey(Key('tile-$id')), findsOneWidget, reason: id);
     }
-    expect(find.text('Menu'), findsOneWidget);
-    expect(find.text('Account'), findsOneWidget);
+    expect(find.text('MENU'), findsOneWidget);
+    expect(find.text('ACCOUNT'), findsOneWidget);
     expect(find.byType(BackButton), findsNothing);
 
     await tapKey(tester, 'tile-sales');
@@ -42,10 +41,10 @@ void main() {
 
     // Collapsing hides the labels but keeps the entries.
     await tapKey(tester, 'nav-collapse');
-    expect(find.text('Menu'), findsNothing);
+    expect(find.text('MENU'), findsNothing);
     expect(find.byKey(const Key('tile-sales')), findsOneWidget);
     await tapKey(tester, 'nav-collapse');
-    expect(find.text('Menu'), findsOneWidget);
+    expect(find.text('MENU'), findsOneWidget);
 
     await tapKey(tester, 'home-lock');
     expect(find.byKey(Key('login-user-${ids.ownerId}')), findsOneWidget);

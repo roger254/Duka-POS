@@ -59,11 +59,13 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                         onPressed: () => _move(-1),
                       ),
                       Expanded(
-                        child: Text(
-                          material.formatFullDate(_day),
-                          key: const Key('sales-day'),
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleMedium,
+                        child: Center(
+                          child: DatePill(
+                            label: material.formatFullDate(_day),
+                            labelKey: const Key('sales-day'),
+                            initial: _day,
+                            onPicked: (d) => setState(() => _day = _dateOnly(d)),
+                          ),
                         ),
                       ),
                       IconButton(

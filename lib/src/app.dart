@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
 import 'auth/login_screen.dart';
+import 'auth/permission.dart';
 import 'auth/session.dart';
 import 'backup/backup_screen.dart';
 import 'data/database.dart';
 import 'home/home_screen.dart';
+import 'sales/sell_screen.dart';
 import 'shop/branding_widgets.dart';
 import 'shop/setup_wizard.dart';
 import 'shop/shop_settings_repository.dart';
@@ -66,6 +68,19 @@ class AppGate extends ConsumerWidget {
       if (next == null) Navigator.of(context).popUntil((route) => route.isFirst);
       // First login of the day: an automatic backup in the background.
       if (previous == null && next != null) unawaited(runDailyBackup(ref));
+      // Phones: people who sell but don't see reports (cashiers) start on Sell;
+      // Back still leads to the home tiles. (Wide windows start on Sell anyway.)
+      if (previous == null &&
+          next != null &&
+          next.can(Permission.sell) &&
+          !next.can(Permission.viewReports) &&
+          MediaQuery.sizeOf(context).width < kRailBreakpoint) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted && ref.read(sessionProvider) != null) {
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SellScreen()));
+          }
+        });
+      }
     });
 
     return ref

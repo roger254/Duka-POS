@@ -385,3 +385,60 @@ class PinField extends StatelessWidget {
     );
   }
 }
+
+/// A date label in a rounded pill; tapping it opens a calendar to jump to any
+/// past day (no future dates).
+class DatePill extends StatelessWidget {
+  const DatePill({super.key, required this.label, required this.initial, required this.onPicked, this.labelKey});
+  final String label;
+  final DateTime initial;
+  final ValueChanged<DateTime> onPicked;
+  final Key? labelKey;
+
+  Future<void> _pick(BuildContext context) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial.isAfter(now) ? now : initial,
+      firstDate: DateTime(2020),
+      lastDate: now,
+    );
+    if (picked != null) onPicked(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: MaterialLocalizations.of(context).datePickerHelpText,
+      child: InkWell(
+        key: const Key('date-pill'),
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _pick(context),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainer,
+            border: Border.all(color: scheme.outlineVariant),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.calendar_today_outlined, size: 16, color: scheme.primary),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  key: labelKey,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

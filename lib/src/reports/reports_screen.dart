@@ -7,10 +7,14 @@ import '../../l10n/app_localizations.dart';
 import '../auth/permission.dart';
 import '../auth/session.dart';
 import '../core/money.dart';
+import '../core/quantity.dart';
 import '../data/database.dart';
 import '../data/database_provider.dart';
+import '../inventory/inventory_providers.dart';
 import '../inventory/inventory_service.dart';
 import '../inventory/inventory_widgets.dart';
+import '../sales/sales_providers.dart';
+import '../sales/sales_service.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 import '../ui/shell_scope.dart';
@@ -28,6 +32,17 @@ final salesReportProvider = StreamProvider.autoDispose.family<SalesReport, Repor
   return ref.watch(reportServiceProvider).watchSalesReport(session, period);
 });
 
+/// The period's newest sales (own only, unless the user may see everyone's).
+final _latestSalesProvider = StreamProvider.autoDispose.family<List<SaleSummary>, ReportPeriod>((ref, period) {
+  final session = ref.watch(sessionProvider);
+  if (session == null) return const Stream.empty();
+  return ref.watch(salesServiceProvider).watchSales(session, from: period.from, to: period.to);
+});
+
+final _recentMovesProvider = StreamProvider.autoDispose<List<(LedgerEntry, Product)>>(
+  (ref) => ref.watch(inventoryServiceProvider).watchRecentMovements(),
+);
+
 /// Takings for a day, week or month: totals, payment methods, cashiers, best sellers.
 class ReportsScreen extends ConsumerStatefulWidget {
   const ReportsScreen({super.key});
@@ -44,10 +59,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   void _move(int steps) => setState(() => _period = _period.shift(steps));
 
   String _label(MaterialLocalizations m) => switch (_period.range) {
-        ReportRange.day => m.formatFullDate(_period.from),
-        ReportRange.week => '${m.formatMediumDate(_period.from)} – ${m.formatMediumDate(_period.lastDay)}',
-        ReportRange.month => m.formatMonthYear(_period.from),
-      };
+    ReportRange.day => m.formatFullDate(_period.from),
+    ReportRange.week => '${m.formatMediumDate(_period.from)} – ${m.formatMediumDate(_period.lastDay)}',
+    ReportRange.month => m.formatMonthYear(_period.from),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -62,46 +77,42 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         maxWidth: 1180,
         child: Column(
           children: [
+            const _Welcome(),
             Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: SegmentedButton<ReportRange>(
-                segments: [
-                  for (final (range, label) in [
-                    (ReportRange.day, l10n.reportRangeDay),
-                    (ReportRange.week, l10n.reportRangeWeek),
-                    (ReportRange.month, l10n.reportRangeMonth),
-                  ])
-                    ButtonSegment(value: range, label: Text(label, key: Key('report-range-${range.name}'))),
-                ],
-                selected: {_period.range},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => _setRange(s.single),
-              ),
-            ),
-            Row(
-              children: [
-                IconButton(
-                  key: const Key('report-prev'),
-                  tooltip: l10n.reportPrevious,
-                  icon: const Icon(Icons.chevron_left),
-                  onPressed: () => _move(-1),
-                ),
-                Expanded(
-                  child: Text(
-                    _label(material),
-                    key: const Key('report-period'),
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleMedium,
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  _RangeTabs(selected: _period.range, onSelect: _setRange),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        key: const Key('report-prev'),
+                        tooltip: l10n.reportPrevious,
+                        icon: const Icon(Icons.chevron_left),
+                        onPressed: () => _move(-1),
+                      ),
+                      DatePill(
+                        label: _label(material),
+                        labelKey: const Key('report-period'),
+                        initial: _period.from,
+                        onPicked: (d) => setState(() => _period = ReportPeriod.containing(_period.range, d)),
+                      ),
+                      IconButton(
+                        key: const Key('report-next'),
+                        tooltip: l10n.reportNext,
+                        icon: const Icon(Icons.chevron_right),
+                        // No reports for the future.
+                        onPressed: isCurrent ? null : () => _move(1),
+                      ),
+                    ],
                   ),
-                ),
-                IconButton(
-                  key: const Key('report-next'),
-                  tooltip: l10n.reportNext,
-                  icon: const Icon(Icons.chevron_right),
-                  // No reports for the future.
-                  onPressed: isCurrent ? null : () => _move(1),
-                ),
-              ],
+                ],
+              ),
             ),
             Expanded(
               child: report.when(
@@ -128,6 +139,7 @@ class _ReportBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
     final r = report;
     final canSeeStock = ref.watch(sessionProvider.select((s) => s?.can(Permission.viewStockLevels) ?? false));
     final low = canSeeStock
@@ -135,26 +147,60 @@ class _ReportBody extends ConsumerWidget {
         : const <ProductView>[];
 
     final tiles = [
-      _StatTile('report-total', l10n.reportTotalSales, r.total.format(), change: r.totalChange, spark: r.trend),
-      _StatTile('report-count', l10n.reportSaleCount, '${r.saleCount}', change: r.countChange),
-      _StatTile('report-average', l10n.reportAverageSale, r.averageSale.format()),
-      _StatTile('report-vat', l10n.reportVat, r.vat.format(), detail: '${l10n.reportNetOfVat}: ${r.netOfVat.format()}'),
+      _StatTile(
+        'report-total',
+        l10n.reportTotalSales,
+        r.total.format(),
+        icon: Icons.payments_outlined,
+        tint: scheme.primary,
+        change: r.totalChange,
+        spark: r.trend,
+      ),
+      _StatTile(
+        'report-count',
+        l10n.reportSaleCount,
+        '${r.saleCount}',
+        icon: Icons.receipt_long_outlined,
+        tint: const Color(0xFF6366F1),
+        change: r.countChange,
+      ),
+      _StatTile(
+        'report-average',
+        l10n.reportAverageSale,
+        r.averageSale.format(),
+        icon: Icons.shopping_basket_outlined,
+        tint: const Color(0xFFF59E0B),
+      ),
+      _StatTile(
+        'report-vat',
+        l10n.reportVat,
+        r.vat.format(),
+        icon: Icons.account_balance_outlined,
+        tint: const Color(0xFF0EA5E9),
+        detail: '${l10n.reportNetOfVat}: ${r.netOfVat.format()}',
+      ),
       if (r.saleCount > 0)
         _StatTile(
           'report-profit',
           l10n.reportProfit,
           r.grossProfit?.format() ?? '—',
+          icon: Icons.trending_up,
+          tint: const Color(0xFF10B981),
           detail: switch (r.profit) {
             null => l10n.reportProfitNoCost,
             final p => [
-                l10n.reportMargin(((r.margin ?? 0) * 100).round()),
-                if (p.coveredLines < p.allLines) l10n.reportProfitCoverage(p.coveredLines, p.allLines),
-              ].join(' · '),
+              l10n.reportMargin(((r.margin ?? 0) * 100).round()),
+              if (p.coveredLines < p.allLines) l10n.reportProfitCoverage(p.coveredLines, p.allLines),
+            ].join(' · '),
           },
         ),
     ];
     final cards = <Widget>[
-      if (r.saleCount > 0) _Panel(title: l10n.reportTrend, child: _TrendChart(report: r)),
+      if (r.saleCount > 0)
+        _Panel(
+          title: l10n.reportTrend,
+          child: _TrendChart(report: r),
+        ),
       if (r.byMethod.isNotEmpty)
         _Panel(
           title: l10n.reportByMethod,
@@ -165,7 +211,10 @@ class _ReportBody extends ConsumerWidget {
           ]),
         ),
       if (r.range != ReportRange.day && r.saleCount > 0)
-        _Panel(title: l10n.reportBusyHours, child: _BusyHours(counts: r.busyHours)),
+        _Panel(
+          title: l10n.reportBusyHours,
+          child: _BusyHours(counts: r.busyHours),
+        ),
       if (r.byCashier.isNotEmpty)
         _Panel(
           title: l10n.reportByCashier,
@@ -181,21 +230,6 @@ class _ReportBody extends ConsumerWidget {
                 ].join(' · '),
               ),
           ]),
-        ),
-      if (r.topProducts.isNotEmpty)
-        _Panel(
-          title: l10n.reportBestSellers,
-          child: Column(
-            children: [
-              for (final (i, p) in r.topProducts.indexed)
-                _Row(
-                  'report-product-${p.productId}',
-                  '${i + 1}. ${p.name}',
-                  p.total.format(),
-                  detail: '${p.quantity.format()} ${p.unit}',
-                ),
-            ],
-          ),
         ),
       if (low.isNotEmpty)
         _Panel(
@@ -242,16 +276,37 @@ class _ReportBody extends ConsumerWidget {
           if (!wide || i + 1 >= cards.length) {
             rows.add(stagger(cards[i]));
           } else {
-            rows.add(Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 3, child: stagger(cards[i])),
-                const SizedBox(width: 12),
-                Expanded(flex: 2, child: stagger(cards[i + 1])),
-              ],
-            ));
+            rows.add(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 3, child: stagger(cards[i])),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 2, child: stagger(cards[i + 1])),
+                ],
+              ),
+            );
           }
         }
+
+        final tables = _tables(context, ref, canSeeStock);
+        final tableRow = box.maxWidth >= 1000
+            ? IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, t) in tables.indexed) ...[
+                      if (i > 0) const SizedBox(width: 12),
+                      Expanded(child: stagger(t)),
+                    ],
+                  ],
+                ),
+              )
+            : Column(
+                children: [
+                  for (final (i, t) in tables.indexed) ...[if (i > 0) const SizedBox(height: 12), stagger(t)],
+                ],
+              );
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
@@ -269,6 +324,7 @@ class _ReportBody extends ConsumerWidget {
                 ),
               ),
             for (final row in rows) Padding(padding: const EdgeInsets.only(top: 12), child: row),
+            if (tables.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: tableRow),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
               child: Text(l10n.reportFootnote, style: Theme.of(context).textTheme.bodySmall),
@@ -279,14 +335,214 @@ class _ReportBody extends ConsumerWidget {
     );
   }
 
+  /// Bottom row: latest sales, best sellers, stock in and out.
+  List<Widget> _tables(BuildContext context, WidgetRef ref, bool canSeeStock) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final material = MaterialLocalizations.of(context);
+    final r = report;
+    final sales = ref.watch(_latestSalesProvider(r.period)).value ?? const <SaleSummary>[];
+    final moves = canSeeStock ? ref.watch(_recentMovesProvider).value ?? const [] : const <(LedgerEntry, Product)>[];
+    String time(DateTime t) => material.formatTimeOfDay(TimeOfDay.fromDateTime(t));
+
+    return [
+      if (sales.isNotEmpty)
+        _Panel(
+          key: const Key('report-latest-sales'),
+          title: l10n.reportLatestSales,
+          child: Column(
+            children: [
+              for (final s in sales.take(6))
+                _Row(
+                  'report-sale-${s.sale.id}',
+                  l10n.saleNumber(s.sale.id),
+                  Money.cents(s.sale.totalCents).format(),
+                  detail: time(s.sale.createdAt.toLocal()),
+                  chip: switch (s.sale.status) {
+                    SaleStatus.paid => StatusChip(text: l10n.salePaidBadge, color: _upColour(scheme)),
+                    SaleStatus.cancelled => StatusChip(text: l10n.saleCancelledBadge, color: scheme.error),
+                    _ => StatusChip(text: l10n.saleAwaitingPaymentBadge),
+                  },
+                ),
+            ],
+          ),
+        ),
+      if (r.topProducts.isNotEmpty)
+        _Panel(
+          title: l10n.reportBestSellers,
+          child: Column(
+            children: [
+              for (final (i, p) in r.topProducts.indexed)
+                _Row(
+                  'report-product-${p.productId}',
+                  '${i + 1}. ${p.name}',
+                  p.total.format(),
+                  detail: '${p.quantity.format()} ${p.unit}',
+                  leading: SizedBox.square(dimension: 36, child: InitialsBadge(name: p.name)),
+                ),
+            ],
+          ),
+        ),
+      if (moves.isNotEmpty)
+        _Panel(
+          key: const Key('report-stock-moves'),
+          title: l10n.reportStockMoves,
+          child: Column(
+            children: [
+              for (final (e, p) in moves)
+                _Row(
+                  'report-move-${e.id}',
+                  p.name,
+                  '${e.qtyDeltaMilli > 0 ? '+' : ''}${Quantity.milli(e.qtyDeltaMilli).format()} ${p.unit}',
+                  detail: time(e.createdAt.toLocal()),
+                  chip: StatusChip(
+                    text: l10n.ledgerReason(e.reason),
+                    color: e.qtyDeltaMilli > 0 ? _upColour(scheme) : scheme.error,
+                  ),
+                ),
+            ],
+          ),
+        ),
+    ];
+  }
+
   static String _methodName(AppLocalizations l10n, PaymentMethod m) => switch (m) {
-        PaymentMethod.cash => l10n.sellPayCash,
-        PaymentMethod.mpesa => l10n.sellPayMpesa,
-      };
+    PaymentMethod.cash => l10n.sellPayCash,
+    PaymentMethod.mpesa => l10n.sellPayMpesa,
+  };
 }
 
 extension on SalesReport {
   ReportRange get range => period.range;
+}
+
+/// "Good morning, Amina" with today's date and, inside the sidebar layout,
+/// shortcuts to the everyday jobs.
+class _Welcome extends ConsumerWidget {
+  const _Welcome();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final session = ref.watch(sessionProvider);
+    if (session == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final now = DateTime.now();
+    final first = session.user.name.trim().split(RegExp(r'\s+')).first;
+    final greeting = switch (now.hour) {
+      < 12 => l10n.greetMorning(first),
+      < 17 => l10n.greetAfternoon(first),
+      _ => l10n.greetEvening(first),
+    };
+    final open = ShellScope.openOf(context);
+    final actions = [
+      if (session.can(Permission.sell)) ('sell', Icons.point_of_sale, l10n.tileSell),
+      if (session.can(Permission.stockIn)) ('stock-in', Icons.local_shipping_outlined, l10n.tileStockIn),
+      if (session.can(Permission.manageProducts)) ('products', Icons.inventory_2_outlined, l10n.tileProducts),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Container(
+        key: const Key('welcome-banner'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(kCardRadius),
+          gradient: LinearGradient(colors: [scheme.primary, Color.lerp(scheme.primary, scheme.tertiary, 0.55)!]),
+        ),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 16,
+          runSpacing: 12,
+          children: [
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  greeting,
+                  style: theme.textTheme.headlineSmall?.copyWith(color: scheme.onPrimary, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${MaterialLocalizations.of(context).formatFullDate(now)} · ${l10n.welcomeSubtitle}',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onPrimary.withValues(alpha: 0.85)),
+                ),
+              ],
+            ),
+            if (open != null && actions.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (id, icon, label) in actions)
+                    FilledButton.tonalIcon(
+                      key: Key('welcome-$id'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.onPrimary.withValues(alpha: 0.16),
+                        foregroundColor: scheme.onPrimary,
+                      ),
+                      icon: Icon(icon, size: 18),
+                      label: Text(label),
+                      onPressed: () => open(id),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Day / Week / Month as underlined text tabs.
+class _RangeTabs extends StatelessWidget {
+  const _RangeTabs({required this.selected, required this.onSelect});
+  final ReportRange selected;
+  final ValueChanged<ReportRange> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (range, label) in [
+          (ReportRange.day, l10n.reportRangeDay),
+          (ReportRange.week, l10n.reportRangeWeek),
+          (ReportRange.month, l10n.reportRangeMonth),
+        ])
+          Semantics(
+            selected: range == selected,
+            button: true,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => onSelect(range),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: range == selected ? scheme.primary : Colors.transparent, width: 2),
+                  ),
+                ),
+                child: Text(
+                  label,
+                  key: Key('report-range-${range.name}'),
+                  style: TextStyle(
+                    color: range == selected ? scheme.primary : scheme.onSurfaceVariant,
+                    fontWeight: range == selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// Grey placeholder cards shown while the first report loads.
@@ -311,10 +567,10 @@ class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixi
   Widget build(BuildContext context) {
     final colour = Theme.of(context).colorScheme.surfaceContainerHighest;
     Widget block(double h) => Container(
-          height: h,
-          margin: const EdgeInsets.only(top: 12),
-          decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(kCardRadius)),
-        );
+      height: h,
+      margin: const EdgeInsets.only(top: 12),
+      decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(kCardRadius)),
+    );
     return FadeTransition(
       opacity: Tween(begin: 0.45, end: 1.0).animate(_pulse),
       child: ListView(
@@ -346,8 +602,14 @@ class _StaggerState extends State<_Stagger> with SingleTickerProviderStateMixin 
   void initState() {
     super.initState();
     final delay = (widget.index * _step).clamp(0, 600);
-    _c = AnimationController(vsync: this, duration: Duration(milliseconds: delay + _own));
-    _t = CurvedAnimation(parent: _c, curve: Interval(delay / (delay + _own), 1, curve: Curves.easeOutCubic));
+    _c = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: delay + _own),
+    );
+    _t = CurvedAnimation(
+      parent: _c,
+      curve: Interval(delay / (delay + _own), 1, curve: Curves.easeOutCubic),
+    );
   }
 
   @override
@@ -368,41 +630,52 @@ class _StaggerState extends State<_Stagger> with SingleTickerProviderStateMixin 
 
   @override
   Widget build(BuildContext context) => FadeTransition(
-        opacity: _t,
-        child: SlideTransition(
-          position: Tween(begin: const Offset(0, 0.06), end: Offset.zero).animate(_t),
-          child: widget.child,
-        ),
-      );
+    opacity: _t,
+    child: SlideTransition(
+      position: Tween(begin: const Offset(0, 0.06), end: Offset.zero).animate(_t),
+      child: widget.child,
+    ),
+  );
 }
 
 /// A rounded card with a small title.
 class _Panel extends StatelessWidget {
-  const _Panel({required this.title, required this.child});
+  const _Panel({super.key, required this.title, required this.child});
   final String title;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 12),
-              child,
-            ],
-          ),
-        ),
-      );
+    margin: EdgeInsets.zero,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    ),
+  );
 }
 
 /// One headline figure, with an optional change badge and sparkline.
 class _StatTile extends StatelessWidget {
-  const _StatTile(this.id, this.label, this.value, {this.change, this.spark, this.detail});
+  const _StatTile(
+    this.id,
+    this.label,
+    this.value, {
+    required this.icon,
+    required this.tint,
+    this.change,
+    this.spark,
+    this.detail,
+  });
   final String id;
+  final IconData icon;
+  final Color tint;
   final String label;
   final String value;
   final double? change;
@@ -420,8 +693,24 @@ class _StatTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: tint.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: tint, size: 22),
+                ),
+                const Spacer(),
+                if (change case final c?) _ArrowBadge(up: c >= 0),
+              ],
+            ),
+            const SizedBox(height: 14),
             Text(label, style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -445,6 +734,26 @@ class _StatTile extends StatelessWidget {
   }
 }
 
+Color _upColour(ColorScheme s) => s.brightness == Brightness.dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+
+/// Small round arrow in the stat card's corner.
+class _ArrowBadge extends StatelessWidget {
+  const _ArrowBadge({required this.up});
+  final bool up;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colour = up ? _upColour(scheme) : scheme.error;
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(color: colour.withValues(alpha: 0.12), shape: BoxShape.circle),
+      child: Icon(up ? Icons.north_east : Icons.south_east, size: 16, color: colour),
+    );
+  }
+}
+
 /// "▲ 12%" against the period before. Arrow and sign carry the meaning, not just colour.
 class _ChangeBadge extends StatelessWidget {
   const _ChangeBadge(this.change);
@@ -454,27 +763,18 @@ class _ChangeBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final up = change >= 0;
+    final colour = up ? _upColour(scheme) : scheme.error;
     final pct = '${up ? '+' : '−'}${(change.abs() * 100).round()}%';
     return Tooltip(
       message: context.l10n.reportVsBefore,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: up ? scheme.primaryContainer : scheme.errorContainer,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(up ? Icons.arrow_upward : Icons.arrow_downward, size: 12,
-                    color: up ? scheme.onPrimaryContainer : scheme.onErrorContainer),
-                const SizedBox(width: 2),
-                Text(pct, style: TextStyle(fontSize: 12, color: up ? scheme.onPrimaryContainer : scheme.onErrorContainer)),
-              ],
-            ),
+          Icon(up ? Icons.trending_up : Icons.trending_down, size: 16, color: colour),
+          const SizedBox(width: 4),
+          Text(
+            pct,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: colour),
           ),
           const SizedBox(width: 6),
           Flexible(
@@ -550,8 +850,12 @@ class _TrendChart extends StatelessWidget {
     final locale = Localizations.localeOf(context).toLanguageTag();
     return switch (p.range) {
       ReportRange.day => '${i.toString().padLeft(2, '0')}:00',
-      ReportRange.week => DateFormat(long ? 'EEE d MMM' : 'EEE', locale).format(DateTime(p.from.year, p.from.month, p.from.day + i)),
-      ReportRange.month => long ? DateFormat('d MMM', locale).format(DateTime(p.from.year, p.from.month, i + 1)) : '${i + 1}',
+      ReportRange.week => DateFormat(
+        long ? 'EEE d MMM' : 'EEE',
+        locale,
+      ).format(DateTime(p.from.year, p.from.month, p.from.day + i)),
+      ReportRange.month =>
+        long ? DateFormat('d MMM', locale).format(DateTime(p.from.year, p.from.month, i + 1)) : '${i + 1}',
     };
   }
 
@@ -588,9 +892,12 @@ class _TrendChart extends StatelessWidget {
             maxX: (values.length - 1).toDouble(),
             borderData: FlBorderData(show: false),
             gridData: FlGridData(
-              drawVerticalLine: false,
               horizontalInterval: top / 4,
-              getDrawingHorizontalLine: (_) => FlLine(color: scheme.outlineVariant, strokeWidth: 1),
+              verticalInterval: every,
+              getDrawingHorizontalLine: (_) =>
+                  FlLine(color: scheme.outlineVariant, strokeWidth: 1, dashArray: const [3, 4]),
+              getDrawingVerticalLine: (_) =>
+                  FlLine(color: scheme.outlineVariant, strokeWidth: 1, dashArray: const [3, 4]),
             ),
             titlesData: FlTitlesData(
               topTitles: const AxisTitles(),
@@ -602,7 +909,10 @@ class _TrendChart extends StatelessWidget {
                   interval: top / 4,
                   getTitlesWidget: (v, meta) => v >= top
                       ? const SizedBox.shrink()
-                      : SideTitleWidget(meta: meta, child: Text(_compact(v), style: small)),
+                      : SideTitleWidget(
+                          meta: meta,
+                          child: Text(_compact(v), style: small),
+                        ),
                 ),
               ),
               bottomTitles: AxisTitles(
@@ -610,8 +920,10 @@ class _TrendChart extends StatelessWidget {
                   showTitles: true,
                   reservedSize: 24,
                   interval: every,
-                  getTitlesWidget: (v, meta) =>
-                      SideTitleWidget(meta: meta, child: Text(_xLabel(context, v.round()), style: small)),
+                  getTitlesWidget: (v, meta) => SideTitleWidget(
+                    meta: meta,
+                    child: Text(_xLabel(context, v.round()), style: small),
+                  ),
                 ),
               ),
             ),
@@ -650,7 +962,15 @@ class _TrendChart extends StatelessWidget {
                 color: scheme.primary,
                 barWidth: 2,
                 isStrokeCapRound: true,
-                dotData: const FlDotData(show: false),
+                dotData: FlDotData(
+                  show: values.length <= 31,
+                  getDotPainter: (_, _, _, _) => FlDotCirclePainter(
+                    radius: 3.5,
+                    color: scheme.primary,
+                    strokeWidth: 2,
+                    strokeColor: scheme.surfaceContainer,
+                  ),
+                ),
                 belowBarData: BarAreaData(
                   show: true,
                   gradient: LinearGradient(
@@ -690,8 +1010,9 @@ class _BusyHours extends StatelessWidget {
       }
     }
     if (most == 0) return const SizedBox.shrink();
-    Color shade(int n) =>
-        n == 0 ? scheme.surfaceContainerHighest : Color.lerp(scheme.primary.withValues(alpha: 0.18), scheme.primary, n / most)!;
+    Color shade(int n) => n == 0
+        ? scheme.surfaceContainerHighest
+        : Color.lerp(scheme.primary.withValues(alpha: 0.18), scheme.primary, n / most)!;
     // 1 Jan 2024 was a Monday.
     String weekday(int d) => DateFormat('EEE', locale).format(DateTime(2024, 1, 1 + d));
 
@@ -710,11 +1031,15 @@ class _BusyHours extends StatelessWidget {
                     for (var h = first; h <= last; h++)
                       Expanded(
                         child: Tooltip(
-                          message: '${weekday(d)} ${h.toString().padLeft(2, '0')}:00 · ${l10n.reportSalesCount(counts[d][h])}',
+                          message:
+                              '${weekday(d)} ${h.toString().padLeft(2, '0')}:00 · ${l10n.reportSalesCount(counts[d][h])}',
                           child: Container(
                             height: 18,
                             margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                            decoration: BoxDecoration(color: shade(counts[d][h]), borderRadius: BorderRadius.circular(4)),
+                            decoration: BoxDecoration(
+                              color: shade(counts[d][h]),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
                           ),
                         ),
                       ),
@@ -780,7 +1105,11 @@ class _Bars extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(b.value.format(), key: Key('${b.id}-value'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(
+                        b.value.format(),
+                        key: Key('${b.id}-value'),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -804,21 +1133,35 @@ class _Bars extends StatelessWidget {
 
 /// One "label .......... value" line. The value has its own key so tests can read it.
 class _Row extends StatelessWidget {
-  const _Row(this.id, this.label, this.value, {this.detail, this.icon});
+  const _Row(this.id, this.label, this.value, {this.detail, this.icon, this.leading, this.chip});
   final String id;
   final String label;
   final String value;
   final String? detail;
   final IconData? icon;
+  final Widget? leading;
+
+  /// Shown before the value, e.g. a status chip.
+  final Widget? chip;
 
   @override
   Widget build(BuildContext context) => ListTile(
-        key: Key(id),
-        dense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-        leading: icon == null ? null : Icon(icon, color: Theme.of(context).colorScheme.error, size: 20),
-        title: Text(label),
-        subtitle: detail == null ? null : Text(detail!),
-        trailing: Text(value, key: Key('$id-value')),
-      );
+    key: Key(id),
+    dense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+    leading: leading ?? (icon == null ? null : Icon(icon, color: Theme.of(context).colorScheme.error, size: 20)),
+    title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: detail == null ? null : Text(detail!),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (chip case final c?) ...[c, const SizedBox(width: 8)],
+        Text(
+          value,
+          key: Key('$id-value'),
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ],
+    ),
+  );
 }

@@ -304,6 +304,10 @@ class _RailShellState extends State<_RailShell> {
 
   void _select(_Tile t) => setState(() => _selectedId = t.id);
 
+  void _openId(String id) {
+    if (widget.tiles.any((t) => t.id == id)) setState(() => _selectedId = id);
+  }
+
   @override
   Widget build(BuildContext context) {
     final selected = _selected;
@@ -333,7 +337,7 @@ class _RailShellState extends State<_RailShell> {
               // A new key per screen so switching screens starts that screen fresh.
               child: KeyedSubtree(
                 key: ValueKey('screen-${selected.id}'),
-                child: ShellScope(trailing: const _HeaderTrailing(), child: selected.open()),
+                child: ShellScope(trailing: const _HeaderTrailing(), open: _openId, child: selected.open()),
               ),
             ),
           ),
