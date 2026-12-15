@@ -10,6 +10,7 @@ import '../ui/labels.dart';
 import '../ui/shell_scope.dart';
 import 'inventory_providers.dart';
 import 'inventory_service.dart';
+import 'inventory_table.dart';
 import 'inventory_widgets.dart';
 import 'product_visuals.dart';
 
@@ -23,10 +24,13 @@ class StockLevelsScreen extends ConsumerStatefulWidget {
   ConsumerState<StockLevelsScreen> createState() => _StockLevelsScreenState();
 }
 
+enum _Show { all, low, out }
+
 class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
   final _search = TextEditingController();
-  late bool _lowOnly = widget.lowOnly;
+  late _Show _show = widget.lowOnly ? _Show.low : _Show.all;
   String? _category;
+  ProductSort _sort = ProductSort.name;
 
   @override
   void dispose() {
@@ -34,44 +38,90 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
     super.dispose();
   }
 
+  void _toggle(_Show s) => setState(() => _show = _show == s ? _Show.all : s);
+
+  void _openDetail(ProductView v) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StockDetailScreen(productId: v.product.id)));
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final list = ref.watch(productListProvider((search: _search.text, includeInactive: false, lowOnly: _lowOnly)));
-    final lowCount = ref.watch(productListProvider((search: '', includeInactive: false, lowOnly: true))).value?.length;
+    final list = ref.watch(productListProvider((search: _search.text, includeInactive: false, lowOnly: false)));
     final scheme = Theme.of(context).colorScheme;
+    final inCategory = [
+      for (final v in list.value ?? const <ProductView>[])
+        if (_category == null || v.product.category == _category) v,
+    ];
+    final lowCount = inCategory.where((v) => v.isLow).length;
+    final outCount = inCategory.where(isOut).length;
 
     return Scaffold(
       appBar: DukaAppBar(title: l10n.tileStockLevels),
       body: PageBody(
+        maxWidth: 1180,
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Row(
                 children: [
                   Expanded(
                     child: ScanSearchField(controller: _search, onChanged: (_) => setState(() {})),
                   ),
-                  const SizedBox(width: 12),
-                  FilterChip(
-                    key: const Key('stock-low-only'),
-                    avatar: const Icon(Icons.warning_amber_rounded),
-                    label: Text(lowCount == null ? l10n.stockLowStock : l10n.stockLowStockCount(lowCount)),
-                    selected: _lowOnly,
-                    onSelected: (v) => setState(() => _lowOnly = v),
-                  ),
+                  const SizedBox(width: 8),
+                  SortButton(value: _sort, onChanged: (s) => setState(() => _sort = s)),
                 ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    StatPill(
+                      key: const Key('stock-all'),
+                      icon: Icons.inventory_2_outlined,
+                      label: l10n.invProductCount(inCategory.length),
+                      colour: scheme.primary,
+                      selected: _show == _Show.all,
+                      onTap: () => setState(() => _show = _Show.all),
+                    ),
+                    StatPill(
+                      key: const Key('stock-low-only'),
+                      icon: Icons.warning_amber_rounded,
+                      label: l10n.stockLowStockCount(lowCount),
+                      colour: const Color(0xFFF59E0B),
+                      selected: _show == _Show.low,
+                      onTap: () => _toggle(_Show.low),
+                    ),
+                    StatPill(
+                      key: const Key('stock-out-only'),
+                      icon: Icons.remove_shopping_cart_outlined,
+                      label: l10n.invOutCount(outCount),
+                      colour: scheme.error,
+                      selected: _show == _Show.out,
+                      onTap: () => _toggle(_Show.out),
+                    ),
+                  ],
+                ),
               ),
             ),
             CategoryChips(selected: _category, onChanged: (c) => setState(() => _category = c)),
             Expanded(
               child: list
                   .whenData(
-                    (all) => [
-                      for (final v in all)
-                        if (_category == null || v.product.category == _category) v,
-                    ],
+                    (_) => sortProducts([
+                      for (final v in inCategory)
+                        if (switch (_show) {
+                          _Show.all => true,
+                          _Show.low => v.isLow,
+                          _Show.out => isOut(v),
+                        })
+                          v,
+                    ], _sort),
                   )
                   .when(
                     skipLoadingOnReload: true,
@@ -79,47 +129,114 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
                     error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
                     data: (items) => items.isEmpty
                         ? EmptyState(
-                            icon: _lowOnly ? Icons.check_circle_outline : Icons.inventory_2_outlined,
-                            text: _lowOnly ? l10n.stockNothingLow : l10n.stockNoProducts,
+                            icon: _show == _Show.all ? Icons.inventory_2_outlined : Icons.check_circle_outline,
+                            text: _show == _Show.all ? l10n.stockNoProducts : l10n.stockNothingLow,
                           )
-                        : ListPanel(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                            itemCount: items.length,
-                            itemBuilder: (_, i) {
-                              final v = items[i];
-                              final warn = v.onHand.isNegative || v.isLow;
-                              return ListTile(
-                                key: Key('stock-${v.product.id}'),
-                                leading: v.isLow
-                                    ? InitialsBadge(icon: Icons.warning_amber_rounded, color: scheme.error)
-                                    : ProductAvatar(view: v),
-                                title: Text(v.product.name),
-                                subtitle: v.reorderLevel.isPositive
-                                    ? Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(l10n.stockWarnAt('${v.reorderLevel.format()} ${v.product.unit}')),
-                                          const SizedBox(height: 6),
-                                          StockHealthBar(view: v),
-                                        ],
-                                      )
-                                    : null,
-                                trailing: Text(
-                                  stockText(v),
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w600, color: warn ? scheme.error : null),
-                                ),
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(builder: (_) => StockDetailScreen(productId: v.product.id)),
-                                ),
-                              );
-                            },
+                        : LayoutBuilder(
+                            builder: (context, box) =>
+                                box.maxWidth >= kInventoryTableWidth ? _table(context, items) : _list(context, items),
                           ),
                   ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  String _warnAt(ProductView v) => v.reorderLevel.isPositive ? '${v.reorderLevel.format()} ${v.product.unit}' : '—';
+
+  Widget _table(BuildContext context, List<ProductView> items) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return ListPanel(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      header: InventoryTableHeader(
+        columns: [
+          (l10n.colProduct, 5, false),
+          (l10n.colCategory, 2, false),
+          (l10n.colWarnAt, 2, false),
+          (l10n.colStock, 3, false),
+          ('', 1, true),
+        ],
+      ),
+      itemCount: items.length,
+      itemBuilder: (_, i) {
+        final v = items[i];
+        return InkWell(
+          key: Key('stock-${v.product.id}'),
+          onTap: () => _openDetail(v),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: ProductCell(view: v, detail: v.product.sku),
+                ),
+                Expanded(flex: 2, child: CategoryTag(v.product.category)),
+                Expanded(
+                  flex: 2,
+                  child: Text(_warnAt(v), style: TextStyle(color: scheme.onSurfaceVariant)),
+                ),
+                Expanded(flex: 3, child: StockCell(view: v)),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: isOut(v)
+                        ? StatusChip(text: l10n.invOut, color: scheme.error)
+                        : v.isLow
+                        ? StatusChip(text: l10n.stockLowStock, color: const Color(0xFFB45309))
+                        : Icon(Icons.chevron_right, color: scheme.outline),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _list(BuildContext context, List<ProductView> items) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return ListPanel(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: items.length,
+      itemBuilder: (_, i) {
+        final v = items[i];
+        final warn = isOut(v) || v.isLow;
+        return ListTile(
+          key: Key('stock-${v.product.id}'),
+          leading: ProductAvatar(view: v),
+          title: Text(v.product.name),
+          subtitle: v.reorderLevel.isPositive
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(l10n.stockWarnAt(_warnAt(v))),
+                    const SizedBox(height: 6),
+                    StockHealthBar(view: v),
+                  ],
+                )
+              : null,
+          trailing: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                stockText(v),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600, color: warn ? scheme.error : null),
+              ),
+              if (warn)
+                Text(isOut(v) ? l10n.invOut : l10n.stockLowStock, style: TextStyle(fontSize: 12, color: scheme.error)),
+            ],
+          ),
+          onTap: () => _openDetail(v),
+        );
+      },
     );
   }
 }
