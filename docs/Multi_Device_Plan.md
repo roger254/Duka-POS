@@ -5,7 +5,7 @@ Status as of 2026-12-15. Pick up from the first unchecked phase below.
 ## Agreed decisions
 - **Offline-first sync via the Python Hub (`hub/`):** Every device keeps its own Drift SQLite DB. Never sync raw `.sqlite` files; sync records as events/rows through the Hub.
 - **Negative stock on concurrent offline sales:** Allowed when two offline devices sell the last unit at the same time; flagged for the owner to reconcile so no real sale is lost.
-- **Receipt numbers:** Once multi-device sync starts, use a per-device prefix (e.g. `TILL1-0042` / `PH2-0015`) so two offline devices never collide.
+- **Receipt numbers:** Once multi-device sync starts, use a per-device prefix (e.g. `TILL1-0042` / `PH2-0015`) so two offline devices never collide. The Hub assigns `TILL<n>` / `PH<n>`, counted per device type, when an invite is redeemed.
 - **Staff invites:** One-time 6-digit code + QR code first. Email invites later.
 - **Phone access control:** Staff phones require owner/manager approval before selling. Approval issues a time-limited shift pass expiring at shop closing time (`Africa/Nairobi` by default), enforced locally even offline. Owner can revoke anytime.
 - **Notifications:** Start with an in-app pending approval card on the Dashboard, then add Firebase Cloud Messaging (FCM) push notifications with Accept/Decline actions.
@@ -24,7 +24,11 @@ Status as of 2026-12-15. Pick up from the first unchecked phase below.
 - l10n strings in both `lib/l10n/app_en.arb` and `lib/l10n/app_sw.arb`.
 - Docs: updated `CHANGELOG.md` and `docs/User_Guide.md`.
 
-### 2. Hub device registry & one-time invites — **NEXT**
+### 2. Hub device registry & one-time invites — **Hub side DONE (`feature/hub-devices`); app side NEXT**
+- Done on the Hub: schema v2 (`devices`, `invites`, `invite_attempts`), endpoints below, tests in `hub/tests/test_devices.py`.
+- Invite codes are unique only among unused invites; expired unused invites are purged when a new one is made.
+- Redeem is rate limited: 10 wrong codes per client address and 200 overall per 15 minutes (HTTP 429). Behind a reverse proxy all callers share the proxy address, so the overall cap is what limits guessing there.
+- A used or wrong code both answer 404, so used codes can't be told apart from wrong guesses.
 - Hub (`hub/`):
   - `devices` table (`id`, `shop_id`, `name`, `device_type` [`till` | `phone`], `token_hash`, `created_at`, `last_seen_at`, `revoked_at`).
   - `invites` table (`id`, `shop_id`, `user_id`, `code_hash`, `expires_at`, `used_at`, `created_by_user_id`).

@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
+from app.devices import DeviceError, Devices
 from app.keys import Vault, token_hash
 from app.payments import CALLBACK_PATH, PaymentError, Payments
 
@@ -53,6 +54,18 @@ class StkPushIn(BaseModel):
     sale_ref: str = Field(min_length=1, max_length=64)
     amount: int = Field(gt=0, description="Whole shillings")
     phone: str = Field(min_length=9, max_length=16)
+
+
+class InviteIn(BaseModel):
+    staff_name: str = Field(min_length=1, max_length=60)
+    device_type: str = Field(pattern="^(till|phone)$")
+    local_user_id: int | None = None
+    ttl_minutes: int = Field(default=15, ge=1, le=60)
+
+
+class RedeemInviteIn(BaseModel):
+    code: str = Field(min_length=6, max_length=6)
+    device_name: str = Field(min_length=1, max_length=60)
 
 
 def create_app(settings: Settings | None = None, daraja: DarajaClient | None = None) -> FastAPI:
@@ -101,6 +114,20 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
     def payment_error(_: Request, e: PaymentError) -> JSONResponse:
         return JSONResponse({"detail": e.message}, status_code=e.status)
 
+    @app.exception_handler(DeviceError)
+    def device_error(_: Request, e: DeviceError) -> JSONResponse:
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+    def current_device(conn: Db, x_device_token: Annotated[str | None, Header()] = None) -> dict:
+        if not x_device_token:
+            raise HTTPException(401, "Missing device token")
+        device = Devices(conn, settings.public_url).authenticate(x_device_token)
+        if device is None:
+            raise HTTPException(401, "Invalid or revoked device token")
+        return device
+
+    CurrentDevice = Annotated[dict, Depends(current_device)]
+
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok", "version": settings.app_version}
@@ -121,6 +148,37 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
     @app.get("/v1/payments/stk/{request_id}")
     def stk_status(request_id: int, conn: Db, shop: ShopId) -> dict:
         return Payments(conn, vault, daraja, settings.public_url).status(shop, request_id)
+
+    @app.post("/v1/invites", status_code=201)
+    def create_invite(body: InviteIn, conn: Db, shop: ShopId) -> dict:
+        return Devices(conn, settings.public_url).create_invite(
+            shop,
+            staff_name=body.staff_name,
+            device_type=body.device_type,
+            local_user_id=body.local_user_id,
+            ttl_minutes=body.ttl_minutes,
+        )
+
+    @app.post("/v1/invites/redeem", status_code=201)
+    def redeem_invite(body: RedeemInviteIn, conn: Db, request: Request) -> dict:
+        # Behind a reverse proxy every caller shares the proxy's address; the overall
+        # cap in Devices still limits guessing then.
+        client = request.client.host if request.client else "unknown"
+        return Devices(conn, settings.public_url).redeem_invite(
+            code=body.code, device_name=body.device_name, client=client
+        )
+
+    @app.get("/v1/devices")
+    def list_devices(conn: Db, shop: ShopId) -> dict:
+        return {"devices": Devices(conn, settings.public_url).list_devices(shop)}
+
+    @app.post("/v1/devices/{device_id}/revoke")
+    def revoke_device(device_id: int, conn: Db, shop: ShopId) -> dict:
+        return Devices(conn, settings.public_url).revoke_device(shop, device_id)
+
+    @app.get("/v1/device/me")
+    def device_me(device: CurrentDevice) -> dict:
+        return device
 
     @app.post(CALLBACK_PATH + "/{secret}")
     async def callback(secret: str, request: Request) -> dict:

@@ -70,6 +70,48 @@ MIGRATIONS: list[str] = [
         received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
     );
     """,
+    # v2 (multi-device Phase 2): registered devices and one-time join invites.
+    """
+    CREATE TABLE devices (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+        device_type TEXT NOT NULL CHECK (device_type IN ('till', 'phone')),
+        receipt_prefix TEXT NOT NULL,
+        -- SHA-256 of the device's token. The token is returned once on redeem and never stored.
+        token_hash TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        last_seen_at TEXT,
+        revoked_at TEXT
+    );
+    CREATE INDEX devices_shop_idx ON devices (shop_id, revoked_at);
+
+    CREATE TABLE invites (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+        staff_name TEXT NOT NULL CHECK (length(staff_name) BETWEEN 1 AND 60),
+        local_user_id INTEGER,
+        device_type TEXT NOT NULL CHECK (device_type IN ('till', 'phone')),
+        -- SHA-256 of the 6-digit invite code. Shown once to the owner, never stored plaintext.
+        -- Unique only among unused invites, so a code can be issued again once its
+        -- old invite is used or (expired and) purged.
+        code_hash TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used_at TEXT,
+        used_by_device_id INTEGER REFERENCES devices (id),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE INDEX invites_shop_idx ON invites (shop_id, expires_at);
+    CREATE UNIQUE INDEX invites_live_code_idx ON invites (code_hash) WHERE used_at IS NULL;
+
+    -- Failed invite redemptions, for rate limiting guesses at the 6-digit codes.
+    CREATE TABLE invite_attempts (
+        id INTEGER PRIMARY KEY,
+        client TEXT NOT NULL,
+        attempted_at TEXT NOT NULL
+    );
+    CREATE INDEX invite_attempts_time_idx ON invite_attempts (attempted_at, client);
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)
