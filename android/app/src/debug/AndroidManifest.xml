@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds only: lets a test phone reach a Hub on the shop Wi-Fi over plain http
+         (the Hub's "serve lan" mode). Release builds keep Android's default: https only. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

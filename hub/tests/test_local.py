@@ -24,3 +24,13 @@ def test_load_env_skips_placeholders_and_creates_a_key_once(tmp_path, monkeypatc
     local.load_env(env)
     assert os.environ["HUB_ENCRYPTION_KEY"] == key  # saved, not regenerated
     assert env.read_text().count("HUB_ENCRYPTION_KEY=") == 1
+
+
+def test_serve_options_tunnel_lan_and_bad_arguments(monkeypatch):
+    tunnel = "https://x.trycloudflare.com"
+    assert local.serve_options(["--public-url", tunnel]) == ("127.0.0.1", tunnel)
+    monkeypatch.setattr(local, "lan_ip", lambda: "192.168.100.22")
+    assert local.serve_options(["--lan"]) == ("0.0.0.0", "http://192.168.100.22:8000")  # noqa: S104
+    assert local.serve_options([]) is None
+    assert local.serve_options(["--public-url"]) is None
+    assert local.serve_options(["--lan", "extra"]) is None
