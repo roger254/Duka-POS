@@ -20,7 +20,10 @@ Where secrets live:
 | Hub SSH host / user | `<HUB_SSH_HOST>` / `<HUB_SSH_USER>` | GitHub secret | deploy-hub.yml | VPS IP and deploy username | When VPS exists |
 | Hub deploy path | `<HUB_DEPLOY_PATH>` | GitHub secret | deploy-hub.yml | e.g. `/opt/duka-pos` | When VPS exists |
 | Hub public URL | `<HUB_URL>` | GitHub secret | deploy-hub.yml, release.yml | e.g. `https://hub.example.co.ke` | When domain exists |
-| Hub domain | `<HUB_DOMAIN>` | `hub/.env` | Caddy | your domain's DNS A record → VPS IP | When domain exists |
+| Hub domain | `<HUB_DOMAIN>` | `hub/.env` | Caddy | your domain's DNS A record → VPS IP (for now a DuckDNS name, see docs/Hosting_Oracle.md) | When domain exists |
+| DuckDNS token | `<DUCKDNS_TOKEN>` | password manager only | updating the DuckDNS IP by hand | duckdns.org account page | Hosting |
+| Server read-only GitHub deploy key | `<SERVER_GITHUB_DEPLOY_KEY>` | `~deploy/.ssh/github_deploy` on the server only | `git fetch` on the server | `ssh-keygen -t ed25519`; public half in repo → Settings → Deploy keys (no write access) | Hosting |
+| Your SSH key for the server | `<ORACLE_SSH_KEY>` | your PC (`~/.ssh/oracle_hub`) | logging in to the server | `ssh-keygen -t ed25519 -f ~/.ssh/oracle_hub`; public half uploaded when creating the instance | Hosting |
 | Hub admin key | `<HUB_ADMIN_KEY>` (plain, CI only) / `<HUB_ADMIN_KEY_HASH>` (server) | GitHub secret / `hub/.env` | release.yml, admin endpoints | random 32+ bytes (`python -c "import secrets; print(secrets.token_urlsafe(32))"`); server stores only the hash | 6 |
 | Hub encryption key | `<HUB_ENCRYPTION_KEY>` | `hub/.env` | encrypts `daraja_configs` | generated in Phase 2 (method decided then) | 2 |
 | Per-shop API key | `<SHOP_API_KEY>` | client secure store; Hub stores hash only | every Hub call | issued by admin endpoint | 1–6 |
