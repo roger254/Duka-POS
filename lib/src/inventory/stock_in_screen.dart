@@ -102,10 +102,8 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
     if (create != true || !mounted) return;
     final id = await Navigator.of(context).push(
       MaterialPageRoute<int>(
-        builder: (_) => ProductEditor(
-          initialBarcode: looksLikeBarcode ? text : null,
-          initialName: looksLikeBarcode ? null : text,
-        ),
+        builder: (_) =>
+            ProductEditor(initialBarcode: looksLikeBarcode ? text : null, initialName: looksLikeBarcode ? null : text),
       ),
     );
     if (id == null || !mounted) return;
@@ -148,7 +146,9 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
     final now = await inv.getProduct(v.product.id);
     if (!mounted) return;
     final stock = now == null ? '?' : stockText(now);
-    setState(() => _received.insert(0, l10n.stockInReceivedLine('${qty.format()} ${v.product.unit}', v.product.name, stock)));
+    setState(
+      () => _received.insert(0, l10n.stockInReceivedLine('${qty.format()} ${v.product.unit}', v.product.name, stock)),
+    );
     showMessage(context, l10n.stockInAdded(v.product.name, stock));
     // Keep the delivery note number: one delivery usually has many items.
     _clearSelection();
@@ -180,8 +180,22 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
               if (_received.isNotEmpty) ...[
                 const SizedBox(height: 24),
                 Text(l10n.stockInReceivedNow, style: Theme.of(context).textTheme.titleSmall),
-                for (final line in _received)
-                  ListTile(dense: true, leading: const Icon(Icons.check_circle_outline), title: Text(line)),
+                const SizedBox(height: 8),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Column(
+                      children: [
+                        for (final line in _received)
+                          ListTile(
+                            dense: true,
+                            leading: InitialsBadge(icon: Icons.check_rounded, color: Colors.green.shade600),
+                            title: Text(line),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ],
           ),
@@ -201,28 +215,40 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
         onSubmitted: _onSubmitted,
       ),
       if (text.isNotEmpty)
-        ref.watch(productListProvider((search: text, includeInactive: false, lowOnly: false))).when(
-          skipLoadingOnReload: true,
-          loading: () => const LinearProgressIndicator(),
-          error: (e, _) => Text(l10n.loadFailed('$e')),
-          data: (list) => Column(
-            children: [
-              for (final v in list.take(20))
-                ListTile(
-                  key: Key('stockin-pick-${v.product.id}'),
-                  title: Text(v.product.name),
-                  subtitle: Text(l10n.productInStock(stockText(v))),
-                  onTap: () => _select(v),
+        ref
+            .watch(productListProvider((search: text, includeInactive: false, lowOnly: false)))
+            .when(
+              skipLoadingOnReload: true,
+              loading: () => const LinearProgressIndicator(),
+              error: (e, _) => Text(l10n.loadFailed('$e')),
+              data: (list) => Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Column(
+                      children: [
+                        for (final v in list.take(20))
+                          ListTile(
+                            key: Key('stockin-pick-${v.product.id}'),
+                            leading: InitialsBadge(name: v.product.name),
+                            title: Text(v.product.name),
+                            subtitle: Text(l10n.productInStock(stockText(v))),
+                            onTap: () => _select(v),
+                          ),
+                        if (list.isEmpty)
+                          ListTile(
+                            leading: const InitialsBadge(icon: Icons.search_off, muted: true),
+                            title: Text(l10n.stockInNothingMatches(text)),
+                            subtitle: Text(l10n.stockInPressEnter),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-              if (list.isEmpty)
-                ListTile(
-                  leading: const Icon(Icons.search_off),
-                  title: Text(l10n.stockInNothingMatches(text)),
-                  subtitle: Text(l10n.stockInPressEnter),
-                ),
-            ],
-          ),
-        ),
+              ),
+            ),
     ];
   }
 

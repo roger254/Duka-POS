@@ -54,6 +54,214 @@ class FormWidth extends StatelessWidget {
   }
 }
 
+/// Page content on the shared look: padded and kept to a readable width on wide screens.
+class PageBody extends StatelessWidget {
+  const PageBody({super.key, required this.child, this.maxWidth = 960});
+  final Widget child;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: child,
+    ),
+  );
+}
+
+/// A scrolling list drawn as one rounded panel with hairlines between rows
+/// (the dashboard card look). The panel is only as tall as its rows, and rows
+/// are still built lazily, so long product lists stay fast.
+class ListPanel extends StatelessWidget {
+  const ListPanel({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+    this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 96),
+    this.header,
+  });
+
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final EdgeInsets padding;
+
+  /// Optional widget above the panel that scrolls with it.
+  final Widget? header;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return CustomScrollView(
+      slivers: [
+        if (header != null)
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(padding.left, padding.top, padding.right, 0),
+            sliver: SliverToBoxAdapter(child: header),
+          ),
+        SliverPadding(
+          padding: header == null ? padding : padding.copyWith(top: 12),
+          sliver: DecoratedSliver(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            sliver: SliverPadding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              sliver: SliverList.separated(
+                itemCount: itemCount,
+                separatorBuilder: (_, _) => const Divider(indent: 16, endIndent: 16),
+                // A see-through Material per row so tap ripples draw above the panel colour.
+                itemBuilder: (context, i) => Material(
+                  type: MaterialType.transparency,
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: itemBuilder(context, i)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// "Nothing here yet" with a soft icon, used by every list screen.
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 32,
+              backgroundColor: scheme.primary.withValues(alpha: 0.12),
+              child: Icon(icon, size: 30, color: scheme.primary),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A rounded square with a name's first letters (or an icon), the leading item of list rows.
+class InitialsBadge extends StatelessWidget {
+  const InitialsBadge({super.key, this.name, this.icon, this.muted = false, this.color});
+  final String? name;
+  final IconData? icon;
+  final bool muted;
+
+  /// Null = the shop colour (or grey when [muted]).
+  final Color? color;
+
+  static String initials(String name) {
+    final words = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return '?';
+    final first = words.first.characters.first;
+    final second = words.length > 1 ? words[1].characters.first : '';
+    return (first + second).toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = color ?? (muted ? scheme.onSurfaceVariant : scheme.primary);
+    return Container(
+      width: 42,
+      height: 42,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: fg.withValues(alpha: muted ? 0.08 : 0.14),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: icon != null
+          ? Icon(icon, size: 22, color: fg)
+          : Text(
+              initials(name ?? ''),
+              style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 15),
+            ),
+    );
+  }
+}
+
+/// A titled card grouping related form fields ("Branding", "Receipt details"...).
+class SectionCard extends StatelessWidget {
+  const SectionCard({super.key, required this.icon, required this.title, this.hint, required this.children});
+  final IconData icon;
+  final String title;
+  final String? hint;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                InitialsBadge(icon: icon),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                      if (hint != null) Text(hint!, style: theme.textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A small rounded label, e.g. "Low", "Cancelled", "Owner".
+class StatusChip extends StatelessWidget {
+  const StatusChip({super.key, required this.text, this.color});
+  final String text;
+
+  /// Null = the shop colour.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? Theme.of(context).colorScheme.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(20)),
+      child: Text(
+        text,
+        style: TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
 /// A text field for typing a PIN (digits only, hidden).
 class PinField extends StatelessWidget {
   const PinField({super.key, required this.controller, required this.label, this.onSubmitted});

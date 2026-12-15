@@ -75,7 +75,10 @@ class _SellScreenState extends ConsumerState<SellScreen> {
   }
 
   Future<void> _editQuantity(CartLine line) async {
-    final result = await showDialog<Quantity>(context: context, builder: (_) => _QuantityDialog(line: line));
+    final result = await showDialog<Quantity>(
+      context: context,
+      builder: (_) => _QuantityDialog(line: line),
+    );
     if (result != null) ref.read(cartProvider.notifier).setQuantity(line.productId, result);
     _searchFocus.requestFocus();
   }
@@ -88,7 +91,11 @@ class _SellScreenState extends ConsumerState<SellScreen> {
         content: Text(l10n.sellClearConfirm),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(l10n.commonCancel)),
-          FilledButton(key: const Key('sell-clear-confirm'), onPressed: () => Navigator.of(ctx).pop(true), child: Text(l10n.sellClear)),
+          FilledButton(
+            key: const Key('sell-clear-confirm'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.sellClear),
+          ),
         ],
       ),
     );
@@ -99,7 +106,10 @@ class _SellScreenState extends ConsumerState<SellScreen> {
   Future<void> _payCash() async {
     final cart = ref.read(cartProvider);
     if (cart.isEmpty) return;
-    final done = await showDialog<CashSaleDone>(context: context, builder: (_) => CashPaymentDialog(cart: cart));
+    final done = await showDialog<CashSaleDone>(
+      context: context,
+      builder: (_) => CashPaymentDialog(cart: cart),
+    );
     if (!mounted) return;
     if (done != null) {
       ref.read(cartProvider.notifier).clear();
@@ -138,12 +148,8 @@ class _SellScreenState extends ConsumerState<SellScreen> {
       ref.read(cartProvider.notifier).clear();
       await showDialog<void>(
         context: context,
-        builder: (_) => SaleDoneDialog(
-          saleId: done.saleId,
-          change: Money.zero,
-          paidByMpesa: true,
-          mpesaReceipt: done.receipt,
-        ),
+        builder: (_) =>
+            SaleDoneDialog(saleId: done.saleId, change: Money.zero, paidByMpesa: true, mpesaReceipt: done.receipt),
       );
       if (!mounted) return;
     }
@@ -169,136 +175,215 @@ class _SellScreenState extends ConsumerState<SellScreen> {
             ),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: FormWidth(
-              maxWidth: 720,
-              child: ScanSearchField(
-                controller: _search,
-                focusNode: _searchFocus,
-                onChanged: (_) => setState(() {}),
-                onSubmitted: _onSubmitted,
+      // Wide screens (till PCs, tablets): basket on the left, checkout panel on the right.
+      // Narrow screens (phones): checkout bar along the bottom.
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= 900;
+          final left = Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: ScanSearchField(
+                  controller: _search,
+                  focusNode: _searchFocus,
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: _onSubmitted,
+                ),
+              ),
+              Expanded(child: text.isNotEmpty ? _searchResults(text) : _cartList(cart)),
+            ],
+          );
+          if (wide) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: PageBody(maxWidth: 820, child: left)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 8, 16, 16),
+                  child: SizedBox(width: 340, child: _checkoutPanel(cart)),
+                ),
+              ],
+            );
+          }
+          return Column(
+            children: [
+              Expanded(child: PageBody(maxWidth: 720, child: left)),
+              _totalBar(cart),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _payMpesaButton(Cart cart) => OutlinedButton.icon(
+    key: const Key('sell-pay-mpesa'),
+    onPressed: cart.isEmpty ? null : _payMpesa,
+    icon: const Icon(Icons.phone_android),
+    label: Text(context.l10n.sellPayMpesa),
+  );
+
+  Widget _payCashButton(Cart cart) => FilledButton.icon(
+    key: const Key('sell-pay-cash'),
+    onPressed: cart.isEmpty ? null : _payCash,
+    icon: const Icon(Icons.payments_outlined),
+    label: Text(context.l10n.sellPayCash),
+  );
+
+  /// The right-hand checkout card on wide screens.
+  Widget _checkoutPanel(Cart cart) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final big = ButtonStyle(minimumSize: WidgetStatePropertyAll(const Size.fromHeight(56)));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l10n.sellTotal, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                cart.total.format(),
+                key: const Key('sell-total'),
+                style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
-          ),
-          Expanded(
-            child: FormWidth(
-              maxWidth: 720,
-              child: text.isNotEmpty ? _searchResults(text) : _cartList(cart),
+            Text(l10n.sellVatIncluded(cart.vat.format()), style: theme.textTheme.bodySmall),
+            const SizedBox(height: 24),
+            Theme(
+              data: theme.copyWith(
+                filledButtonTheme: FilledButtonThemeData(style: theme.filledButtonTheme.style?.merge(big) ?? big),
+                outlinedButtonTheme: OutlinedButtonThemeData(style: theme.outlinedButtonTheme.style?.merge(big) ?? big),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [_payCashButton(cart), const SizedBox(height: 12), _payMpesaButton(cart)],
+              ),
             ),
-          ),
-          _totalBar(cart),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _searchResults(String text) {
     final l10n = context.l10n;
-    return ref.watch(productListProvider((search: text, includeInactive: false, lowOnly: false))).when(
-      skipLoadingOnReload: true,
-      loading: () => const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator()),
-      error: (e, _) => Text(l10n.loadFailed('$e')),
-      data: (list) => list.isEmpty
-          ? ListTile(leading: const Icon(Icons.search_off), title: Text(l10n.sellNotFound(text)))
-          : ListView(
-              children: [
-                for (final v in list.take(30))
-                  ListTile(
-                    key: Key('sell-pick-${v.product.id}'),
-                    title: Text(v.product.name),
-                    subtitle: Text(l10n.productInStock(stockText(v))),
-                    trailing: Text(v.sellPrice.format()),
-                    onTap: () => _add(v),
+    return ref
+        .watch(productListProvider((search: text, includeInactive: false, lowOnly: false)))
+        .when(
+          skipLoadingOnReload: true,
+          loading: () => const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator()),
+          error: (e, _) => Text(l10n.loadFailed('$e')),
+          data: (list) {
+            if (list.isEmpty) return EmptyState(icon: Icons.search_off, text: l10n.sellNotFound(text));
+            final shown = list.take(30).toList();
+            return ListPanel(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              itemCount: shown.length,
+              itemBuilder: (context, i) {
+                final v = shown[i];
+                return ListTile(
+                  key: Key('sell-pick-${v.product.id}'),
+                  leading: InitialsBadge(name: v.product.name),
+                  title: Text(v.product.name),
+                  subtitle: Text(l10n.productInStock(stockText(v))),
+                  trailing: Text(
+                    v.sellPrice.format(),
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                   ),
-              ],
-            ),
-    );
+                  onTap: () => _add(v),
+                );
+              },
+            );
+          },
+        );
   }
 
   Widget _cartList(Cart cart) {
     final l10n = context.l10n;
-    if (cart.isEmpty) {
-      return Center(
-        child: Padding(padding: const EdgeInsets.all(24), child: Text(l10n.sellEmpty, textAlign: TextAlign.center)),
-      );
-    }
+    if (cart.isEmpty) return EmptyState(icon: Icons.shopping_basket_outlined, text: l10n.sellEmpty);
     final error = Theme.of(context).colorScheme.error;
-    return ListView(
-      children: [
-        for (final line in cart.lines)
-          ListTile(
-            key: Key('cart-line-${line.productId}'),
-            title: Text(line.product.product.name),
-            subtitle: Text(
-              line.exceedsStock
-                  ? '${l10n.sellPriceEach('${line.quantity.format()} ${line.product.product.unit}', line.unitPrice.format())}'
-                        '  -  ${l10n.sellOverStock(stockText(line.product))}'
-                  : l10n.sellPriceEach('${line.quantity.format()} ${line.product.product.unit}', line.unitPrice.format()),
-              style: line.exceedsStock ? TextStyle(color: error) : null,
-            ),
-            leading: line.exceedsStock ? Icon(Icons.warning_amber, color: error) : null,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(line.total.format(), style: const TextStyle(fontWeight: FontWeight.w600)),
-                IconButton(
-                  key: Key('cart-remove-${line.productId}'),
-                  tooltip: l10n.commonRemove,
-                  icon: const Icon(Icons.close),
-                  onPressed: () {
-                    ref.read(cartProvider.notifier).remove(line.productId);
-                    _searchFocus.requestFocus();
-                  },
-                ),
-              ],
-            ),
-            onTap: () => _editQuantity(line),
+    final lines = cart.lines.toList();
+    return ListPanel(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      itemCount: lines.length,
+      itemBuilder: (context, i) {
+        final line = lines[i];
+        return ListTile(
+          key: Key('cart-line-${line.productId}'),
+          title: Text(line.product.product.name),
+          subtitle: Text(
+            line.exceedsStock
+                ? '${l10n.sellPriceEach('${line.quantity.format()} ${line.product.product.unit}', line.unitPrice.format())}'
+                      '  -  ${l10n.sellOverStock(stockText(line.product))}'
+                : l10n.sellPriceEach('${line.quantity.format()} ${line.product.product.unit}', line.unitPrice.format()),
+            style: line.exceedsStock ? TextStyle(color: error) : null,
           ),
-      ],
+          leading: line.exceedsStock
+              ? InitialsBadge(icon: Icons.warning_amber, color: error)
+              : InitialsBadge(name: line.product.product.name),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(line.total.format(), style: const TextStyle(fontWeight: FontWeight.w600)),
+              IconButton(
+                key: Key('cart-remove-${line.productId}'),
+                tooltip: l10n.commonRemove,
+                icon: const Icon(Icons.close),
+                onPressed: () {
+                  ref.read(cartProvider.notifier).remove(line.productId);
+                  _searchFocus.requestFocus();
+                },
+              ),
+            ],
+          ),
+          onTap: () => _editQuantity(line),
+        );
+      },
     );
   }
 
   Widget _totalBar(Cart cart) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    return Material(
-      color: theme.colorScheme.surfaceContainerHighest,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FormWidth(
-            maxWidth: 720,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(l10n.sellTotal, style: theme.textTheme.labelLarge),
-                      Text(cart.total.format(), key: const Key('sell-total'), style: theme.textTheme.headlineSmall),
-                      Text(l10n.sellVatIncluded(cart.vat.format()), style: theme.textTheme.bodySmall),
-                    ],
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: FormWidth(
+          maxWidth: 720,
+          child: Card(
+            color: theme.colorScheme.surfaceContainerHighest,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(l10n.sellTotal, style: theme.textTheme.labelLarge),
+                        Text(
+                          cart.total.format(),
+                          key: const Key('sell-total'),
+                          style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        Text(l10n.sellVatIncluded(cart.vat.format()), style: theme.textTheme.bodySmall),
+                      ],
+                    ),
                   ),
-                ),
-                OutlinedButton.icon(
-                  key: const Key('sell-pay-mpesa'),
-                  onPressed: cart.isEmpty ? null : _payMpesa,
-                  icon: const Icon(Icons.phone_android),
-                  label: Text(l10n.sellPayMpesa),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  key: const Key('sell-pay-cash'),
-                  onPressed: cart.isEmpty ? null : _payCash,
-                  icon: const Icon(Icons.payments_outlined),
-                  label: Text(l10n.sellPayCash),
-                ),
-              ],
+                  _payMpesaButton(cart),
+                  const SizedBox(width: 8),
+                  _payCashButton(cart),
+                ],
+              ),
             ),
           ),
         ),
@@ -555,12 +640,9 @@ class _MpesaPaymentDialogState extends ConsumerState<MpesaPaymentDialog> {
     try {
       final started = await sales.startMpesaSale(session, widget.cart);
       createdSaleId = started.saleId;
-      final stk = await ref.read(hubClientProvider).startStkPush(
-            widget.hubConfig,
-            saleRef: 'S-${started.saleId}',
-            amount: started.shillings,
-            phone: phone,
-          );
+      final stk = await ref
+          .read(hubClientProvider)
+          .startStkPush(widget.hubConfig, saleRef: 'S-${started.saleId}', amount: started.shillings, phone: phone);
       await sales.setMpesaRequestId(started.saleId, stk.requestId);
       if (!mounted) return;
       if (stk.status == StkPushStatus.paid) {
@@ -702,35 +784,26 @@ class _MpesaPaymentDialogState extends ConsumerState<MpesaPaymentDialog> {
             const SizedBox(height: 16),
             switch (_step) {
               _MpesaStep.enterPhone => TextField(
-                  key: const Key('mpesa-phone'),
-                  controller: _phone,
-                  autofocus: true,
-                  enabled: !_busy,
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    labelText: l10n.mpesaPhoneLabel,
-                    hintText: '0712 345678',
-                  ),
-                  onSubmitted: (_) => _busy ? null : _sendPrompt(),
-                ),
+                key: const Key('mpesa-phone'),
+                controller: _phone,
+                autofocus: true,
+                enabled: !_busy,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(labelText: l10n.mpesaPhoneLabel, hintText: '0712 345678'),
+                onSubmitted: (_) => _busy ? null : _sendPrompt(),
+              ),
               _MpesaStep.waiting => Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!_timedOut) ...[
-                      const CircularProgressIndicator(),
-                      const SizedBox(height: 12),
-                    ],
-                    Text(
-                      _timedOut ? l10n.mpesaTimedOut : l10n.mpesaWaiting(_sentPhone ?? ''),
-                      key: const Key('mpesa-waiting-text'),
-                      textAlign: TextAlign.center,
-                    ),
-                    if (_busy) ...[
-                      const SizedBox(height: 8),
-                      Text(l10n.mpesaChecking, style: theme.textTheme.bodySmall),
-                    ],
-                  ],
-                ),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!_timedOut) ...[const CircularProgressIndicator(), const SizedBox(height: 12)],
+                  Text(
+                    _timedOut ? l10n.mpesaTimedOut : l10n.mpesaWaiting(_sentPhone ?? ''),
+                    key: const Key('mpesa-waiting-text'),
+                    textAlign: TextAlign.center,
+                  ),
+                  if (_busy) ...[const SizedBox(height: 8), Text(l10n.mpesaChecking, style: theme.textTheme.bodySmall)],
+                ],
+              ),
               _MpesaStep.failed => const SizedBox.shrink(),
             },
             if (_error != null) ...[
@@ -747,39 +820,25 @@ class _MpesaPaymentDialogState extends ConsumerState<MpesaPaymentDialog> {
       ),
       actions: switch (_step) {
         _MpesaStep.enterPhone => [
-            TextButton(
-              onPressed: _busy ? null : _cancelDialog,
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              key: const Key('mpesa-send'),
-              onPressed: _busy ? null : _sendPrompt,
-              child: Text(l10n.mpesaSendPrompt),
-            ),
-          ],
+          TextButton(onPressed: _busy ? null : _cancelDialog, child: Text(l10n.commonCancel)),
+          FilledButton(
+            key: const Key('mpesa-send'),
+            onPressed: _busy ? null : _sendPrompt,
+            child: Text(l10n.mpesaSendPrompt),
+          ),
+        ],
         _MpesaStep.waiting => [
-            TextButton(
-              key: const Key('mpesa-cancel'),
-              onPressed: _cancelDialog,
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              key: const Key('mpesa-check'),
-              onPressed: _busy ? null : () => _pollOnce(manual: true),
-              child: Text(l10n.mpesaCheckNow),
-            ),
-          ],
+          TextButton(key: const Key('mpesa-cancel'), onPressed: _cancelDialog, child: Text(l10n.commonCancel)),
+          FilledButton(
+            key: const Key('mpesa-check'),
+            onPressed: _busy ? null : () => _pollOnce(manual: true),
+            child: Text(l10n.mpesaCheckNow),
+          ),
+        ],
         _MpesaStep.failed => [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              key: const Key('mpesa-retry'),
-              onPressed: _retry,
-              child: Text(l10n.mpesaRetry),
-            ),
-          ],
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.commonCancel)),
+          FilledButton(key: const Key('mpesa-retry'), onPressed: _retry, child: Text(l10n.mpesaRetry)),
+        ],
       },
     );
   }

@@ -37,8 +37,8 @@ void main() {
 
     // Not built yet: a message, and the current screen stays.
     await tapKey(tester, 'tile-backup');
-    expect(find.text('Backup is coming in Phase 6.'), findsOneWidget);
-    expect(find.byKey(const Key('sales-day')), findsOneWidget);
+    expect(find.byKey(const Key('backup-now')), findsOneWidget);
+    expect(find.byKey(const Key('sales-day')), findsNothing);
 
     // Collapsing hides the labels but keeps the entries.
     await tapKey(tester, 'nav-collapse');
@@ -62,6 +62,13 @@ void main() {
     expect(find.byKey(const Key('tile-staff')), findsNothing);
     expect(find.byKey(const Key('tile-sell')), findsOneWidget);
     expect(find.text('Sell'), findsWidgets); // sidebar label + the Sell screen's title
+    // Wide Sell screen: the checkout panel (total + pay buttons) sits on the right.
+    expect(find.byKey(const Key('sell-total')), findsOneWidget);
+    expect(tester.getCenter(find.byKey(const Key('sell-pay-cash'))).dx, greaterThan(1000));
+    expect(
+      tester.getCenter(find.byKey(const Key('sell-pay-mpesa'))).dy,
+      greaterThan(tester.getCenter(find.byKey(const Key('sell-pay-cash'))).dy),
+    );
     await closeApp(tester, db);
   });
 

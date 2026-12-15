@@ -7,6 +7,7 @@ import '../auth/auth_service.dart';
 import '../auth/permission.dart';
 import '../auth/session.dart';
 import '../auth/staff_screen.dart';
+import '../backup/backup_screen.dart';
 import '../data/database.dart';
 import '../inventory/products_screen.dart';
 import '../inventory/stock_in_screen.dart';
@@ -21,16 +22,14 @@ import '../ui/labels.dart';
 import '../ui/theme_sweep.dart';
 
 /// One tile on the home screen. A tile is shown only if the logged-in person
-/// has [permission] (null = everyone). Either [open] builds its screen, or
-/// [comingInPhase] says when it will arrive.
+/// has [permission] (null = everyone); [open] builds its screen.
 class _Tile {
-  const _Tile(this.id, this.title, this.icon, this.permission, {this.open, this.comingInPhase});
+  const _Tile(this.id, this.title, this.icon, this.permission, {required this.open});
   final String id;
   final String Function(AppLocalizations) title;
   final IconData icon;
   final Permission? permission;
-  final Widget Function()? open;
-  final int? comingInPhase;
+  final Widget Function() open;
 }
 
 // `(l) => l.tileSell` is a small function (a lambda), so the title is looked up
@@ -44,7 +43,7 @@ final List<_Tile> _tiles = [
   _Tile('reports', (l) => l.tileReports, Icons.insights_outlined, Permission.viewReports, open: ReportsScreen.new),
   _Tile('staff', (l) => l.tileStaff, Icons.people_outline, Permission.manageUsers, open: StaffScreen.new),
   _Tile('shop', (l) => l.tileShopSettings, Icons.storefront_outlined, Permission.manageUsers, open: ShopSettingsScreen.new),
-  _Tile('backup', (l) => l.tileBackup, Icons.backup_outlined, Permission.backupRestore, comingInPhase: 6),
+  _Tile('backup', (l) => l.tileBackup, Icons.backup_outlined, Permission.backupRestore, open: BackupScreen.new),
 ];
 
 /// Wide windows (the till PC, tablets) get a side rail with the current screen
@@ -68,10 +67,6 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 }
-
-/// "Coming in Phase N" for tiles that have no screen yet.
-void _showComingSoon(BuildContext context, _Tile t) =>
-    showMessage(context, context.l10n.comingIn(t.title(context.l10n), t.comingInPhase ?? 0));
 
 // ---------------------------------------------------------------- phones: tile grid
 
@@ -113,14 +108,7 @@ class _GridHome extends StatelessWidget {
       child: InkWell(
         key: Key('tile-${t.id}'),
         borderRadius: BorderRadius.circular(24),
-        onTap: () {
-          final open = t.open;
-          if (open != null) {
-            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => open()));
-          } else {
-            _showComingSoon(context, t);
-          }
-        },
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => t.open())),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -156,19 +144,13 @@ class _RailShellState extends State<_RailShell> {
   bool _collapsed = false;
 
   _Tile get _selected {
-    final openable = widget.tiles.where((t) => t.open != null);
-    return openable.where((t) => t.id == _selectedId).firstOrNull ??
-        openable.where((t) => t.id == 'reports').firstOrNull ??
-        openable.first;
+    final tiles = widget.tiles;
+    return tiles.where((t) => t.id == _selectedId).firstOrNull ??
+        tiles.where((t) => t.id == 'reports').firstOrNull ??
+        tiles.first;
   }
 
-  void _select(_Tile t) {
-    if (t.open == null) {
-      _showComingSoon(context, t);
-    } else {
-      setState(() => _selectedId = t.id);
-    }
-  }
+  void _select(_Tile t) => setState(() => _selectedId = t.id);
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +179,7 @@ class _RailShellState extends State<_RailShell> {
                 ),
               ),
               // A new key per screen so switching screens starts that screen fresh.
-              child: KeyedSubtree(key: ValueKey('screen-${selected.id}'), child: selected.open!()),
+              child: KeyedSubtree(key: ValueKey('screen-${selected.id}'), child: selected.open()),
             ),
           ),
         ],

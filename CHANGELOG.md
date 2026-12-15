@@ -14,6 +14,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   an animated takings-over-time chart with a hover tooltip, a busy-hours grid (weekday × hour), bars for
   payment methods and cashiers, and a "Running low" list. Cards slide in one by one; loading shows placeholders.
   Charts use `fl_chart` 1.3.2.
+- **Screens polished to the new look:** Products, Stock levels and stock history, Sales and sale details,
+  Staff, Stock in and Shop settings now use rounded panel lists, initials badges, status chips and friendly
+  empty states. Shop settings is grouped into cards (Shop and look, Receipt details, Hub). On wide screens
+  Sell shows the basket on the left and a checkout panel (big total, Cash and M-Pesa buttons) on the right.
+- **Backups and restore** (Phase 6, owner / "Back up and restore data"): a backup is saved automatically on
+  the first login of each day (last 14 kept), plus *Back up now*. Each backup can be saved elsewhere (USB) or
+  shared (Drive, email). Restoring checks the file first (healthy, a Duka POS shop, not from a newer app
+  version), shows what is in it, saves a safety copy of the current data, then swaps the database and asks
+  everyone to log in again. A new device can restore straight from the first setup screen. Backups are
+  made with SQLite `VACUUM INTO`, so they are consistent while the app runs. The Hub key is not included.
 - Database schema v7: `sale_lines.unit_cost_cents`. Each sale line keeps the product's cost price at the
   moment of sale. Older lines keep no cost and are left out of profit (not guessed from today's cost).
 - **Gross profit** card on Reports: sales excluding VAT minus cost, with the margin. If some items sold had no

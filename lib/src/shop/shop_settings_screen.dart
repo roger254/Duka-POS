@@ -56,9 +56,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
       final info = await ref.read(hubClientProvider).checkConnection(config);
       if (!mounted) return;
       final l10n = context.l10n;
-      message = info.mpesaReady
-          ? l10n.hubConnectedReady(info.name)
-          : l10n.hubConnectedNotReady(info.name);
+      message = info.mpesaReady ? l10n.hubConnectedReady(info.name) : l10n.hubConnectedNotReady(info.name);
     });
     if (!mounted) return;
     setState(() {
@@ -76,17 +74,19 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
           ? null
           : HubConfig.parse(rawUrl: rawUrl, rawApiKey: rawKey);
 
-      await ref.read(shopSettingsRepositoryProvider).update(
-        ref.read(sessionProvider)!,
-        shopName: _name.text,
-        themeSeedArgb: _colour,
-        logo: _logoChanged ? _logo : null,
-        removeLogo: _logoChanged && _logo == null,
-        phone: _phone.text,
-        location: _location.text,
-        kraPin: _kraPin.text,
-        receiptFooter: _footer.text,
-      );
+      await ref
+          .read(shopSettingsRepositoryProvider)
+          .update(
+            ref.read(sessionProvider)!,
+            shopName: _name.text,
+            themeSeedArgb: _colour,
+            logo: _logoChanged ? _logo : null,
+            removeLogo: _logoChanged && _logo == null,
+            phone: _phone.text,
+            location: _location.text,
+            kraPin: _kraPin.text,
+            receiptFooter: _footer.text,
+          );
       if (nextHub == null) {
         await ref.read(hubConfigProvider.notifier).clear();
       } else {
@@ -137,100 +137,113 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: FormWidth(
+            maxWidth: 640,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(
-                  key: const Key('settings-shop-name'),
-                  controller: _name,
-                  maxLength: 80,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(labelText: l10n.shopNameLabel),
+                SectionCard(
+                  icon: Icons.storefront_outlined,
+                  title: l10n.settingsShopSection,
+                  children: [
+                    TextField(
+                      key: const Key('settings-shop-name'),
+                      controller: _name,
+                      maxLength: 80,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: InputDecoration(labelText: l10n.shopNameLabel),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(l10n.themeColourLabel, style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    ThemeColourPicker(selected: _colour!, onChanged: (c) => setState(() => _colour = c)),
+                    const SizedBox(height: 24),
+                    Text(l10n.logoLabel, style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    LogoPicker(
+                      bytes: _logo,
+                      onChanged: (b) => setState(() {
+                        _logo = b;
+                        _logoChanged = true;
+                      }),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
-                Text(l10n.themeColourLabel, style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 8),
-                ThemeColourPicker(selected: _colour!, onChanged: (c) => setState(() => _colour = c)),
-                const SizedBox(height: 24),
-                Text(l10n.logoLabel, style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 8),
-                LogoPicker(
-                  bytes: _logo,
-                  onChanged: (b) => setState(() {
-                    _logo = b;
-                    _logoChanged = true;
-                  }),
-                ),
-                const SizedBox(height: 24),
-                Text(l10n.receiptDetailsLabel, style: Theme.of(context).textTheme.titleSmall),
-                Text(l10n.receiptDetailsHint, style: Theme.of(context).textTheme.bodySmall),
-                TextField(
-                  key: const Key('settings-phone'),
-                  controller: _phone,
-                  maxLength: 20,
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(labelText: l10n.shopPhoneLabel),
-                ),
-                TextField(
-                  key: const Key('settings-location'),
-                  controller: _location,
-                  maxLength: 80,
-                  decoration: InputDecoration(labelText: l10n.shopLocationLabel),
-                ),
-                TextField(
-                  key: const Key('settings-kra-pin'),
-                  controller: _kraPin,
-                  maxLength: 11,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: InputDecoration(labelText: l10n.shopKraPinLabel, hintText: 'P051234567X'),
-                ),
-                TextField(
-                  key: const Key('settings-receipt-footer'),
-                  controller: _footer,
-                  maxLength: 120,
-                  decoration: InputDecoration(labelText: l10n.receiptFooterLabel),
-                ),
-                const SizedBox(height: 24),
-                Text(l10n.hubSectionLabel, style: Theme.of(context).textTheme.titleSmall),
-                Text(l10n.hubSectionHint, style: Theme.of(context).textTheme.bodySmall),
-                const SizedBox(height: 8),
-                TextField(
-                  key: const Key('settings-hub-url'),
-                  controller: _hubUrl,
-                  keyboardType: TextInputType.url,
-                  decoration: InputDecoration(
-                    labelText: l10n.hubUrlLabel,
-                    hintText: 'https://hub.example.co.ke',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  key: const Key('settings-hub-key'),
-                  controller: _hubApiKey,
-                  obscureText: _obscureKey,
-                  decoration: InputDecoration(
-                    labelText: l10n.hubApiKeyLabel,
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscureKey ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                      onPressed: () => setState(() => _obscureKey = !_obscureKey),
+                SectionCard(
+                  icon: Icons.receipt_long_outlined,
+                  title: l10n.receiptDetailsLabel,
+                  hint: l10n.receiptDetailsHint,
+                  children: [
+                    TextField(
+                      key: const Key('settings-phone'),
+                      controller: _phone,
+                      maxLength: 20,
+                      keyboardType: TextInputType.phone,
+                      decoration: InputDecoration(labelText: l10n.shopPhoneLabel),
                     ),
-                  ),
+                    TextField(
+                      key: const Key('settings-location'),
+                      controller: _location,
+                      maxLength: 80,
+                      decoration: InputDecoration(labelText: l10n.shopLocationLabel),
+                    ),
+                    TextField(
+                      key: const Key('settings-kra-pin'),
+                      controller: _kraPin,
+                      maxLength: 11,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: InputDecoration(labelText: l10n.shopKraPinLabel, hintText: 'P051234567X'),
+                    ),
+                    TextField(
+                      key: const Key('settings-receipt-footer'),
+                      controller: _footer,
+                      maxLength: 120,
+                      decoration: InputDecoration(labelText: l10n.receiptFooterLabel),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    key: const Key('settings-hub-test'),
-                    onPressed: _testingHub ? null : _testHub,
-                    icon: const Icon(Icons.wifi_tethering),
-                    label: Text(l10n.hubTestConnection),
-                  ),
+                const SizedBox(height: 16),
+                SectionCard(
+                  icon: Icons.cloud_sync_outlined,
+                  title: l10n.hubSectionLabel,
+                  hint: l10n.hubSectionHint,
+                  children: [
+                    TextField(
+                      key: const Key('settings-hub-url'),
+                      controller: _hubUrl,
+                      keyboardType: TextInputType.url,
+                      decoration: InputDecoration(labelText: l10n.hubUrlLabel, hintText: 'https://hub.example.co.ke'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('settings-hub-key'),
+                      controller: _hubApiKey,
+                      obscureText: _obscureKey,
+                      decoration: InputDecoration(
+                        labelText: l10n.hubApiKeyLabel,
+                        suffixIcon: IconButton(
+                          icon: Icon(_obscureKey ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                          onPressed: () => setState(() => _obscureKey = !_obscureKey),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        key: const Key('settings-hub-test'),
+                        onPressed: _testingHub ? null : _testHub,
+                        icon: const Icon(Icons.wifi_tethering),
+                        label: Text(l10n.hubTestConnection),
+                      ),
+                    ),
+                    if (_hubStatus != null) ...[
+                      const SizedBox(height: 8),
+                      Text(_hubStatus!, key: const Key('settings-hub-status')),
+                    ],
+                  ],
                 ),
-                if (_hubStatus != null) ...[
-                  const SizedBox(height: 8),
-                  Text(_hubStatus!, key: const Key('settings-hub-status')),
-                ],
-                const SizedBox(height: 32),
+                const SizedBox(height: 24),
                 FilledButton(
                   key: const Key('settings-save'),
                   onPressed: _saving ? null : _save,

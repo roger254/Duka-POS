@@ -1,11 +1,14 @@
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_info.dart';
 import '../auth/auth_providers.dart';
 import '../auth/session.dart';
+import '../backup/backup_screen.dart';
 import '../ui/auth_layout.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
@@ -41,6 +44,22 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// A new or replaced device: bring the shop back from a backup file instead of setting up again.
+  Future<void> _restoreBackup() async {
+    final l10n = context.l10n;
+    final picked = await FilePicker.pickFile(dialogTitle: l10n.backupRestoreFile);
+    final path = picked?.path;
+    if (path == null || !mounted) return;
+    final file = File(path);
+    final check = checkBackupOrSay(context, ref, file);
+    if (check == null || !await confirmRestore(context, check, warning: l10n.setupRestoreWarning)) return;
+    if (!mounted) return;
+    setState(() => _saving = true);
+    final ok = await runGuarded(context, () => swapInBackup(ref, file));
+    // On success the app reloads and shows the login screen for the restored shop.
+    if (!ok && mounted) setState(() => _saving = false);
   }
 
   void _next() {
@@ -162,6 +181,13 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
         LogoPicker(bytes: _logo, onChanged: (b) => setState(() => _logo = b)),
         const SizedBox(height: 32),
         FilledButton(key: const Key('setup-next'), onPressed: _next, child: Text(l10n.commonNext)),
+        const SizedBox(height: 12),
+        TextButton.icon(
+          key: const Key('setup-restore'),
+          onPressed: _saving ? null : _restoreBackup,
+          icon: const Icon(Icons.settings_backup_restore),
+          label: Text(l10n.setupRestore),
+        ),
       ],
     );
   }

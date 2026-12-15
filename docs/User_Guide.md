@@ -53,7 +53,7 @@ You only see the buttons you are allowed to use. A cashier, for example, sees **
 | Reports | "View reports and metrics" | Available (sales reports) |
 | Staff | "Manage staff and permissions" | Available |
 | Shop settings | "Manage staff and permissions" | Available |
-| Backup | "Back up and restore data" | *(coming soon — Phase 6)* |
+| Backup | "Back up and restore data" | Available (backups and restore) |
 
 **Top right:**
 - 👤 **Account menu → Change my PIN**: type your current PIN, then the new PIN twice.
@@ -256,7 +256,24 @@ exist in the version shops receive.
 ## 13. Where is my data?
 
 Everything is saved **on this device** (and M-Pesa payment requests go through your Hub).
-Backups are coming in Phase 6. Until then, **do not uninstall the app**: uninstalling deletes the shop data.
+**Uninstalling the app deletes the shop data**, so keep backups (below) somewhere else too.
+
+## 13a. Backups and restoring ("Back up and restore data"; the owner)
+
+- **Automatic:** the first time someone logs in each day, the till saves a backup by itself and keeps
+  the last 14. **These stay on this device**: they help after a mistake, not if the computer or phone breaks
+  or is lost.
+- **Back up now:** *Backup → Back up now* saves one immediately (kept until you delete it).
+- **Keep a copy elsewhere, at least once a week:** in the list, tap **⋮** on a backup and choose
+  **Save a copy…** (for example to a USB stick) or **Share…** (Google Drive, email).
+- **Restore:** tap **⋮ → Restore** on a backup in the list, or **Restore from a file…** for a copy you saved
+  elsewhere. The till checks the file first and shows the shop name, how many sales it has and the date of
+  the last sale. **Restoring replaces everything on this till**: sales made after that backup are gone from
+  this till. A safety copy of the current data is saved first, then everyone logs in again.
+- **Moving to a new computer or phone:** install Duka POS and, on the first setup screen, tap **Moving from
+  another till? Restore a backup…** and choose your backup file. Then log in with your usual PIN. Enter the
+  Hub address and key again in Shop settings (they are not in the backup).
+- **Keep backup files private:** they hold your sales, products, prices and staff names.
 
 ---
 
