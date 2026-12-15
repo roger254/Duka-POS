@@ -21,22 +21,31 @@ void main() {
     location: location,
     kraPin: kraPin,
     receiptFooter: footer,
+    showIntro: true,
   );
 
-  SaleLine line(int id, String name, int qtyMilli, int priceCents, String code, int rateBp, int totalCents, int vatCents) =>
-      SaleLine(
-        id: id,
-        saleId: 7,
-        productId: id,
-        productName: name,
-        unit: 'pc',
-        qtyMilli: qtyMilli,
-        unitPriceCents: priceCents,
-        taxCode: code,
-        taxRateBp: rateBp,
-        lineTotalCents: totalCents,
-        vatCents: vatCents,
-      );
+  SaleLine line(
+    int id,
+    String name,
+    int qtyMilli,
+    int priceCents,
+    String code,
+    int rateBp,
+    int totalCents,
+    int vatCents,
+  ) => SaleLine(
+    id: id,
+    saleId: 7,
+    productId: id,
+    productName: name,
+    unit: 'pc',
+    qtyMilli: qtyMilli,
+    unitPriceCents: priceCents,
+    taxCode: code,
+    taxRateBp: rateBp,
+    lineTotalCents: totalCents,
+    vatCents: vatCents,
+  );
 
   // Bulb 2 x 150 (B 16%), cable 2.5 m x 120 (B 16%), maize flour 1 x 200 (E exempt, 0%).
   SaleView view({bool cancelled = false}) => SaleView(
@@ -98,7 +107,12 @@ void main() {
   test('the PDF is generated (80 mm roll) with the bundled Unicode font', () async {
     TestWidgetsFlutterBinding.ensureInitialized(); // gives access to the app's assets
     final fonts = await ReceiptFonts.load(rootBundle);
-    final r = buildReceipt(view: view(), shop: shop(footer: 'Asante 🙏'), l10n: l10n, when: '-');
+    final r = buildReceipt(
+      view: view(),
+      shop: shop(footer: 'Asante 🙏'),
+      l10n: l10n,
+      when: '-',
+    );
     final bytes = await receiptPdf(r, fonts);
     expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
     // Noto Sans has accents, Greek and Cyrillic; emoji are shown as "?" instead of vanishing.

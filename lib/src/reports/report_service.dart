@@ -23,9 +23,9 @@ class ReportPeriod {
     return switch (range) {
       ReportRange.day => ReportPeriod._(range, d, DateTime(d.year, d.month, d.day + 1)),
       ReportRange.week => () {
-          final monday = DateTime(d.year, d.month, d.day - (d.weekday - DateTime.monday));
-          return ReportPeriod._(range, monday, DateTime(monday.year, monday.month, monday.day + 7));
-        }(),
+        final monday = DateTime(d.year, d.month, d.day - (d.weekday - DateTime.monday));
+        return ReportPeriod._(range, monday, DateTime(monday.year, monday.month, monday.day + 7));
+      }(),
       ReportRange.month => ReportPeriod._(range, DateTime(d.year, d.month), DateTime(d.year, d.month + 1)),
     };
   }
@@ -39,24 +39,23 @@ class ReportPeriod {
 
   /// The period [steps] before (negative) or after (positive) this one.
   ReportPeriod shift(int steps) => switch (range) {
-        ReportRange.day => ReportPeriod.containing(range, DateTime(from.year, from.month, from.day + steps)),
-        ReportRange.week => ReportPeriod.containing(range, DateTime(from.year, from.month, from.day + 7 * steps)),
-        ReportRange.month => ReportPeriod.containing(range, DateTime(from.year, from.month + steps)),
-      };
+    ReportRange.day => ReportPeriod.containing(range, DateTime(from.year, from.month, from.day + steps)),
+    ReportRange.week => ReportPeriod.containing(range, DateTime(from.year, from.month, from.day + 7 * steps)),
+    ReportRange.month => ReportPeriod.containing(range, DateTime(from.year, from.month + steps)),
+  };
 
   bool contains(DateTime t) => !t.isBefore(from) && t.isBefore(to);
 
   /// How many points the trend chart has: hours of a day, or days of a week/month.
   int get bucketCount => switch (range) {
-        ReportRange.day => 24,
-        ReportRange.week => 7,
-        ReportRange.month => DateTime(from.year, from.month + 1, 0).day,
-      };
+    ReportRange.day => 24,
+    ReportRange.week => 7,
+    ReportRange.month => DateTime(from.year, from.month + 1, 0).day,
+  };
 
   /// Which trend point [t] falls in (the hour for a day, else the day number from 0).
-  int bucketOf(DateTime t) => range == ReportRange.day
-      ? t.hour
-      : (DateTime(t.year, t.month, t.day).difference(from).inHours / 24).round();
+  int bucketOf(DateTime t) =>
+      range == ReportRange.day ? t.hour : (DateTime(t.year, t.month, t.day).difference(from).inHours / 24).round();
 
   @override
   bool operator ==(Object other) => other is ReportPeriod && other.range == range && other.from == from;
@@ -80,6 +79,12 @@ typedef ProfitSummary = ({Money netSales, Money cost, int coveredLines, int allL
 
 /// One line of the best-sellers list.
 typedef ProductTotal = ({int productId, String name, String unit, Quantity quantity, Money total});
+
+/// How a custom report groups its paid sales.
+enum CustomGroup { product, category, cashier, payment, day }
+
+/// One line of a custom report. [quantity] and [unit] only for products.
+typedef CustomRow = ({String? label, String? unit, int sales, Quantity? quantity, Money total});
 
 /// Everything on the Reports screen for one period.
 ///
@@ -144,7 +149,8 @@ class SalesReport {
   final int previousSaleCount;
 
   /// Change against the previous period as a fraction (0.12 = +12%); null when there is nothing to compare.
-  double? get totalChange => previousTotal.cents == 0 ? null : (total.cents - previousTotal.cents) / previousTotal.cents;
+  double? get totalChange =>
+      previousTotal.cents == 0 ? null : (total.cents - previousTotal.cents) / previousTotal.cents;
   double? get countChange => previousSaleCount == 0 ? null : (saleCount - previousSaleCount) / previousSaleCount;
 
   bool get isEmpty => saleCount == 0 && cancelledCount == 0 && awaitingCount == 0;
@@ -193,11 +199,12 @@ class ReportService {
     final count = s.id.count();
     final total = s.totalCents.sum();
     final vat = s.vatCents.sum();
-    final perStatus = await (_db.selectOnly(s)
-          ..addColumns([s.status, count, total, vat])
-          ..where(inPeriod)
-          ..groupBy([s.status]))
-        .get();
+    final perStatus =
+        await (_db.selectOnly(s)
+              ..addColumns([s.status, count, total, vat])
+              ..where(inPeriod)
+              ..groupBy([s.status]))
+            .get();
     final byStatus = {
       for (final r in perStatus)
         SaleStatus.values.byName(r.read(s.status)!): (
@@ -211,23 +218,26 @@ class ReportService {
     // 2. Paid takings per payment method.
     final p = _db.payments;
     final amount = p.amountCents.sum();
-    final perMethod = await (_db.selectOnly(p).join([innerJoin(s, s.id.equalsExp(p.saleId), useColumns: false)])
-          ..addColumns([p.method, amount])
-          ..where(paid)
-          ..groupBy([p.method]))
-        .get();
+    final perMethod =
+        await (_db.selectOnly(p).join([innerJoin(s, s.id.equalsExp(p.saleId), useColumns: false)])
+              ..addColumns([p.method, amount])
+              ..where(paid)
+              ..groupBy([p.method]))
+            .get();
 
     // 3. Per cashier: paid and refunded (= later cancelled) sales by status.
     final u = _db.users;
-    final perCashier = await (_db.selectOnly(s).join([innerJoin(u, u.id.equalsExp(s.userId), useColumns: false)])
-          ..addColumns([u.id, u.name, s.status, count, total])
-          ..where(inPeriod & s.status.isIn([SaleStatus.paid.name, SaleStatus.cancelled.name]))
-          ..groupBy([u.id, u.name, s.status]))
-        .get();
+    final perCashier =
+        await (_db.selectOnly(s).join([innerJoin(u, u.id.equalsExp(s.userId), useColumns: false)])
+              ..addColumns([u.id, u.name, s.status, count, total])
+              ..where(inPeriod & s.status.isIn([SaleStatus.paid.name, SaleStatus.cancelled.name]))
+              ..groupBy([u.id, u.name, s.status]))
+            .get();
     final cashiers = <int, CashierTotal>{};
     for (final r in perCashier) {
       final id = r.read(u.id)!;
-      final c = cashiers[id] ??
+      final c =
+          cashiers[id] ??
           (userId: id, name: r.read(u.name)!, saleCount: 0, total: Money.zero, refundCount: 0, refundTotal: Money.zero);
       final n = r.read(count) ?? 0;
       final sum = Money.cents(r.read(total) ?? 0);
@@ -236,7 +246,9 @@ class ReportService {
           : (userId: id, name: c.name, saleCount: c.saleCount, total: c.total, refundCount: n, refundTotal: sum);
     }
     final byCashier = cashiers.values.toList()
-      ..sort((a, b) => b.total.cents != a.total.cents ? b.total.cents.compareTo(a.total.cents) : a.name.compareTo(b.name));
+      ..sort(
+        (a, b) => b.total.cents != a.total.cents ? b.total.cents.compareTo(a.total.cents) : a.name.compareTo(b.name),
+      );
 
     // 4. Best sellers by takings. The product's *current* name is shown, so a
     //    renamed product appears once instead of under every old name.
@@ -244,29 +256,32 @@ class ReportService {
     final pr = _db.products;
     final qty = l.qtyMilli.sum();
     final lineTotal = l.lineTotalCents.sum();
-    final perProduct = await (_db.selectOnly(l).join([
-      innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false),
-      innerJoin(pr, pr.id.equalsExp(l.productId), useColumns: false),
-    ])
-          ..addColumns([pr.id, pr.name, pr.unit, qty, lineTotal])
-          ..where(paid)
-          ..groupBy([pr.id, pr.name, pr.unit])
-          ..orderBy([OrderingTerm.desc(lineTotal), OrderingTerm.asc(pr.name)])
-          ..limit(topProductLimit))
-        .get();
+    final perProduct =
+        await (_db.selectOnly(l).join([
+                innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false),
+                innerJoin(pr, pr.id.equalsExp(l.productId), useColumns: false),
+              ])
+              ..addColumns([pr.id, pr.name, pr.unit, qty, lineTotal])
+              ..where(paid)
+              ..groupBy([pr.id, pr.name, pr.unit])
+              ..orderBy([OrderingTerm.desc(lineTotal), OrderingTerm.asc(pr.name)])
+              ..limit(topProductLimit))
+            .get();
 
     // 4b. Gross profit on lines that carry a cost (see [ProfitSummary]).
     final lineNet = (l.lineTotalCents - l.vatCents).sum();
     final lineCostMilli = (l.unitCostCents * l.qtyMilli).sum();
     final lineCount = l.id.count();
-    final costed = await (_db.selectOnly(l).join([innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false)])
-          ..addColumns([lineNet, lineCostMilli, lineCount])
-          ..where(paid & l.unitCostCents.isNotNull()))
-        .getSingle();
-    final allLines = await (_db.selectOnly(l).join([innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false)])
-          ..addColumns([lineCount])
-          ..where(paid))
-        .getSingle();
+    final costed =
+        await (_db.selectOnly(l).join([innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false)])
+              ..addColumns([lineNet, lineCostMilli, lineCount])
+              ..where(paid & l.unitCostCents.isNotNull()))
+            .getSingle();
+    final allLines =
+        await (_db.selectOnly(l).join([innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false)])
+              ..addColumns([lineCount])
+              ..where(paid))
+            .getSingle();
     final covered = costed.read(lineCount) ?? 0;
     final ProfitSummary? profit = covered == 0
         ? null
@@ -281,10 +296,11 @@ class ReportService {
     // 5. Trend and busy hours. These need each sale's local time, so the paid
     //    sales' (time, total) pairs are read and bucketed here: two small columns,
     //    a few thousand rows at most for a month.
-    final times = await (_db.selectOnly(s)
-          ..addColumns([s.createdAt, s.totalCents])
-          ..where(paid))
-        .get();
+    final times =
+        await (_db.selectOnly(s)
+              ..addColumns([s.createdAt, s.totalCents])
+              ..where(paid))
+            .get();
     final trend = List.filled(period.bucketCount, 0);
     final busy = List.generate(7, (_) => List.filled(24, 0));
     for (final r in times) {
@@ -296,12 +312,15 @@ class ReportService {
 
     // 6. The period before, for comparison.
     final before = period.shift(-1);
-    final prev = await (_db.selectOnly(s)
-          ..addColumns([count, total])
-          ..where(s.createdAt.isBiggerOrEqualValue(before.from) &
-              s.createdAt.isSmallerThanValue(before.to) &
-              s.status.equalsValue(SaleStatus.paid)))
-        .getSingle();
+    final prev =
+        await (_db.selectOnly(s)
+              ..addColumns([count, total])
+              ..where(
+                s.createdAt.isBiggerOrEqualValue(before.from) &
+                    s.createdAt.isSmallerThanValue(before.to) &
+                    s.status.equalsValue(SaleStatus.paid),
+              ))
+            .getSingle();
 
     return SalesReport(
       period: period,
@@ -318,8 +337,7 @@ class ReportService {
       cancelledTotal: byStatus[SaleStatus.cancelled]?.total ?? Money.zero,
       awaitingCount: byStatus[SaleStatus.awaitingPayment]?.count ?? 0,
       byMethod: {
-        for (final r in perMethod)
-          PaymentMethod.values.byName(r.read(p.method)!): Money.cents(r.read(amount) ?? 0),
+        for (final r in perMethod) PaymentMethod.values.byName(r.read(p.method)!): Money.cents(r.read(amount) ?? 0),
       },
       topProducts: [
         for (final r in perProduct)
@@ -332,6 +350,135 @@ class ReportService {
           ),
       ],
     );
+  }
+
+  /// A custom report: paid sales from [from] (inclusive) to [to] (exclusive),
+  /// grouped by [group], biggest total first (by day: oldest first).
+  ///
+  /// [CustomRow.label] is the product, category, cashier or payment method name,
+  /// or the day as yyyy-mm-dd; null = no category.
+  Future<List<CustomRow>> customReport(
+    Session actor, {
+    required DateTime from,
+    required DateTime to,
+    required CustomGroup group,
+  }) async {
+    _require(actor);
+    if (!to.isAfter(from)) return const [];
+    final s = _db.sales;
+    final paid =
+        s.createdAt.isBiggerOrEqualValue(from) &
+        s.createdAt.isSmallerThanValue(to) &
+        s.status.equalsValue(SaleStatus.paid);
+    final l = _db.saleLines;
+    final pr = _db.products;
+    final sales = l.saleId.count(distinct: true);
+    final qty = l.qtyMilli.sum();
+    final lineTotal = l.lineTotalCents.sum();
+    final linesQuery = _db.selectOnly(l).join([
+      innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false),
+      innerJoin(pr, pr.id.equalsExp(l.productId), useColumns: false),
+    ]);
+
+    switch (group) {
+      case CustomGroup.product:
+        final rows =
+            await (linesQuery
+                  ..addColumns([pr.name, pr.unit, sales, qty, lineTotal])
+                  ..where(paid)
+                  ..groupBy([pr.id, pr.name, pr.unit])
+                  ..orderBy([OrderingTerm.desc(lineTotal), OrderingTerm.asc(pr.name)]))
+                .get();
+        return [
+          for (final r in rows)
+            (
+              label: r.read(pr.name),
+              unit: r.read(pr.unit),
+              sales: r.read(sales) ?? 0,
+              quantity: Quantity.milli(r.read(qty) ?? 0),
+              total: Money.cents(r.read(lineTotal) ?? 0),
+            ),
+        ];
+      case CustomGroup.category:
+        final rows =
+            await (linesQuery
+                  ..addColumns([pr.category, sales, lineTotal])
+                  ..where(paid)
+                  ..groupBy([pr.category])
+                  ..orderBy([OrderingTerm.desc(lineTotal)]))
+                .get();
+        return [
+          for (final r in rows)
+            (
+              label: r.read(pr.category),
+              unit: null,
+              sales: r.read(sales) ?? 0,
+              quantity: null,
+              total: Money.cents(r.read(lineTotal) ?? 0),
+            ),
+        ];
+      case CustomGroup.cashier:
+        final u = _db.users;
+        final count = s.id.count();
+        final total = s.totalCents.sum();
+        final rows =
+            await (_db.selectOnly(s).join([innerJoin(u, u.id.equalsExp(s.userId), useColumns: false)])
+                  ..addColumns([u.name, count, total])
+                  ..where(paid)
+                  ..groupBy([u.id, u.name])
+                  ..orderBy([OrderingTerm.desc(total)]))
+                .get();
+        return [
+          for (final r in rows)
+            (
+              label: r.read(u.name),
+              unit: null,
+              sales: r.read(count) ?? 0,
+              quantity: null,
+              total: Money.cents(r.read(total) ?? 0),
+            ),
+        ];
+      case CustomGroup.payment:
+        final p = _db.payments;
+        final count = p.saleId.count(distinct: true);
+        final amount = p.amountCents.sum();
+        final rows =
+            await (_db.selectOnly(p).join([innerJoin(s, s.id.equalsExp(p.saleId), useColumns: false)])
+                  ..addColumns([p.method, count, amount])
+                  ..where(paid)
+                  ..groupBy([p.method])
+                  ..orderBy([OrderingTerm.desc(amount)]))
+                .get();
+        return [
+          for (final r in rows)
+            (
+              label: r.read(p.method),
+              unit: null,
+              sales: r.read(count) ?? 0,
+              quantity: null,
+              total: Money.cents(r.read(amount) ?? 0),
+            ),
+        ];
+      case CustomGroup.day:
+        // Local calendar days, so bucketed here (as the trend chart does).
+        final rows =
+            await (_db.selectOnly(s)
+                  ..addColumns([s.createdAt, s.totalCents])
+                  ..where(paid))
+                .get();
+        final perDay = <String, (int, int)>{};
+        for (final r in rows) {
+          final at = r.read(s.createdAt)!.toLocal();
+          final key = '${at.year}-${at.month.toString().padLeft(2, '0')}-${at.day.toString().padLeft(2, '0')}';
+          final (n, sum) = perDay[key] ?? (0, 0);
+          perDay[key] = (n + 1, sum + r.read(s.totalCents)!);
+        }
+        final days = perDay.keys.toList()..sort();
+        return [
+          for (final d in days)
+            (label: d, unit: null, sales: perDay[d]!.$1, quantity: null, total: Money.cents(perDay[d]!.$2)),
+        ];
+    }
   }
 
   static void _require(Session actor) {

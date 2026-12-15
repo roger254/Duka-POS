@@ -10,6 +10,7 @@ import 'auth/session.dart';
 import 'backup/backup_screen.dart';
 import 'data/database.dart';
 import 'home/home_screen.dart';
+import 'intro/intro_screen.dart';
 import 'sales/sell_screen.dart';
 import 'shop/branding_widgets.dart';
 import 'shop/setup_wizard.dart';
@@ -98,7 +99,12 @@ class AppGate extends ConsumerWidget {
           data: (settings) {
             if (settings == null) return const SetupWizard();
             final session = ref.watch(sessionProvider);
-            return session == null ? LoginScreen(settings: settings) : HomeScreen(settings: settings);
+            if (session != null) return HomeScreen(settings: settings);
+            // The feature tour, once per app start (switch off in Shop settings).
+            if (settings.showIntro && !ref.watch(introDoneProvider)) {
+              return IntroScreen(settings: settings, onDone: ref.read(introDoneProvider.notifier).done);
+            }
+            return LoginScreen(settings: settings);
           },
         );
   }

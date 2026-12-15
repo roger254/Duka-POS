@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Dashboard, tour and custom reports** (database schema v9: `shop_settings.brand_background`, `show_intro`,
+  `dashboard_layout`):
+  - **Dashboard** for owners and managers (their new start page): welcome banner, today's figures (takings,
+    sales, average, profit), shortcuts to every allowed screen, and cards for the takings chart, latest sales,
+    low stock, best sellers, stock in and out, and payment methods.
+  - **Customise the dashboard** (Dashboard → Customise, or Shop settings → Dashboard): switch cards on or off
+    and drag them into any order. Saved for the whole shop.
+  - **Custom report** (Reports → Custom report): any date range (or today / this week / this month / last 30
+    days), grouped by product, category, cashier, payment method or day. *Copy as CSV* to paste into a spreadsheet.
+  - **Welcome tour** before the login screen when the app starts: six features slide past with small
+    animations; *Get started* or *Skip* goes to login. Can be switched off in Shop settings → Login screen.
+  - **Login picture**: Shop settings → Login screen → *Choose picture* puts a photo behind the welcome panel
+    (and the tour), tinted in the shop colour so the text stays readable. Shrunk to 1280 px before saving.
+  - Dark mode uses soft slate-navy layers instead of near-black, with cards clearly lighter than the page.
 - **Admin look** (no schema change):
   - Light grey-blue background, white cards with thin borders, a flat white sidebar with uppercase section
     labels and an accent bar on the selected item. One header bar per screen: bold title on the left; Hub dot,

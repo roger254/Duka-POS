@@ -12,6 +12,7 @@ import 'package:duka_pos/src/data/database.dart';
 import 'package:duka_pos/src/data/database_provider.dart';
 import 'package:duka_pos/src/hub/hub_client.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
+import 'package:duka_pos/src/intro/intro_screen.dart';
 import 'package:duka_pos/src/sales/receipt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,10 +36,13 @@ Widget buildTestApp(
   HubConfigStore? hubStore,
   HubClient? hubClient,
   Directory? backupFolder,
+  bool skipIntro = true,
 }) {
   return ProviderScope(
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
+      // Skip the feature tour (it has its own test).
+      if (skipIntro) introDoneProvider.overrideWith(IntroAlreadyDone.new),
       pinHasherProvider.overrideWithValue(const FakePinHasher()),
       appVersionProvider.overrideWithValue('9.9.9-test'),
       receiptSharerProvider.overrideWithValue(sharer ?? FakeReceiptSharer()),
@@ -65,6 +69,8 @@ Future<void> pumpApp(
   HubConfigStore? hubStore,
   HubClient? hubClient,
   Directory? backupFolder,
+  bool skipIntro = true,
+  bool settle = true,
 }) async {
   // Narrower than kRailBreakpoint (840): phone layout, screens open on top with a back
   // button. Wide-window (sidebar) tests set their own size.
@@ -79,9 +85,11 @@ Future<void> pumpApp(
       hubStore: hubStore,
       hubClient: hubClient,
       backupFolder: backupFolder,
+      skipIntro: skipIntro,
     ),
   );
-  await tester.pumpAndSettle();
+  // The welcome tour keeps moving, so it never "settles".
+  settle ? await tester.pumpAndSettle() : await tester.pump();
 }
 
 /// Owner "Amina" (PIN 2580), cashier "Brian" (PIN 1357), storekeeper "Wanjiru" (PIN 1470).

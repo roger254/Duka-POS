@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 /// colour (logo, name, greeting) and the form. Wide screens put them side by
 /// side; phones show a shorter panel on top. The form fades up on first show.
 class AuthLayout extends StatelessWidget {
-  const AuthLayout({super.key, required this.brand, required this.child, this.footer, this.watermark});
+  const AuthLayout({super.key, required this.brand, required this.child, this.footer, this.watermark, this.background});
+
+  /// Optional picture filling the panel (Shop settings), under a shop-colour tint.
+  final Uint8List? background;
 
   /// Content of the coloured panel (white text reads on it).
   final Widget brand;
@@ -38,7 +41,7 @@ class AuthLayout extends StatelessWidget {
               children: [
                 Expanded(
                   flex: 5,
-                  child: _BrandPanel(wide: true, watermark: watermark, child: brand),
+                  child: _BrandPanel(wide: true, watermark: watermark, background: background, child: brand),
                 ),
                 Expanded(
                   flex: 6,
@@ -56,7 +59,7 @@ class AuthLayout extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _BrandPanel(wide: false, child: brand),
+                _BrandPanel(wide: false, background: background, child: brand),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
                   child: Center(
@@ -74,10 +77,11 @@ class AuthLayout extends StatelessWidget {
 
 /// Gradient panel in the shop colour with two soft circles for depth.
 class _BrandPanel extends StatelessWidget {
-  const _BrandPanel({required this.wide, required this.child, this.watermark});
+  const _BrandPanel({required this.wide, required this.child, this.watermark, this.background});
   final bool wide;
   final Widget child;
   final Uint8List? watermark;
+  final Uint8List? background;
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +97,28 @@ class _BrandPanel extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
+          if (background case final picture?) ...[
+            Positioned.fill(
+              child: Image.memory(
+                picture,
+                key: const Key('brand-background'),
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              ),
+            ),
+            // Shop-colour tint so the white text stays readable on any picture.
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [primary.withValues(alpha: 0.45), deep.withValues(alpha: 0.85)],
+                  ),
+                ),
+              ),
+            ),
+          ],
           Positioned(right: -60, top: -60, child: _Circle(size: 220)),
           Positioned(left: -40, bottom: -80, child: _Circle(size: 180)),
           if (watermark case final logo?)

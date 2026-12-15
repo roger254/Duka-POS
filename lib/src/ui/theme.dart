@@ -59,18 +59,20 @@ ThemeData _buildShopTheme(int seedArgb, Brightness brightness) {
     dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
   );
 
-  // Dark: near-black layers. Light: warm off-white page with white cards.
-  // Each layer gets a touch of the shop colour mixed in.
+  // Dark: soft slate-navy layers (not pure black), cards clearly lighter than
+  // the page. Light: cool grey-blue page with white cards.
+  // Each dark layer gets a touch of the shop colour mixed in.
   Color tinted(int greyArgb, double amount) => Color.alphaBlend(seed.withValues(alpha: amount), Color(greyArgb));
   final scheme = dark
       ? base.copyWith(
-          surface: tinted(0xFF07090A, 0.05),
-          surfaceContainerLowest: tinted(0xFF050607, 0.04),
-          surfaceContainerLow: tinted(0xFF0D1110, 0.06),
-          surfaceContainer: tinted(0xFF111614, 0.07),
-          surfaceContainerHigh: tinted(0xFF161C1A, 0.08),
-          surfaceContainerHighest: tinted(0xFF1C2421, 0.09),
-          outlineVariant: Colors.white.withValues(alpha: 0.08),
+          surface: tinted(0xFF151B26, 0.05),
+          surfaceContainerLowest: tinted(0xFF10151E, 0.04),
+          surfaceContainerLow: tinted(0xFF1A212D, 0.05),
+          surfaceContainer: tinted(0xFF1E2633, 0.06),
+          surfaceContainerHigh: tinted(0xFF252E3D, 0.07),
+          surfaceContainerHighest: tinted(0xFF2C3647, 0.08),
+          outlineVariant: Colors.white.withValues(alpha: 0.09),
+          onSurfaceVariant: const Color(0xFFA3ADBD),
         )
       // Light "admin" look: cool grey-blue page, plain white cards and bars, thin grey lines.
       : base.copyWith(

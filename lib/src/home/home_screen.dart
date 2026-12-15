@@ -9,6 +9,7 @@ import '../auth/session.dart';
 import '../auth/staff_screen.dart';
 import '../backup/backup_screen.dart';
 import '../core/money.dart';
+import '../dashboard/dashboard_screen.dart';
 import '../data/database.dart';
 import '../hub/hub_status.dart';
 import '../inventory/inventory_widgets.dart';
@@ -41,6 +42,13 @@ class _Tile {
 // `(l) => l.tileSell` is a small function (a lambda), so the title is looked up
 // in the current language each time the screen is drawn.
 final List<_Tile> _tiles = [
+  _Tile(
+    'dashboard',
+    (l) => l.tileDashboard,
+    Icons.space_dashboard_outlined,
+    Permission.viewReports,
+    open: DashboardScreen.new,
+  ),
   _Tile('sell', (l) => l.tileSell, Icons.point_of_sale, Permission.sell, open: SellScreen.new),
   _Tile('sales', (l) => l.tileSales, Icons.receipt_long_outlined, Permission.sell, open: SalesScreen.new),
   _Tile(
@@ -245,6 +253,21 @@ class _GridHome extends StatelessWidget {
   static void _push(BuildContext context, Widget screen) =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
+  /// Opens [t] on top of home. Shortcuts inside it (e.g. on the Dashboard) can
+  /// open other allowed screens the same way.
+  void _openTile(BuildContext context, _Tile t) {
+    void open(String id) {
+      final next = tiles.where((x) => x.id == id).firstOrNull;
+      if (next != null && context.mounted) _openTile(context, next);
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ShellScope(open: open, child: t.open()),
+      ),
+    );
+  }
+
   Widget _tileCard(BuildContext context, _Tile t) {
     final scheme = Theme.of(context).colorScheme;
     final title = t.title(context.l10n);
@@ -252,7 +275,7 @@ class _GridHome extends StatelessWidget {
       child: InkWell(
         key: Key('tile-${t.id}'),
         borderRadius: BorderRadius.circular(kCardRadius),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => t.open())),
+        onTap: () => _openTile(context, t),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -298,7 +321,7 @@ class _RailShellState extends State<_RailShell> {
   _Tile get _selected {
     final tiles = widget.tiles;
     return tiles.where((t) => t.id == _selectedId).firstOrNull ??
-        tiles.where((t) => t.id == 'reports').firstOrNull ??
+        tiles.where((t) => t.id == 'dashboard').firstOrNull ??
         tiles.first;
   }
 

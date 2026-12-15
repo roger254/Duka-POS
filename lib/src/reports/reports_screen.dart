@@ -19,6 +19,7 @@ import '../ui/common.dart';
 import '../ui/labels.dart';
 import '../ui/shell_scope.dart';
 import '../ui/theme.dart';
+import 'custom_report_screen.dart';
 import 'report_service.dart';
 
 final reportServiceProvider = Provider<ReportService>((ref) => ReportService(ref.watch(appDatabaseProvider)));
@@ -33,13 +34,13 @@ final salesReportProvider = StreamProvider.autoDispose.family<SalesReport, Repor
 });
 
 /// The period's newest sales (own only, unless the user may see everyone's).
-final _latestSalesProvider = StreamProvider.autoDispose.family<List<SaleSummary>, ReportPeriod>((ref, period) {
+final latestSalesProvider = StreamProvider.autoDispose.family<List<SaleSummary>, ReportPeriod>((ref, period) {
   final session = ref.watch(sessionProvider);
   if (session == null) return const Stream.empty();
   return ref.watch(salesServiceProvider).watchSales(session, from: period.from, to: period.to);
 });
 
-final _recentMovesProvider = StreamProvider.autoDispose<List<(LedgerEntry, Product)>>(
+final recentMovesProvider = StreamProvider.autoDispose<List<(LedgerEntry, Product)>>(
   (ref) => ref.watch(inventoryServiceProvider).watchRecentMovements(),
 );
 
@@ -72,12 +73,22 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final report = ref.watch(salesReportProvider(_period));
 
     return Scaffold(
-      appBar: DukaAppBar(title: l10n.tileReports),
+      appBar: DukaAppBar(
+        title: l10n.tileReports,
+        actions: [
+          TextButton.icon(
+            key: const Key('report-custom'),
+            icon: const Icon(Icons.tune),
+            label: Text(l10n.customReportTitle),
+            onPressed: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CustomReportScreen())),
+          ),
+        ],
+      ),
       body: FormWidth(
         maxWidth: 1180,
         child: Column(
           children: [
-            const _Welcome(),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Wrap(
@@ -147,7 +158,7 @@ class _ReportBody extends ConsumerWidget {
         : const <ProductView>[];
 
     final tiles = [
-      _StatTile(
+      StatTile(
         'report-total',
         l10n.reportTotalSales,
         r.total.format(),
@@ -156,7 +167,7 @@ class _ReportBody extends ConsumerWidget {
         change: r.totalChange,
         spark: r.trend,
       ),
-      _StatTile(
+      StatTile(
         'report-count',
         l10n.reportSaleCount,
         '${r.saleCount}',
@@ -164,14 +175,14 @@ class _ReportBody extends ConsumerWidget {
         tint: const Color(0xFF6366F1),
         change: r.countChange,
       ),
-      _StatTile(
+      StatTile(
         'report-average',
         l10n.reportAverageSale,
         r.averageSale.format(),
         icon: Icons.shopping_basket_outlined,
         tint: const Color(0xFFF59E0B),
       ),
-      _StatTile(
+      StatTile(
         'report-vat',
         l10n.reportVat,
         r.vat.format(),
@@ -180,7 +191,7 @@ class _ReportBody extends ConsumerWidget {
         detail: '${l10n.reportNetOfVat}: ${r.netOfVat.format()}',
       ),
       if (r.saleCount > 0)
-        _StatTile(
+        StatTile(
           'report-profit',
           l10n.reportProfit,
           r.grossProfit?.format() ?? '—',
@@ -197,28 +208,28 @@ class _ReportBody extends ConsumerWidget {
     ];
     final cards = <Widget>[
       if (r.saleCount > 0)
-        _Panel(
+        ReportPanel(
           title: l10n.reportTrend,
-          child: _TrendChart(report: r),
+          child: TrendChart(report: r),
         ),
       if (r.byMethod.isNotEmpty)
-        _Panel(
+        ReportPanel(
           title: l10n.reportByMethod,
-          child: _Bars([
+          child: ReportBars([
             for (final m in PaymentMethod.values)
               if (r.byMethod[m] case final amount?)
                 (id: 'report-method-${m.name}', label: _methodName(l10n, m), value: amount, detail: null),
           ]),
         ),
       if (r.range != ReportRange.day && r.saleCount > 0)
-        _Panel(
+        ReportPanel(
           title: l10n.reportBusyHours,
           child: _BusyHours(counts: r.busyHours),
         ),
       if (r.byCashier.isNotEmpty)
-        _Panel(
+        ReportPanel(
           title: l10n.reportByCashier,
-          child: _Bars([
+          child: ReportBars([
             for (final c in r.byCashier)
               (
                 id: 'report-cashier-${c.userId}',
@@ -232,12 +243,12 @@ class _ReportBody extends ConsumerWidget {
           ]),
         ),
       if (low.isNotEmpty)
-        _Panel(
+        ReportPanel(
           title: l10n.reportLowStock,
           child: Column(
             children: [
               for (final p in low.take(8))
-                _Row(
+                ReportRow(
                   'report-low-${p.product.id}',
                   p.product.name,
                   l10n.reportStockLeft('${p.onHand.format()} ${p.product.unit}'),
@@ -318,8 +329,8 @@ class _ReportBody extends ConsumerWidget {
                 child: Column(
                   children: [
                     if (r.cancelledCount > 0)
-                      _Row('report-cancelled', l10n.reportCancelled(r.cancelledCount), r.cancelledTotal.format()),
-                    if (r.awaitingCount > 0) _Row('report-awaiting', l10n.reportAwaiting, '${r.awaitingCount}'),
+                      ReportRow('report-cancelled', l10n.reportCancelled(r.cancelledCount), r.cancelledTotal.format()),
+                    if (r.awaitingCount > 0) ReportRow('report-awaiting', l10n.reportAwaiting, '${r.awaitingCount}'),
                   ],
                 ),
               ),
@@ -341,25 +352,25 @@ class _ReportBody extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final material = MaterialLocalizations.of(context);
     final r = report;
-    final sales = ref.watch(_latestSalesProvider(r.period)).value ?? const <SaleSummary>[];
-    final moves = canSeeStock ? ref.watch(_recentMovesProvider).value ?? const [] : const <(LedgerEntry, Product)>[];
+    final sales = ref.watch(latestSalesProvider(r.period)).value ?? const <SaleSummary>[];
+    final moves = canSeeStock ? ref.watch(recentMovesProvider).value ?? const [] : const <(LedgerEntry, Product)>[];
     String time(DateTime t) => material.formatTimeOfDay(TimeOfDay.fromDateTime(t));
 
     return [
       if (sales.isNotEmpty)
-        _Panel(
+        ReportPanel(
           key: const Key('report-latest-sales'),
           title: l10n.reportLatestSales,
           child: Column(
             children: [
               for (final s in sales.take(6))
-                _Row(
+                ReportRow(
                   'report-sale-${s.sale.id}',
                   l10n.saleNumber(s.sale.id),
                   Money.cents(s.sale.totalCents).format(),
                   detail: time(s.sale.createdAt.toLocal()),
                   chip: switch (s.sale.status) {
-                    SaleStatus.paid => StatusChip(text: l10n.salePaidBadge, color: _upColour(scheme)),
+                    SaleStatus.paid => StatusChip(text: l10n.salePaidBadge, color: upColour(scheme)),
                     SaleStatus.cancelled => StatusChip(text: l10n.saleCancelledBadge, color: scheme.error),
                     _ => StatusChip(text: l10n.saleAwaitingPaymentBadge),
                   },
@@ -368,12 +379,12 @@ class _ReportBody extends ConsumerWidget {
           ),
         ),
       if (r.topProducts.isNotEmpty)
-        _Panel(
+        ReportPanel(
           title: l10n.reportBestSellers,
           child: Column(
             children: [
               for (final (i, p) in r.topProducts.indexed)
-                _Row(
+                ReportRow(
                   'report-product-${p.productId}',
                   '${i + 1}. ${p.name}',
                   p.total.format(),
@@ -384,20 +395,20 @@ class _ReportBody extends ConsumerWidget {
           ),
         ),
       if (moves.isNotEmpty)
-        _Panel(
+        ReportPanel(
           key: const Key('report-stock-moves'),
           title: l10n.reportStockMoves,
           child: Column(
             children: [
               for (final (e, p) in moves)
-                _Row(
+                ReportRow(
                   'report-move-${e.id}',
                   p.name,
                   '${e.qtyDeltaMilli > 0 ? '+' : ''}${Quantity.milli(e.qtyDeltaMilli).format()} ${p.unit}',
                   detail: time(e.createdAt.toLocal()),
                   chip: StatusChip(
                     text: l10n.ledgerReason(e.reason),
-                    color: e.qtyDeltaMilli > 0 ? _upColour(scheme) : scheme.error,
+                    color: e.qtyDeltaMilli > 0 ? upColour(scheme) : scheme.error,
                   ),
                 ),
             ],
@@ -418,8 +429,8 @@ extension on SalesReport {
 
 /// "Good morning, Amina" with today's date and, inside the sidebar layout,
 /// shortcuts to the everyday jobs.
-class _Welcome extends ConsumerWidget {
-  const _Welcome();
+class WelcomeBanner extends ConsumerWidget {
+  const WelcomeBanner({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -639,8 +650,8 @@ class _StaggerState extends State<_Stagger> with SingleTickerProviderStateMixin 
 }
 
 /// A rounded card with a small title.
-class _Panel extends StatelessWidget {
-  const _Panel({super.key, required this.title, required this.child});
+class ReportPanel extends StatelessWidget {
+  const ReportPanel({super.key, required this.title, required this.child});
   final String title;
   final Widget child;
 
@@ -662,11 +673,12 @@ class _Panel extends StatelessWidget {
 }
 
 /// One headline figure, with an optional change badge and sparkline.
-class _StatTile extends StatelessWidget {
-  const _StatTile(
+class StatTile extends StatelessWidget {
+  const StatTile(
     this.id,
     this.label,
     this.value, {
+    super.key,
     required this.icon,
     required this.tint,
     this.change,
@@ -734,7 +746,7 @@ class _StatTile extends StatelessWidget {
   }
 }
 
-Color _upColour(ColorScheme s) => s.brightness == Brightness.dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+Color upColour(ColorScheme s) => s.brightness == Brightness.dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
 
 /// Small round arrow in the stat card's corner.
 class _ArrowBadge extends StatelessWidget {
@@ -744,7 +756,7 @@ class _ArrowBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final colour = up ? _upColour(scheme) : scheme.error;
+    final colour = up ? upColour(scheme) : scheme.error;
     return Container(
       width: 28,
       height: 28,
@@ -763,7 +775,7 @@ class _ChangeBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final up = change >= 0;
-    final colour = up ? _upColour(scheme) : scheme.error;
+    final colour = up ? upColour(scheme) : scheme.error;
     final pct = '${up ? '+' : '−'}${(change.abs() * 100).round()}%';
     return Tooltip(
       message: context.l10n.reportVsBefore,
@@ -841,8 +853,8 @@ class _Sparkline extends StatelessWidget {
 }
 
 /// Takings per hour (a day) or per day (a week or month), with a hover/touch tooltip.
-class _TrendChart extends StatelessWidget {
-  const _TrendChart({required this.report});
+class TrendChart extends StatelessWidget {
+  const TrendChart({super.key, required this.report});
   final SalesReport report;
 
   String _xLabel(BuildContext context, int i, {bool long = false}) {
@@ -1071,12 +1083,12 @@ class _BusyHours extends StatelessWidget {
   }
 }
 
-typedef _Bar = ({String id, String label, Money value, String? detail});
+typedef ReportBar = ({String id, String label, Money value, String? detail});
 
 /// Horizontal bars, longest first, each labelled with its name and amount.
-class _Bars extends StatelessWidget {
-  const _Bars(this.bars);
-  final List<_Bar> bars;
+class ReportBars extends StatelessWidget {
+  const ReportBars(this.bars, {super.key});
+  final List<ReportBar> bars;
 
   @override
   Widget build(BuildContext context) {
@@ -1132,8 +1144,8 @@ class _Bars extends StatelessWidget {
 }
 
 /// One "label .......... value" line. The value has its own key so tests can read it.
-class _Row extends StatelessWidget {
-  const _Row(this.id, this.label, this.value, {this.detail, this.icon, this.leading, this.chip});
+class ReportRow extends StatelessWidget {
+  const ReportRow(this.id, this.label, this.value, {super.key, this.detail, this.icon, this.leading, this.chip});
   final String id;
   final String label;
   final String value;
