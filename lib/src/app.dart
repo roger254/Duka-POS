@@ -32,10 +32,15 @@ class DukaPosApp extends ConsumerWidget {
     final userLanguage = ref.watch(sessionProvider.select((s) => s?.user.languageCode));
     // Light or dark: the logged-in person's choice; dark when nobody has chosen.
     final userTheme = ref.watch(sessionProvider.select((s) => s?.user.themeChoice));
+    // High contrast: the person's own switch, or the device's accessibility setting
+    // (MaterialApp picks the highContrast themes below by itself in that case).
+    final contrast = ref.watch(sessionProvider.select((s) => s?.user.highContrast)) ?? false;
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-      theme: buildShopTheme(seed, Brightness.light),
-      darkTheme: buildShopTheme(seed, Brightness.dark),
+      theme: buildShopTheme(seed, Brightness.light, contrast),
+      darkTheme: buildShopTheme(seed, Brightness.dark, contrast),
+      highContrastTheme: buildShopTheme(seed, Brightness.light, true),
+      highContrastDarkTheme: buildShopTheme(seed, Brightness.dark, true),
       themeMode: userTheme == ThemeChoice.light ? ThemeMode.light : ThemeMode.dark,
       builder: (context, child) => ThemeSweep(child: child ?? const SizedBox.shrink()),
       locale: userLanguage != null ? Locale(userLanguage) : locale,
@@ -63,21 +68,23 @@ class AppGate extends ConsumerWidget {
       if (previous == null && next != null) unawaited(runDailyBackup(ref));
     });
 
-    return ref.watch(shopSettingsProvider).when(
-      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (e, _) => Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(AppLocalizations.of(context).dbOpenFailed('$e'), textAlign: TextAlign.center),
+    return ref
+        .watch(shopSettingsProvider)
+        .when(
+          loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+          error: (e, _) => Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(AppLocalizations.of(context).dbOpenFailed('$e'), textAlign: TextAlign.center),
+              ),
+            ),
           ),
-        ),
-      ),
-      data: (settings) {
-        if (settings == null) return const SetupWizard();
-        final session = ref.watch(sessionProvider);
-        return session == null ? LoginScreen(settings: settings) : HomeScreen(settings: settings);
-      },
-    );
+          data: (settings) {
+            if (settings == null) return const SetupWizard();
+            final session = ref.watch(sessionProvider);
+            return session == null ? LoginScreen(settings: settings) : HomeScreen(settings: settings);
+          },
+        );
   }
 }

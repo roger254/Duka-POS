@@ -120,5 +120,5 @@ class ThemeColourPicker extends StatelessWidget {
 }
 
 /// Builds the app theme from the shop's chosen colour (see ui/theme.dart). Dark unless [brightness] says otherwise.
-ThemeData buildShopTheme(int seedArgb, [Brightness brightness = Brightness.dark]) =>
-    buildShopThemeFor(seedArgb, brightness);
+ThemeData buildShopTheme(int seedArgb, [Brightness brightness = Brightness.dark, bool highContrast = false]) =>
+    buildShopThemeFor(seedArgb, brightness, highContrast: highContrast);

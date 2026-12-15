@@ -10,6 +10,7 @@ import '../ui/labels.dart';
 import 'inventory_providers.dart';
 import 'inventory_service.dart';
 import 'inventory_widgets.dart';
+import 'product_visuals.dart';
 
 /// How much of everything is in the shop, with a "low stock" filter.
 /// Needs "View stock levels".
@@ -24,6 +25,7 @@ class StockLevelsScreen extends ConsumerStatefulWidget {
 class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
   final _search = TextEditingController();
   late bool _lowOnly = widget.lowOnly;
+  String? _category;
 
   @override
   void dispose() {
@@ -61,50 +63,58 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
                 ],
               ),
             ),
+            CategoryChips(selected: _category, onChanged: (c) => setState(() => _category = c)),
             Expanded(
-              child: list.when(
-                skipLoadingOnReload: true,
-                loading: () => const SkeletonList(),
-                error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
-                data: (items) => items.isEmpty
-                    ? EmptyState(
-                        icon: _lowOnly ? Icons.check_circle_outline : Icons.inventory_2_outlined,
-                        text: _lowOnly ? l10n.stockNothingLow : l10n.stockNoProducts,
-                      )
-                    : ListPanel(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                        itemCount: items.length,
-                        itemBuilder: (_, i) {
-                          final v = items[i];
-                          final warn = v.onHand.isNegative || v.isLow;
-                          return ListTile(
-                            key: Key('stock-${v.product.id}'),
-                            leading: v.isLow
-                                ? InitialsBadge(icon: Icons.warning_amber_rounded, color: scheme.error)
-                                : InitialsBadge(name: v.product.name),
-                            title: Text(v.product.name),
-                            subtitle: v.reorderLevel.isPositive
-                                ? Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(l10n.stockWarnAt('${v.reorderLevel.format()} ${v.product.unit}')),
-                                      const SizedBox(height: 6),
-                                      StockHealthBar(view: v),
-                                    ],
-                                  )
-                                : null,
-                            trailing: Text(
-                              stockText(v),
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w600, color: warn ? scheme.error : null),
-                            ),
-                            onTap: () => Navigator.of(
-                              context,
-                            ).push(MaterialPageRoute<void>(builder: (_) => StockDetailScreen(productId: v.product.id))),
-                          );
-                        },
-                      ),
-              ),
+              child: list
+                  .whenData(
+                    (all) => [
+                      for (final v in all)
+                        if (_category == null || v.product.category == _category) v,
+                    ],
+                  )
+                  .when(
+                    skipLoadingOnReload: true,
+                    loading: () => const SkeletonList(),
+                    error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
+                    data: (items) => items.isEmpty
+                        ? EmptyState(
+                            icon: _lowOnly ? Icons.check_circle_outline : Icons.inventory_2_outlined,
+                            text: _lowOnly ? l10n.stockNothingLow : l10n.stockNoProducts,
+                          )
+                        : ListPanel(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                            itemCount: items.length,
+                            itemBuilder: (_, i) {
+                              final v = items[i];
+                              final warn = v.onHand.isNegative || v.isLow;
+                              return ListTile(
+                                key: Key('stock-${v.product.id}'),
+                                leading: v.isLow
+                                    ? InitialsBadge(icon: Icons.warning_amber_rounded, color: scheme.error)
+                                    : ProductAvatar(view: v),
+                                title: Text(v.product.name),
+                                subtitle: v.reorderLevel.isPositive
+                                    ? Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(l10n.stockWarnAt('${v.reorderLevel.format()} ${v.product.unit}')),
+                                          const SizedBox(height: 6),
+                                          StockHealthBar(view: v),
+                                        ],
+                                      )
+                                    : null,
+                                trailing: Text(
+                                  stockText(v),
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600, color: warn ? scheme.error : null),
+                                ),
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(builder: (_) => StockDetailScreen(productId: v.product.id)),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
             ),
           ],
         ),

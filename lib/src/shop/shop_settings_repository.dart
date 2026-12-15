@@ -89,4 +89,8 @@ const List<(String name, int argb)> kThemeColours = [
   ('Teal', 0xFF00796B),
   ('Charcoal', 0xFF37474F),
   ('Gold', 0xFFF9A825),
+  ('Forest green', 0xFF2E7D32),
+  ('Navy', 0xFF283593),
+  ('Magenta', 0xFFAD1457),
+  ('Coffee brown', 0xFF6D4C41),
 ];

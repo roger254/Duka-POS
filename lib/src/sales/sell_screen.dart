@@ -13,6 +13,7 @@ import '../hub/hub_config.dart';
 import '../inventory/inventory_providers.dart';
 import '../inventory/inventory_service.dart';
 import '../inventory/inventory_widgets.dart';
+import '../inventory/product_visuals.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 import 'receipt_actions.dart';
@@ -38,6 +39,9 @@ class _SellScreenState extends ConsumerState<SellScreen> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
 
+  /// A category chip picked: list that category's products (cleared after adding one).
+  String? _category;
+
   @override
   void dispose() {
     _search.dispose();
@@ -47,7 +51,7 @@ class _SellScreenState extends ConsumerState<SellScreen> {
 
   void _backToScanning() {
     _search.clear();
-    setState(() {});
+    setState(() => _category = null);
     _searchFocus.requestFocus();
   }
 
@@ -207,7 +211,8 @@ class _SellScreenState extends ConsumerState<SellScreen> {
                   ),
                 ),
                 if (text.isEmpty) _QuickPick(onPick: _add),
-                Expanded(child: text.isNotEmpty ? _searchResults(text) : _cartList(cart)),
+                if (text.isEmpty) CategoryChips(selected: _category, onChanged: (c) => setState(() => _category = c)),
+                Expanded(child: text.isNotEmpty || _category != null ? _searchResults(text) : _cartList(cart)),
               ],
             );
             if (wide) {
@@ -303,9 +308,16 @@ class _SellScreenState extends ConsumerState<SellScreen> {
           skipLoadingOnReload: true,
           loading: () => const SkeletonList(rows: 4),
           error: (e, _) => Text(l10n.loadFailed('$e')),
-          data: (list) {
-            if (list.isEmpty) return EmptyState(icon: Icons.search_off, text: l10n.sellNotFound(text));
-            final shown = list.take(30).toList();
+          data: (all) {
+            final list = [
+              for (final v in all)
+                if (_category == null || v.product.category == _category) v,
+            ];
+            if (list.isEmpty) {
+              return EmptyState(icon: Icons.search_off, text: l10n.sellNotFound(text.isEmpty ? _category! : text));
+            }
+            // A whole category can be long; a search is narrowed by what was typed.
+            final shown = list.take(text.isEmpty ? 100 : 30).toList();
             return ListPanel(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               itemCount: shown.length,
@@ -313,7 +325,7 @@ class _SellScreenState extends ConsumerState<SellScreen> {
                 final v = shown[i];
                 return ListTile(
                   key: Key('sell-pick-${v.product.id}'),
-                  leading: InitialsBadge(name: v.product.name),
+                  leading: ProductAvatar(view: v),
                   title: Text(v.product.name),
                   subtitle: Text(l10n.productInStock(stockText(v))),
                   trailing: Text(
@@ -359,7 +371,7 @@ class _SellScreenState extends ConsumerState<SellScreen> {
             ),
             leading: line.exceedsStock
                 ? InitialsBadge(icon: Icons.warning_amber, color: error)
-                : InitialsBadge(name: line.product.product.name),
+                : ProductAvatar(view: line.product),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -734,10 +746,7 @@ class _QuickPick extends ConsumerWidget {
                           children: [
                             Row(
                               children: [
-                                SizedBox.square(
-                                  dimension: 28,
-                                  child: FittedBox(child: InitialsBadge(name: v.product.name)),
-                                ),
+                                SizedBox.square(dimension: 28, child: ProductAvatar(view: v, size: 28)),
                                 const Spacer(),
                                 Text(
                                   v.sellPrice.formatAmount(),

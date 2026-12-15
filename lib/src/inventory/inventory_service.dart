@@ -25,8 +25,11 @@ class ProductInput {
     this.reorderLevel = Quantity.zero,
     this.barcodes = const [],
     this.active = true,
+    this.category,
   });
 
+  /// Optional group name, e.g. "Lighting".
+  final String? category;
   final String name;
   final String? sku;
   final int taxClassId;
@@ -124,30 +127,35 @@ class InventoryService {
   (JoinedSelectStatement<HasResultSet, dynamic>, Expression<int>) _productQuery() {
     final p = _db.products;
     final onHand = _db.stockLedger.qtyDeltaMilli.sum();
-    final query = _db.select(p).join([
-      innerJoin(_db.taxClasses, _db.taxClasses.id.equalsExp(p.taxClassId)),
-      // useColumns: false = join only to add up the ledger, don't return its rows.
-      leftOuterJoin(_db.stockLedger, _db.stockLedger.productId.equalsExp(p.id), useColumns: false),
-    ])
-      ..addColumns([onHand])
-      ..groupBy([p.id])
-      ..orderBy([OrderingTerm.asc(p.name)]);
+    final query =
+        _db.select(p).join([
+            innerJoin(_db.taxClasses, _db.taxClasses.id.equalsExp(p.taxClassId)),
+            // useColumns: false = join only to add up the ledger, don't return its rows.
+            leftOuterJoin(_db.stockLedger, _db.stockLedger.productId.equalsExp(p.id), useColumns: false),
+          ])
+          ..addColumns([onHand])
+          ..groupBy([p.id])
+          ..orderBy([OrderingTerm.asc(p.name)]);
     return (query, onHand);
   }
 
   Future<List<ProductView>> _toViews(List<TypedResult> rows, Expression<int> onHand) async {
     final p = _db.products;
     final ids = [for (final r in rows) r.readTable(p).id];
-    final codes = await (_db.select(_db.productBarcodes)
-          ..where((b) => b.productId.isIn(ids))
-          ..orderBy([(b) => OrderingTerm.asc(b.id)]))
-        .get();
+    final codes =
+        await (_db.select(_db.productBarcodes)
+              ..where((b) => b.productId.isIn(ids))
+              ..orderBy([(b) => OrderingTerm.asc(b.id)]))
+            .get();
     return [
       for (final r in rows)
         ProductView(
           product: r.readTable(p),
           taxClass: r.readTable(_db.taxClasses),
-          barcodes: [for (final c in codes) if (c.productId == r.readTable(p).id) c.barcode],
+          barcodes: [
+            for (final c in codes)
+              if (c.productId == r.readTable(p).id) c.barcode,
+          ],
           onHand: Quantity.milli(r.read(onHand) ?? 0),
         ),
     ];
@@ -188,12 +196,11 @@ class InventoryService {
 
   /// Ledger lines for one product, newest first, with the name of who did it.
   Stream<List<(LedgerEntry, String?)>> watchHistory(int productId, {int limit = 100}) {
-    final query = _db.select(_db.stockLedger).join([
-      leftOuterJoin(_db.users, _db.users.id.equalsExp(_db.stockLedger.userId)),
-    ])
-      ..where(_db.stockLedger.productId.equals(productId))
-      ..orderBy([OrderingTerm.desc(_db.stockLedger.id)])
-      ..limit(limit);
+    final query =
+        _db.select(_db.stockLedger).join([leftOuterJoin(_db.users, _db.users.id.equalsExp(_db.stockLedger.userId))])
+          ..where(_db.stockLedger.productId.equals(productId))
+          ..orderBy([OrderingTerm.desc(_db.stockLedger.id)])
+          ..limit(limit);
     return query.watch().map(
       (rows) => [for (final r in rows) (r.readTable(_db.stockLedger), r.readTableOrNull(_db.users)?.name)],
     );
@@ -205,18 +212,21 @@ class InventoryService {
     _require(actor, Permission.manageProducts);
     final clean = await _validate(input, productId: null);
     return _db.transaction(() async {
-      final id = await _db.into(_db.products).insert(
-        ProductsCompanion.insert(
-          name: clean.name,
-          sku: Value(clean.sku),
-          taxClassId: clean.taxClassId,
-          sellPriceCents: clean.sellPrice.cents,
-          costPriceCents: Value(clean.costPrice?.cents),
-          unit: Value(clean.unit),
-          reorderLevelMilli: Value(clean.reorderLevel.milli),
-          active: Value(clean.active),
-        ),
-      );
+      final id = await _db
+          .into(_db.products)
+          .insert(
+            ProductsCompanion.insert(
+              name: clean.name,
+              sku: Value(clean.sku),
+              taxClassId: clean.taxClassId,
+              sellPriceCents: clean.sellPrice.cents,
+              costPriceCents: Value(clean.costPrice?.cents),
+              unit: Value(clean.unit),
+              reorderLevelMilli: Value(clean.reorderLevel.milli),
+              active: Value(clean.active),
+              category: Value(clean.category),
+            ),
+          );
       await _writeBarcodes(id, clean.barcodes);
       return id;
     });
@@ -236,12 +246,48 @@ class InventoryService {
           unit: Value(clean.unit),
           reorderLevelMilli: Value(clean.reorderLevel.milli),
           active: Value(clean.active),
+          category: Value(clean.category),
           updatedAt: Value(DateTime.now()),
         ),
       );
       await (_db.delete(_db.productBarcodes)..where((b) => b.productId.equals(productId))).go();
       await _writeBarcodes(productId, clean.barcodes);
     });
+  }
+
+  /// Largest photo accepted (after the screen has shrunk it).
+  static const maxPhotoBytes = 400 * 1024;
+
+  /// Sets ([image] non-null) or removes a product's photo.
+  Future<void> setPhoto(Session actor, int productId, Uint8List? image) async {
+    _require(actor, Permission.manageProducts);
+    if (image == null) {
+      await (_db.delete(_db.productPhotos)..where((p) => p.productId.equals(productId))).go();
+      return;
+    }
+    if (image.isEmpty || image.length > maxPhotoBytes) {
+      throw const UserInputException('That photo is too large. Choose a smaller picture.');
+    }
+    await _db
+        .into(_db.productPhotos)
+        .insertOnConflictUpdate(
+          ProductPhotosCompanion.insert(productId: Value(productId), image: image, updatedAt: Value(DateTime.now())),
+        );
+  }
+
+  /// A product's photo, or null; re-emits when it changes.
+  Stream<Uint8List?> watchPhoto(int productId) => (_db.select(
+    _db.productPhotos,
+  )..where((p) => p.productId.equals(productId))).watchSingleOrNull().map((row) => row?.image);
+
+  /// Category names in use (active products), A-Z, for the filter chips and the editor.
+  Stream<List<String>> watchCategories() {
+    final p = _db.products;
+    final query = _db.selectOnly(p, distinct: true)
+      ..addColumns([p.category])
+      ..where(p.category.isNotNull() & p.active.equals(true))
+      ..orderBy([OrderingTerm.asc(p.category)]);
+    return query.watch().map((rows) => [for (final r in rows) r.read(p.category)!]);
   }
 
   Future<void> _writeBarcodes(int productId, List<String> codes) => _db.batch((b) {
@@ -261,9 +307,12 @@ class InventoryService {
     final cleanSku = (sku == null || sku.isEmpty) ? null : sku;
     if (cleanSku != null) {
       if (cleanSku.length > 40) throw const UserInputException('The code is too long (max 40 characters).');
-      final clash = await (_db.select(_db.products)
-            ..where((p) => p.sku.equals(cleanSku) & (productId == null ? const Constant(true) : p.id.equals(productId).not())))
-          .getSingleOrNull();
+      final clash =
+          await (_db.select(_db.products)..where(
+                (p) =>
+                    p.sku.equals(cleanSku) & (productId == null ? const Constant(true) : p.id.equals(productId).not()),
+              ))
+              .getSingleOrNull();
       if (clash != null) throw UserInputException('Code "$cleanSku" is already used by ${clash.name}.');
     }
 
@@ -285,12 +334,14 @@ class InventoryService {
       codes.add(c);
     }
     if (codes.isNotEmpty) {
-      final clashes = await (_db.select(_db.productBarcodes).join([
-        innerJoin(_db.products, _db.products.id.equalsExp(_db.productBarcodes.productId)),
-      ])
-            ..where(_db.productBarcodes.barcode.isIn(codes) &
-                (productId == null ? const Constant(true) : _db.productBarcodes.productId.equals(productId).not())))
-          .get();
+      final clashes =
+          await (_db.select(_db.productBarcodes).join([
+                innerJoin(_db.products, _db.products.id.equalsExp(_db.productBarcodes.productId)),
+              ])..where(
+                _db.productBarcodes.barcode.isIn(codes) &
+                    (productId == null ? const Constant(true) : _db.productBarcodes.productId.equals(productId).not()),
+              ))
+              .get();
       if (clashes.isNotEmpty) {
         final r = clashes.first;
         throw UserInputException(
@@ -299,7 +350,14 @@ class InventoryService {
       }
     }
 
+    final category = input.category?.trim();
+    final cleanCategory = (category == null || category.isEmpty) ? null : category;
+    if (cleanCategory != null && cleanCategory.length > 40) {
+      throw const UserInputException('The category is too long (max 40 characters).');
+    }
+
     return ProductInput(
+      category: cleanCategory,
       name: name,
       sku: cleanSku,
       taxClassId: input.taxClassId,
@@ -328,17 +386,19 @@ class InventoryService {
     _checkSane(quantity);
     if (unitCost?.isNegative ?? false) throw const UserInputException('The buying price cannot be negative.');
     await _activeProduct(productId);
-    await _db.into(_db.stockLedger).insert(
-      StockLedgerCompanion.insert(
-        productId: productId,
-        qtyDeltaMilli: quantity.milli,
-        reason: LedgerReason.stockIn,
-        unitCostCents: Value(unitCost?.cents),
-        reference: Value(_optional(reference, 80, 'Delivery note')),
-        note: Value(_optional(note, 200, 'Note')),
-        userId: Value(actor.user.id),
-      ),
-    );
+    await _db
+        .into(_db.stockLedger)
+        .insert(
+          StockLedgerCompanion.insert(
+            productId: productId,
+            qtyDeltaMilli: quantity.milli,
+            reason: LedgerReason.stockIn,
+            unitCostCents: Value(unitCost?.cents),
+            reference: Value(_optional(reference, 80, 'Delivery note')),
+            note: Value(_optional(note, 200, 'Note')),
+            userId: Value(actor.user.id),
+          ),
+        );
   }
 
   /// Correction for damage, loss, theft or a miscount. [delta] is + or -.
@@ -350,15 +410,17 @@ class InventoryService {
     final why = _optional(reason, 200, 'Reason');
     if (why == null) throw const UserInputException('Say why the stock is being adjusted.');
     await _activeProduct(productId);
-    await _db.into(_db.stockLedger).insert(
-      StockLedgerCompanion.insert(
-        productId: productId,
-        qtyDeltaMilli: delta.milli,
-        reason: LedgerReason.adjustment,
-        note: Value(why),
-        userId: Value(actor.user.id),
-      ),
-    );
+    await _db
+        .into(_db.stockLedger)
+        .insert(
+          StockLedgerCompanion.insert(
+            productId: productId,
+            qtyDeltaMilli: delta.milli,
+            reason: LedgerReason.adjustment,
+            note: Value(why),
+            userId: Value(actor.user.id),
+          ),
+        );
   }
 
   /// Largest single stock movement accepted. Mainly catches a barcode accidentally

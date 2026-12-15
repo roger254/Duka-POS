@@ -100,6 +100,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard> {
           final theme = Theme.of(context);
           final name = _shopName.text.trim();
           return AuthLayout(
+            watermark: _logo,
             // The panel shows the chosen colour, logo and name as they are typed.
             brand: Column(
               mainAxisSize: MainAxisSize.min,

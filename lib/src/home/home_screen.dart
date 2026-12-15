@@ -703,11 +703,22 @@ class _UserMenu extends ConsumerWidget {
             showDialog<void>(context: context, builder: (_) => const ChangeOwnPinDialog());
           case 'en' || 'sw':
             _setLanguage(context, ref, v);
+          case 'contrast':
+            runGuarded(context, () async {
+              final user = await ref.read(staffServiceProvider).setOwnHighContrast(session, !session.user.highContrast);
+              ref.read(sessionProvider.notifier).updateUser(user);
+            });
         }
       },
       itemBuilder: (_) => [
         PopupMenuItem(enabled: false, child: Text(l10n.homeLoggedInAs(session.user.name))),
         PopupMenuItem(value: 'pin', child: Text(l10n.homeChangePin)),
+        CheckedPopupMenuItem(
+          key: const Key('high-contrast'),
+          value: 'contrast',
+          checked: session.user.highContrast,
+          child: Tooltip(message: l10n.themeHighContrastHint, child: Text(l10n.themeHighContrast)),
+        ),
         const PopupMenuDivider(),
         PopupMenuItem(enabled: false, child: Text(l10n.languageMenu)),
         for (final (code, label) in [('en', l10n.languageEnglish), ('sw', l10n.languageSwahili)])
