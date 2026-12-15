@@ -14,6 +14,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   an animated takings-over-time chart with a hover tooltip, a busy-hours grid (weekday × hour), bars for
   payment methods and cashiers, and a "Running low" list. Cards slide in one by one; loading shows placeholders.
   Charts use `fl_chart` 1.3.2.
+- Database schema v7: `sale_lines.unit_cost_cents`. Each sale line keeps the product's cost price at the
+  moment of sale. Older lines keep no cost and are left out of profit (not guessed from today's cost).
+- **Gross profit** card on Reports: sales excluding VAT minus cost, with the margin. If some items sold had no
+  cost price it says how many were covered. Before rent, wages and other expenses.
+- **Refunds per cashier**: cancelled sales are counted against the cashier who made them.
+- New **login and first-time setup** look: a panel in the shop's colour (logo, name, date) next to the form on
+  wide screens, on top on phones; steps slide in. During setup the panel previews the chosen colour, logo and name.
 - **Demo data** (debug/test builds only): Shop settings → *Load demo data* adds demo products, two demo
   cashiers and ~6 weeks of sales through the normal sale code. It cannot be removed, so only use it on a test till.
 

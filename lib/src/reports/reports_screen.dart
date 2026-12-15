@@ -137,6 +137,19 @@ class _ReportBody extends ConsumerWidget {
       _StatTile('report-count', l10n.reportSaleCount, '${r.saleCount}', change: r.countChange),
       _StatTile('report-average', l10n.reportAverageSale, r.averageSale.format()),
       _StatTile('report-vat', l10n.reportVat, r.vat.format(), detail: '${l10n.reportNetOfVat}: ${r.netOfVat.format()}'),
+      if (r.saleCount > 0)
+        _StatTile(
+          'report-profit',
+          l10n.reportProfit,
+          r.grossProfit?.format() ?? '—',
+          detail: switch (r.profit) {
+            null => l10n.reportProfitNoCost,
+            final p => [
+                l10n.reportMargin(((r.margin ?? 0) * 100).round()),
+                if (p.coveredLines < p.allLines) l10n.reportProfitCoverage(p.coveredLines, p.allLines),
+              ].join(' · '),
+          },
+        ),
     ];
     final cards = <Widget>[
       if (r.saleCount > 0) _Panel(title: l10n.reportTrend, child: _TrendChart(report: r)),
@@ -156,7 +169,15 @@ class _ReportBody extends ConsumerWidget {
           title: l10n.reportByCashier,
           child: _Bars([
             for (final c in r.byCashier)
-              (id: 'report-cashier-${c.userId}', label: c.name, value: c.total, detail: l10n.reportSalesCount(c.saleCount)),
+              (
+                id: 'report-cashier-${c.userId}',
+                label: c.name,
+                value: c.total,
+                detail: [
+                  l10n.reportSalesCount(c.saleCount),
+                  if (c.refundCount > 0) l10n.reportRefunds(c.refundCount, c.refundTotal.format()),
+                ].join(' · '),
+              ),
           ]),
         ),
       if (r.topProducts.isNotEmpty)
@@ -747,8 +768,16 @@ class _Bars extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(b.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                      if (b.detail case final d?) Text('$d   ', style: theme.textTheme.bodySmall),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(b.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            if (b.detail case final d?) Text(d, style: theme.textTheme.bodySmall),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Text(b.value.format(), key: Key('${b.id}-value'), style: const TextStyle(fontWeight: FontWeight.w600)),
                     ],
                   ),

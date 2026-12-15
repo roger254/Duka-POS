@@ -232,6 +232,12 @@ and use the arrows to go back in time.
 - **Busy hours** (Week and Month): one square per weekday and hour; darker means more sales. Use it to plan
   staff and restocking. Hover or tap a square for the number.
 - **Running low**: products at or below their reorder level (if you may see stock levels).
+- **Gross profit**: sales excluding VAT minus what the items cost you, with the margin (%). It uses the
+  **cost price** on each product, copied at the moment of each sale, so changing a cost later does not change
+  old profit. Enter cost prices **without** the VAT you claim back. Items with no cost price are left out and
+  the card says "covers 40 of 52 items sold". It is before rent, wages and other expenses, and is not a tax
+  figure.
+- **Cashiers** also show **refunds**: their sales in the period that were later cancelled.
 - **By payment method**: how much came in as cash and how much by M-Pesa. Use it to check the cash drawer and
   the M-Pesa statement.
 - **By cashier**: sales and takings for each person (reports show everyone, unlike the Sales screen).

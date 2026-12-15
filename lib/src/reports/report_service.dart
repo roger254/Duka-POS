@@ -65,8 +65,18 @@ class ReportPeriod {
   int get hashCode => Object.hash(range, from);
 }
 
-/// Totals for one cashier.
-typedef CashierTotal = ({int userId, String name, int saleCount, Money total});
+/// Totals for one cashier. Refunds = their sales in the period that were later
+/// cancelled (whoever pressed Cancel), shown so the owner can spot a pattern.
+typedef CashierTotal = ({int userId, String name, int saleCount, Money total, int refundCount, Money refundTotal});
+
+/// Gross profit on the paid sales whose lines have a cost price.
+///
+/// profit = sales excluding VAT − cost price × quantity. The cost price is taken
+/// as entered on the product (what the shop paid per unit, excluding VAT it can
+/// claim back) and is copied onto each sale line when sold. Lines without a cost
+/// (no cost price set, or sold before schema v7) are left out, and [coveredLines]
+/// of [allLines] says how complete the figure is. Before rent, wages and other expenses.
+typedef ProfitSummary = ({Money netSales, Money cost, int coveredLines, int allLines});
 
 /// One line of the best-sellers list.
 typedef ProductTotal = ({int productId, String name, String unit, Quantity quantity, Money total});
@@ -92,7 +102,17 @@ class SalesReport {
     this.busyHours = const [],
     this.previousTotal = Money.zero,
     this.previousSaleCount = 0,
+    this.profit,
   });
+
+  /// Null when no paid sale line in the period has a cost price.
+  final ProfitSummary? profit;
+
+  Money? get grossProfit => profit == null ? null : profit!.netSales - profit!.cost;
+
+  /// Gross profit as a share of the sales it covers (0.25 = 25%).
+  double? get margin =>
+      profit == null || profit!.netSales.cents == 0 ? null : grossProfit!.cents / profit!.netSales.cents;
 
   final ReportPeriod period;
   final int saleCount;
@@ -197,14 +217,26 @@ class ReportService {
           ..groupBy([p.method]))
         .get();
 
-    // 3. Per cashier.
+    // 3. Per cashier: paid and refunded (= later cancelled) sales by status.
     final u = _db.users;
     final perCashier = await (_db.selectOnly(s).join([innerJoin(u, u.id.equalsExp(s.userId), useColumns: false)])
-          ..addColumns([u.id, u.name, count, total])
-          ..where(paid)
-          ..groupBy([u.id, u.name])
-          ..orderBy([OrderingTerm.desc(total), OrderingTerm.asc(u.name)]))
+          ..addColumns([u.id, u.name, s.status, count, total])
+          ..where(inPeriod & s.status.isIn([SaleStatus.paid.name, SaleStatus.cancelled.name]))
+          ..groupBy([u.id, u.name, s.status]))
         .get();
+    final cashiers = <int, CashierTotal>{};
+    for (final r in perCashier) {
+      final id = r.read(u.id)!;
+      final c = cashiers[id] ??
+          (userId: id, name: r.read(u.name)!, saleCount: 0, total: Money.zero, refundCount: 0, refundTotal: Money.zero);
+      final n = r.read(count) ?? 0;
+      final sum = Money.cents(r.read(total) ?? 0);
+      cashiers[id] = r.read(s.status) == SaleStatus.paid.name
+          ? (userId: id, name: c.name, saleCount: n, total: sum, refundCount: c.refundCount, refundTotal: c.refundTotal)
+          : (userId: id, name: c.name, saleCount: c.saleCount, total: c.total, refundCount: n, refundTotal: sum);
+    }
+    final byCashier = cashiers.values.toList()
+      ..sort((a, b) => b.total.cents != a.total.cents ? b.total.cents.compareTo(a.total.cents) : a.name.compareTo(b.name));
 
     // 4. Best sellers by takings. The product's *current* name is shown, so a
     //    renamed product appears once instead of under every old name.
@@ -222,6 +254,29 @@ class ReportService {
           ..orderBy([OrderingTerm.desc(lineTotal), OrderingTerm.asc(pr.name)])
           ..limit(topProductLimit))
         .get();
+
+    // 4b. Gross profit on lines that carry a cost (see [ProfitSummary]).
+    final lineNet = (l.lineTotalCents - l.vatCents).sum();
+    final lineCostMilli = (l.unitCostCents * l.qtyMilli).sum();
+    final lineCount = l.id.count();
+    final costed = await (_db.selectOnly(l).join([innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false)])
+          ..addColumns([lineNet, lineCostMilli, lineCount])
+          ..where(paid & l.unitCostCents.isNotNull()))
+        .getSingle();
+    final allLines = await (_db.selectOnly(l).join([innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false)])
+          ..addColumns([lineCount])
+          ..where(paid))
+        .getSingle();
+    final covered = costed.read(lineCount) ?? 0;
+    final ProfitSummary? profit = covered == 0
+        ? null
+        : (
+            netSales: Money.cents(costed.read(lineNet) ?? 0),
+            // cost (cents per unit) × quantity (thousandths) ÷ 1000, rounded once for the whole period.
+            cost: Money.cents(((costed.read(lineCostMilli) ?? 0) / 1000).round()),
+            coveredLines: covered,
+            allLines: allLines.read(lineCount) ?? 0,
+          );
 
     // 5. Trend and busy hours. These need each sale's local time, so the paid
     //    sales' (time, total) pairs are read and bucketed here: two small columns,
@@ -254,6 +309,8 @@ class ReportService {
       busyHours: busy,
       previousTotal: Money.cents(prev.read(total) ?? 0),
       previousSaleCount: prev.read(count) ?? 0,
+      profit: profit,
+      byCashier: byCashier,
       saleCount: paidRow?.count ?? 0,
       total: paidRow?.total ?? Money.zero,
       vat: paidRow?.vat ?? Money.zero,
@@ -264,15 +321,6 @@ class ReportService {
         for (final r in perMethod)
           PaymentMethod.values.byName(r.read(p.method)!): Money.cents(r.read(amount) ?? 0),
       },
-      byCashier: [
-        for (final r in perCashier)
-          (
-            userId: r.read(u.id)!,
-            name: r.read(u.name)!,
-            saleCount: r.read(count) ?? 0,
-            total: Money.cents(r.read(total) ?? 0),
-          ),
-      ],
       topProducts: [
         for (final r in perProduct)
           (

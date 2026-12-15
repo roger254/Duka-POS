@@ -29,6 +29,11 @@ void main() {
     expect(find.byKey(const Key('report-busy-hours')), findsOneWidget);
     expect(find.text('Busy hours'), findsOneWidget);
     expect(find.textContaining('Demo Wanjiku'), findsOneWidget);
+
+    // Demo products have cost prices, so profit and margin are shown.
+    final profit = tester.widget<Text>(find.byKey(const Key('report-profit-value')));
+    expect(profit.data, startsWith('KES'));
+    expect(find.textContaining('% margin'), findsOneWidget);
     await closeApp(tester, db);
   });
 }

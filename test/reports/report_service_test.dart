@@ -62,11 +62,17 @@ void main() {
       return Session(user: user, permissions: perms);
     }
 
-    Future<ProductView> product(String name, int shillings, {String unit = 'pc'}) async {
+    Future<ProductView> product(String name, int shillings, {String unit = 'pc', int? cost}) async {
       final tax = await inv.defaultTaxClass();
       final id = await inv.createProduct(
         owner,
-        ProductInput(name: name, taxClassId: tax.id, sellPrice: Money.shillings(shillings), unit: unit),
+        ProductInput(
+          name: name,
+          taxClassId: tax.id,
+          sellPrice: Money.shillings(shillings),
+          unit: unit,
+          costPrice: cost == null ? null : Money.shillings(cost),
+        ),
       );
       await inv.stockIn(owner, id, Quantity.units(500));
       return (await inv.getProduct(id))!;
@@ -204,6 +210,48 @@ void main() {
       expect(day.trend, hasLength(24));
       expect(day.trend[18].cents, 15000);
       expect(day.totalChange, isNull); // nothing the day before
+    });
+
+    test('gross profit uses the cost copied at sale time and says how much it covers', () async {
+      // Lamp: KES 1,160 incl. 16% VAT = 1,000 + 160 VAT; cost 700.
+      final lamp = await product('Lamp', 1160, cost: 700);
+      await cash(cashier, const Cart().add(lamp, Quantity.units(2)).add(bulb)); // bulb has no cost price
+
+      // A later cost change must not rewrite the profit of that sale.
+      final tax = await inv.defaultTaxClass();
+      await inv.updateProduct(
+        owner,
+        lamp.product.id,
+        ProductInput(name: 'Lamp', taxClassId: tax.id, sellPrice: Money.shillings(1160), costPrice: Money.shillings(900)),
+      );
+
+      final r = await reports.salesReport(owner, today);
+      expect((r.profit!.netSales, r.profit!.cost), (Money.shillings(2000), Money.shillings(1400)));
+      expect((r.profit!.coveredLines, r.profit!.allLines), (1, 2));
+      expect(r.grossProfit, Money.shillings(600));
+      expect(r.margin, closeTo(0.3, 1e-9));
+    });
+
+    test('no cost prices means no profit figure', () async {
+      await cash(cashier, const Cart().add(bulb));
+      final r = await reports.salesReport(owner, today);
+      expect((r.profit, r.grossProfit, r.margin), (null, null, null));
+    });
+
+    test('refunds are counted against the cashier who made the sale', () async {
+      await cash(cashier, const Cart().add(bulb));
+      final refunded = await cash(cashier, const Cart().add(bulb, Quantity.units(2)));
+      await sales.cancelSale(owner, refunded, reason: 'Wrong item');
+      final managerOnlyRefund = await cash(manager, const Cart().add(cable));
+      await sales.cancelSale(owner, managerOnlyRefund, reason: 'Customer left');
+
+      final r = await reports.salesReport(owner, today);
+      final brian = r.byCashier.firstWhere((c) => c.userId == cashier.user.id);
+      expect((brian.saleCount, brian.total, brian.refundCount, brian.refundTotal),
+          (1, Money.shillings(150), 1, Money.shillings(300)));
+      // Someone with only refunds still appears, after the people who took money.
+      expect(r.byCashier.last.userId, manager.user.id);
+      expect((r.byCashier.last.saleCount, r.byCashier.last.refundCount), (0, 1));
     });
 
     test('needs the reports permission', () async {
