@@ -9,7 +9,42 @@ import 'package:flutter/material.dart';
 /// Flutter idea: a ThemeData is one object holding default styles for every
 /// Material widget (like a CSS stylesheet). Screens just use Card, FilledButton,
 /// TextField... and get this look without styling each one.
-ThemeData buildShopThemeFor(int seedArgb, Brightness brightness) {
+///
+/// [highContrast]: plain black/white surfaces, full-strength secondary text and
+/// clearly visible borders, for bright shops, older screens or weaker eyesight.
+ThemeData buildShopThemeFor(int seedArgb, Brightness brightness, {bool highContrast = false}) {
+  final normal = _buildShopTheme(seedArgb, brightness);
+  if (!highContrast) return normal;
+  final dark = brightness == Brightness.dark;
+  final ink = dark ? Colors.white : Colors.black;
+  final scheme = normal.colorScheme.copyWith(
+    surface: dark ? Colors.black : Colors.white,
+    surfaceContainerLowest: dark ? Colors.black : Colors.white,
+    surfaceContainerLow: dark ? const Color(0xFF0A0A0A) : Colors.white,
+    surfaceContainer: dark ? const Color(0xFF111111) : Colors.white,
+    onSurface: ink,
+    onSurfaceVariant: ink,
+    outline: ink.withValues(alpha: 0.8),
+    outlineVariant: ink.withValues(alpha: 0.45),
+  );
+  final hairline = BorderSide(color: scheme.outlineVariant, width: 1.5);
+  return normal.copyWith(
+    colorScheme: scheme,
+    scaffoldBackgroundColor: scheme.surface,
+    appBarTheme: normal.appBarTheme.copyWith(
+      backgroundColor: scheme.surface,
+      titleTextStyle: normal.appBarTheme.titleTextStyle?.copyWith(color: ink, fontWeight: FontWeight.w700),
+    ),
+    cardTheme: normal.cardTheme.copyWith(
+      color: scheme.surfaceContainer,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: hairline),
+    ),
+    dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1, thickness: 1),
+    textTheme: normal.textTheme.apply(bodyColor: ink, displayColor: ink),
+  );
+}
+
+ThemeData _buildShopTheme(int seedArgb, Brightness brightness) {
   final seed = Color(seedArgb);
   final dark = brightness == Brightness.dark;
 
@@ -95,7 +130,10 @@ ThemeData buildShopThemeFor(int seedArgb, Brightness brightness) {
     ),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: roundedControl)),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(shape: roundedControl, side: BorderSide(color: scheme.outlineVariant)),
+      style: OutlinedButton.styleFrom(
+        shape: roundedControl,
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(

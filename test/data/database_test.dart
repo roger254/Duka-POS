@@ -18,15 +18,15 @@ void main() {
 
   Future<int> addProduct({String name = 'Socket 13A', int priceCents = 45000}) async {
     final taxB = await (db.select(db.taxClasses)..where((t) => t.code.equals('B'))).getSingle();
-    return db.into(db.products).insert(
-      ProductsCompanion.insert(name: name, taxClassId: taxB.id, sellPriceCents: priceCents),
-    );
+    return db
+        .into(db.products)
+        .insert(ProductsCompanion.insert(name: name, taxClassId: taxB.id, sellPriceCents: priceCents));
   }
 
   Future<int> addLedger(int productId, int deltaMilli, [LedgerReason reason = LedgerReason.stockIn]) {
-    return db.into(db.stockLedger).insert(
-      StockLedgerCompanion.insert(productId: productId, qtyDeltaMilli: deltaMilli, reason: reason),
-    );
+    return db
+        .into(db.stockLedger)
+        .insert(StockLedgerCompanion.insert(productId: productId, qtyDeltaMilli: deltaMilli, reason: reason));
   }
 
   test('seeds the five KRA tax classes on first open', () async {
@@ -37,9 +37,7 @@ void main() {
 
   test('foreign keys are enforced (product needs a real tax class)', () async {
     expect(
-      () => db.into(db.products).insert(
-        ProductsCompanion.insert(name: 'Ghost', taxClassId: 999, sellPriceCents: 100),
-      ),
+      () => db.into(db.products).insert(ProductsCompanion.insert(name: 'Ghost', taxClassId: 999, sellPriceCents: 100)),
       throwsA(isA<SqliteException>()),
     );
   });
@@ -51,13 +49,9 @@ void main() {
   test('a barcode can belong to only one product', () async {
     final a = await addProduct(name: 'A');
     final b = await addProduct(name: 'B');
-    await db.into(db.productBarcodes).insert(
-      ProductBarcodesCompanion.insert(productId: a, barcode: '6161100000017'),
-    );
+    await db.into(db.productBarcodes).insert(ProductBarcodesCompanion.insert(productId: a, barcode: '6161100000017'));
     expect(
-      () => db.into(db.productBarcodes).insert(
-        ProductBarcodesCompanion.insert(productId: b, barcode: '6161100000017'),
-      ),
+      () => db.into(db.productBarcodes).insert(ProductBarcodesCompanion.insert(productId: b, barcode: '6161100000017')),
       throwsA(isA<SqliteException>()),
     );
   });
@@ -70,10 +64,11 @@ void main() {
       await addLedger(p, 500, LedgerReason.adjustment); // +0.5
 
       final sum = db.stockLedger.qtyDeltaMilli.sum();
-      final row = await (db.selectOnly(db.stockLedger)
-            ..addColumns([sum])
-            ..where(db.stockLedger.productId.equals(p)))
-          .getSingle();
+      final row =
+          await (db.selectOnly(db.stockLedger)
+                ..addColumns([sum])
+                ..where(db.stockLedger.productId.equals(p)))
+              .getSingle();
       expect(row.read(sum), 7500);
     });
 
@@ -86,11 +81,10 @@ void main() {
       final p = await addProduct();
       final id = await addLedger(p, 1000);
       await expectLater(
-        (db.update(db.stockLedger)..where((e) => e.id.equals(id)))
-            .write(const StockLedgerCompanion(qtyDeltaMilli: Value(5000))),
-        throwsA(
-          isA<SqliteException>().having((e) => e.message, 'message', contains('append-only')),
-        ),
+        (db.update(
+          db.stockLedger,
+        )..where((e) => e.id.equals(id))).write(const StockLedgerCompanion(qtyDeltaMilli: Value(5000))),
+        throwsA(isA<SqliteException>().having((e) => e.message, 'message', contains('append-only'))),
       );
     });
 
@@ -99,9 +93,7 @@ void main() {
       await addLedger(p, 1000);
       await expectLater(
         db.delete(db.stockLedger).go(),
-        throwsA(
-          isA<SqliteException>().having((e) => e.message, 'message', contains('append-only')),
-        ),
+        throwsA(isA<SqliteException>().having((e) => e.message, 'message', contains('append-only'))),
       );
       expect(await db.select(db.stockLedger).get(), hasLength(1));
     });
@@ -117,13 +109,10 @@ void main() {
   group('users and permissions', () {
     test('permissions are unique per user and removed with the user', () async {
       final u = await db.into(db.users).insert(UsersCompanion.insert(name: 'Wanjiku', pinHash: 'x'));
-      await db.into(db.userPermissions).insert(
-        UserPermissionsCompanion.insert(userId: u, permission: Permission.sell),
-      );
+      await db.into(db.userPermissions).insert(UserPermissionsCompanion.insert(userId: u, permission: Permission.sell));
       expect(
-        () => db.into(db.userPermissions).insert(
-          UserPermissionsCompanion.insert(userId: u, permission: Permission.sell),
-        ),
+        () =>
+            db.into(db.userPermissions).insert(UserPermissionsCompanion.insert(userId: u, permission: Permission.sell)),
         throwsA(isA<SqliteException>()),
       );
 
@@ -144,24 +133,34 @@ void main() {
     Future<(int, int)> addSale() async {
       final u = await db.into(db.users).insert(UsersCompanion.insert(name: 'Brian', pinHash: 'x'));
       final p = await addProduct();
-      final sale = await db.into(db.sales).insert(
-        SalesCompanion.insert(status: SaleStatus.paid, userId: u, totalCents: 45000, vatCents: 6207),
-      );
-      await db.into(db.saleLines).insert(SaleLinesCompanion.insert(
-        saleId: sale, productId: p, productName: 'Socket 13A', unit: 'pc', qtyMilli: 1000,
-        unitPriceCents: 45000, taxCode: 'B', taxRateBp: 1600, lineTotalCents: 45000, vatCents: 6207,
-      ));
-      await db.into(db.payments).insert(PaymentsCompanion.insert(
-        saleId: sale, method: PaymentMethod.cash, amountCents: 45000,
-      ));
+      final sale = await db
+          .into(db.sales)
+          .insert(SalesCompanion.insert(status: SaleStatus.paid, userId: u, totalCents: 45000, vatCents: 6207));
+      await db
+          .into(db.saleLines)
+          .insert(
+            SaleLinesCompanion.insert(
+              saleId: sale,
+              productId: p,
+              productName: 'Socket 13A',
+              unit: 'pc',
+              qtyMilli: 1000,
+              unitPriceCents: 45000,
+              taxCode: 'B',
+              taxRateBp: 1600,
+              lineTotalCents: 45000,
+              vatCents: 6207,
+            ),
+          );
+      await db
+          .into(db.payments)
+          .insert(PaymentsCompanion.insert(saleId: sale, method: PaymentMethod.cash, amountCents: 45000));
       return (sale, u);
     }
 
     test('sale lines cannot be edited or deleted', () async {
       await addSale();
-      final appendOnly = throwsA(
-        isA<SqliteException>().having((e) => e.message, 'message', contains('append-only')),
-      );
+      final appendOnly = throwsA(isA<SqliteException>().having((e) => e.message, 'message', contains('append-only')));
       await expectLater(db.customStatement('UPDATE sale_lines SET qty_milli = 2000'), appendOnly);
       await expectLater(db.delete(db.saleLines).go(), appendOnly);
       await expectLater(db.customStatement('UPDATE payments SET amount_cents = 1'), appendOnly);
@@ -170,16 +169,18 @@ void main() {
 
     test('the sale header itself can be marked cancelled', () async {
       final (sale, u) = await addSale();
-      await (db.update(db.sales)..where((s) => s.id.equals(sale))).write(SalesCompanion(
-        status: const Value(SaleStatus.cancelled),
-        cancelledBy: Value(u),
-        cancelReason: const Value('Wrong item'),
-      ));
+      await (db.update(db.sales)..where((s) => s.id.equals(sale))).write(
+        SalesCompanion(
+          status: const Value(SaleStatus.cancelled),
+          cancelledBy: Value(u),
+          cancelReason: const Value('Wrong item'),
+        ),
+      );
       expect((await db.select(db.sales).getSingle()).status, SaleStatus.cancelled);
     });
   });
 
-  const latest = 7;
+  const latest = 8;
 
   test('schemaVersion is $latest (bump it with a migration on every schema change)', () {
     expect(db.schemaVersion, latest);
@@ -189,6 +190,11 @@ void main() {
   /// by removing everything added after it, so a test can fake an older file.
   /// (The v1 users table is rebuilt by the v1 test itself.)
   Future<void> downgradeTo(AppDatabase d, int version) async {
+    if (version < 8) {
+      await d.customStatement('DROP TABLE product_photos');
+      await d.customStatement('ALTER TABLE products DROP COLUMN category');
+      await d.customStatement('ALTER TABLE users DROP COLUMN high_contrast');
+    }
     if (version < 7) {
       await d.customStatement('ALTER TABLE sale_lines DROP COLUMN unit_cost_cents');
     }
@@ -210,6 +216,34 @@ void main() {
       await d.customStatement('DROP TABLE sales');
     }
   }
+
+  test('a v7 database file is upgraded to v8: products get no category, users normal contrast, photos work', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 7);
+    await old.customStatement("INSERT INTO users (name, pin_hash, is_owner) VALUES ('Amina', 'h', 1)");
+    await old.customStatement(
+      "INSERT INTO products (name, tax_class_id, sell_price_cents) SELECT 'Bulb', id, 15000 FROM tax_classes LIMIT 1",
+    );
+    await old.customStatement('PRAGMA user_version = 7');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final product = await upgraded.select(upgraded.products).getSingle();
+    expect((product.name, product.category), ('Bulb', null));
+    final user = await upgraded.select(upgraded.users).getSingle();
+    expect((user.name, user.highContrast), ('Amina', false));
+    await upgraded
+        .into(upgraded.productPhotos)
+        .insert(ProductPhotosCompanion.insert(productId: Value(product.id), image: Uint8List.fromList([1, 2, 3])));
+    expect((await upgraded.select(upgraded.productPhotos).getSingle()).image, [1, 2, 3]);
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
 
   test('a v6 database file is upgraded to v7; old sale lines keep no cost', () async {
     final dir = await Directory.systemTemp.createTemp('duka_migration');
@@ -248,7 +282,9 @@ void main() {
 
     final old = AppDatabase(NativeDatabase(file));
     await downgradeTo(old, 5);
-    await old.customStatement("INSERT INTO users (name, pin_hash, is_owner, language_code) VALUES ('Amina', 'h', 1, 'sw')");
+    await old.customStatement(
+      "INSERT INTO users (name, pin_hash, is_owner, language_code) VALUES ('Amina', 'h', 1, 'sw')",
+    );
     await old.customStatement('PRAGMA user_version = 5');
     await old.close();
 
@@ -299,9 +335,9 @@ void main() {
     addTearDown(upgraded.close);
     final settings = await upgraded.select(upgraded.shopSettingsTable).getSingle();
     expect((settings.shopName, settings.phone, settings.kraPin), ('Mama Njeri Hardware', null, null));
-    await upgraded.update(upgraded.shopSettingsTable).write(
-      const ShopSettingsTableCompanion(phone: Value('0712345678'), receiptFooter: Value('Karibu tena')),
-    );
+    await upgraded
+        .update(upgraded.shopSettingsTable)
+        .write(const ShopSettingsTableCompanion(phone: Value('0712345678'), receiptFooter: Value('Karibu tena')));
     expect((await upgraded.select(upgraded.shopSettingsTable).getSingle()).phone, '0712345678');
     final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
     expect(version.data.values.single, latest);
@@ -322,9 +358,9 @@ void main() {
     final upgraded = AppDatabase(NativeDatabase(file));
     addTearDown(upgraded.close);
     final amina = await upgraded.select(upgraded.users).getSingle();
-    final sale = await upgraded.into(upgraded.sales).insert(
-      SalesCompanion.insert(status: SaleStatus.paid, userId: amina.id, totalCents: 0, vatCents: 0),
-    );
+    final sale = await upgraded
+        .into(upgraded.sales)
+        .insert(SalesCompanion.insert(status: SaleStatus.paid, userId: amina.id, totalCents: 0, vatCents: 0));
     expect(sale, 1);
     // The guards were created by the upgrade too.
     final triggers = await upgraded
@@ -371,8 +407,9 @@ void main() {
     final amina = await upgraded.select(upgraded.users).getSingle();
     expect((amina.name, amina.isOwner, amina.languageCode), ('Amina', true, null));
 
-    await (upgraded.update(upgraded.users)..where((u) => u.id.equals(amina.id)))
-        .write(const UsersCompanion(languageCode: Value('sw')));
+    await (upgraded.update(
+      upgraded.users,
+    )..where((u) => u.id.equals(amina.id))).write(const UsersCompanion(languageCode: Value('sw')));
     expect((await upgraded.select(upgraded.users).getSingle()).languageCode, 'sw');
 
     final version = await upgraded.customSelect('PRAGMA user_version').getSingle();

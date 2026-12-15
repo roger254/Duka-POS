@@ -8,11 +8,15 @@ import '../auth/permission.dart';
 import '../auth/session.dart';
 import '../auth/staff_screen.dart';
 import '../backup/backup_screen.dart';
+import '../core/money.dart';
 import '../data/database.dart';
+import '../hub/hub_status.dart';
+import '../inventory/inventory_widgets.dart';
 import '../inventory/products_screen.dart';
 import '../inventory/stock_in_screen.dart';
 import '../inventory/stock_levels_screen.dart';
 import '../reports/reports_screen.dart';
+import '../sales/sales_providers.dart';
 import '../sales/sales_screen.dart';
 import '../sales/sell_screen.dart';
 import '../shop/branding_widgets.dart';
@@ -37,12 +41,30 @@ class _Tile {
 final List<_Tile> _tiles = [
   _Tile('sell', (l) => l.tileSell, Icons.point_of_sale, Permission.sell, open: SellScreen.new),
   _Tile('sales', (l) => l.tileSales, Icons.receipt_long_outlined, Permission.sell, open: SalesScreen.new),
-  _Tile('products', (l) => l.tileProducts, Icons.inventory_2_outlined, Permission.manageProducts, open: ProductsScreen.new),
+  _Tile(
+    'products',
+    (l) => l.tileProducts,
+    Icons.inventory_2_outlined,
+    Permission.manageProducts,
+    open: ProductsScreen.new,
+  ),
   _Tile('stock-in', (l) => l.tileStockIn, Icons.local_shipping_outlined, Permission.stockIn, open: StockInScreen.new),
-  _Tile('stock-levels', (l) => l.tileStockLevels, Icons.bar_chart, Permission.viewStockLevels, open: StockLevelsScreen.new),
+  _Tile(
+    'stock-levels',
+    (l) => l.tileStockLevels,
+    Icons.bar_chart,
+    Permission.viewStockLevels,
+    open: StockLevelsScreen.new,
+  ),
   _Tile('reports', (l) => l.tileReports, Icons.insights_outlined, Permission.viewReports, open: ReportsScreen.new),
   _Tile('staff', (l) => l.tileStaff, Icons.people_outline, Permission.manageUsers, open: StaffScreen.new),
-  _Tile('shop', (l) => l.tileShopSettings, Icons.storefront_outlined, Permission.manageUsers, open: ShopSettingsScreen.new),
+  _Tile(
+    'shop',
+    (l) => l.tileShopSettings,
+    Icons.storefront_outlined,
+    Permission.manageUsers,
+    open: ShopSettingsScreen.new,
+  ),
   _Tile('backup', (l) => l.tileBackup, Icons.backup_outlined, Permission.backupRestore, open: BackupScreen.new),
 ];
 
@@ -68,6 +90,99 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
+// ---------------------------------------------------------------- today strip
+
+/// "Today: 12 sales · KES 4,300 | Low stock (3)". Each part opens its screen.
+/// Cashiers see their own sales only (the sales provider applies that rule).
+class _TodayStrip extends ConsumerWidget {
+  const _TodayStrip({required this.onSales, required this.onLowStock, this.vertical = false});
+  final VoidCallback onSales;
+  final VoidCallback onLowStock;
+
+  /// Stacked (sidebar) instead of side by side (phone home).
+  final bool vertical;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final session = ref.watch(sessionProvider)!;
+    final scheme = Theme.of(context).colorScheme;
+    final now = DateTime.now();
+    final sales = session.can(Permission.sell)
+        ? ref.watch(salesOfDayProvider(DateTime(now.year, now.month, now.day))).value
+        : null;
+    final low = session.can(Permission.viewStockLevels)
+        ? ref.watch(productListProvider((search: '', includeInactive: false, lowOnly: true))).value?.length
+        : null;
+    if (sales == null && low == null) return const SizedBox.shrink();
+
+    final parts = <Widget>[
+      if (sales != null)
+        _StripChip(
+          key: const Key('today-sales'),
+          icon: Icons.payments_outlined,
+          text: () {
+            final paid = sales.where((s) => s.sale.status == SaleStatus.paid);
+            final total = paid.fold(Money.zero, (sum, s) => sum + Money.cents(s.sale.totalCents));
+            return '${l10n.homeToday}: ${l10n.salesDaySummary(paid.length, total.format())}';
+          }(),
+          colour: scheme.primary,
+          onTap: onSales,
+        ),
+      if (low != null && low > 0)
+        _StripChip(
+          key: const Key('today-low-stock'),
+          icon: Icons.warning_amber_rounded,
+          text: l10n.stockLowStockCount(low),
+          colour: scheme.error,
+          onTap: onLowStock,
+        ),
+    ];
+    return vertical
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: parts)
+        : Wrap(spacing: 8, runSpacing: 8, children: parts);
+  }
+}
+
+class _StripChip extends StatelessWidget {
+  const _StripChip({super.key, required this.icon, required this.text, required this.colour, required this.onTap});
+  final IconData icon;
+  final String text;
+  final Color colour;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Material(
+      color: colour.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: colour),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colour, fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 // ---------------------------------------------------------------- phones: tile grid
 
 class _GridHome extends StatelessWidget {
@@ -80,8 +195,17 @@ class _GridHome extends StatelessWidget {
     final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        leading: Padding(padding: const EdgeInsets.all(8), child: ShopLogo(bytes: settings.logo, size: 40)),
-        title: Text(settings.shopName),
+        leading: Padding(
+          padding: const EdgeInsets.all(8),
+          child: ShopLogo(bytes: settings.logo, size: 40),
+        ),
+        title: Row(
+          children: [
+            Flexible(child: Text(settings.shopName, overflow: TextOverflow.ellipsis)),
+            const SizedBox(width: 8),
+            const HubStatusDot(),
+          ],
+        ),
         actions: const [_ThemeToggle(compact: true), _UserMenu(), _LockButton()],
       ),
       body: tiles.isEmpty
@@ -91,15 +215,33 @@ class _GridHome extends StatelessWidget {
                 child: Text(l10n.homeNoPermissions, textAlign: TextAlign.center),
               ),
             )
-          : GridView.extent(
-              padding: const EdgeInsets.all(16),
-              maxCrossAxisExtent: 220,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              children: [for (final t in tiles) _tileCard(context, t)],
+          : CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: _TodayStrip(
+                      onSales: () => _push(context, const SalesScreen()),
+                      onLowStock: () => _push(context, const StockLevelsScreen(lowOnly: true)),
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.all(16),
+                  sliver: SliverGrid.extent(
+                    maxCrossAxisExtent: 220,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    children: [for (final t in tiles) HoverLift(child: _tileCard(context, t))],
+                  ),
+                ),
+              ],
             ),
     );
   }
+
+  static void _push(BuildContext context, Widget screen) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
   Widget _tileCard(BuildContext context, _Tile t) {
     final scheme = Theme.of(context).colorScheme;
@@ -118,7 +260,11 @@ class _GridHome extends StatelessWidget {
               child: Icon(t.icon, size: 30, color: scheme.primary),
             ),
             const SizedBox(height: 12),
-            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
           ],
         ),
       ),
@@ -211,33 +357,19 @@ class _Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(end: collapsed ? 84 : 248),
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        // Labels only once there is room for them, so nothing overflows mid-animation.
-        builder: (context, width, _) => _body(context, width, narrow: width < 200),
-      );
+    tween: Tween(end: collapsed ? 84 : 248),
+    duration: const Duration(milliseconds: 220),
+    curve: Curves.easeOutCubic,
+    // Labels only once there is room for them, so nothing overflows mid-animation.
+    builder: (context, width, _) => _body(context, width, narrow: width < 200),
+  );
 
   Widget _body(BuildContext context, double width, {required bool narrow}) {
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final menu = tiles.where((t) => !_accountTileIds.contains(t.id)).toList();
     final account = tiles.where((t) => _accountTileIds.contains(t.id)).toList();
-
-    Widget group(String title, List<_Tile> items) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!narrow)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
-                child: Text(title, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.outline)),
-              )
-            else
-              const SizedBox(height: 12),
-            for (final t in items)
-              _NavItem(tile: t, selected: t.id == selectedId, collapsed: narrow, onTap: () => onSelect(t)),
-          ],
-        );
+    _Tile? byId(String id) => tiles.where((t) => t.id == id).firstOrNull;
 
     return Container(
       width: width,
@@ -266,10 +398,25 @@ class _Sidebar extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                       ),
                     ),
+                    const HubStatusDot(),
+                    const SizedBox(width: 6),
                   ],
                 ],
               ),
             ),
+            if (!narrow)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                child: _TodayStrip(
+                  vertical: true,
+                  onSales: () {
+                    if (byId('sales') case final t?) onSelect(t);
+                  },
+                  onLowStock: () {
+                    if (byId('stock-levels') case final t?) onSelect(t);
+                  },
+                ),
+              ),
             IconButton(
               key: const Key('nav-collapse'),
               tooltip: collapsed ? l10n.navExpand : l10n.navCollapse,
@@ -277,12 +424,11 @@ class _Sidebar extends StatelessWidget {
               onPressed: onToggleCollapsed,
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                children: [
-                  if (menu.isNotEmpty) group(l10n.navMenu, menu),
-                  if (account.isNotEmpty) group(l10n.navAccount, account),
-                ],
+              child: _NavList(
+                groups: [if (menu.isNotEmpty) (l10n.navMenu, menu), if (account.isNotEmpty) (l10n.navAccount, account)],
+                selectedId: selectedId,
+                narrow: narrow,
+                onSelect: onSelect,
               ),
             ),
             const Divider(),
@@ -298,10 +444,103 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
-/// One sidebar entry: icon and label; the selected one is a filled pill in the shop colour.
+/// The sidebar's groups of entries. One filled pill in the shop colour sits
+/// behind the selected entry and slides to the next one when the selection changes.
+class _NavList extends StatefulWidget {
+  const _NavList({required this.groups, required this.selectedId, required this.narrow, required this.onSelect});
+  final List<(String, List<_Tile>)> groups;
+  final String selectedId;
+  final bool narrow;
+  final ValueChanged<_Tile> onSelect;
+
+  @override
+  State<_NavList> createState() => _NavListState();
+}
+
+class _NavListState extends State<_NavList> {
+  final _stack = GlobalKey();
+  final _items = <String, GlobalKey>{};
+  ({double top, double height})? _pill;
+
+  GlobalKey _keyFor(String id) => _items.putIfAbsent(id, GlobalKey.new);
+
+  /// After layout: where is the selected entry? Move the pill there.
+  void _measure() {
+    if (!mounted) return;
+    final stack = _stack.currentContext?.findRenderObject() as RenderBox?;
+    final item = _items[widget.selectedId]?.currentContext?.findRenderObject() as RenderBox?;
+    if (stack == null || item == null || !stack.hasSize || !item.hasSize) return;
+    final top = item.localToGlobal(Offset.zero, ancestor: stack).dy;
+    final pill = (top: top, height: item.size.height);
+    if (pill != _pill) setState(() => _pill = pill);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    final scheme = Theme.of(context).colorScheme;
+    final pill = _pill;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Stack(
+        key: _stack,
+        children: [
+          if (pill != null)
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              left: 0,
+              right: 0,
+              top: pill.top,
+              height: pill.height,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: scheme.primary,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [BoxShadow(color: scheme.primary.withValues(alpha: 0.35), blurRadius: 16)],
+                ),
+              ),
+            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (title, items) in widget.groups) ...[
+                if (!widget.narrow)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
+                    child: Text(title, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.outline)),
+                  )
+                else
+                  const SizedBox(height: 12),
+                for (final t in items)
+                  _NavItem(
+                    tile: t,
+                    boxKey: _keyFor(t.id),
+                    selected: t.id == widget.selectedId,
+                    collapsed: widget.narrow,
+                    onTap: () => widget.onSelect(t),
+                  ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One sidebar entry: icon and label. The selected one has light text on the
+/// sliding pill drawn by [_NavList]; others get a faint highlight under the mouse.
 class _NavItem extends StatelessWidget {
-  const _NavItem({required this.tile, required this.selected, required this.collapsed, required this.onTap});
+  const _NavItem({
+    required this.tile,
+    required this.boxKey,
+    required this.selected,
+    required this.collapsed,
+    required this.onTap,
+  });
   final _Tile tile;
+  final GlobalKey boxKey;
   final bool selected;
   final bool collapsed;
   final VoidCallback onTap;
@@ -318,15 +557,11 @@ class _NavItem extends StatelessWidget {
         child: InkWell(
           key: Key('tile-${tile.id}'),
           borderRadius: BorderRadius.circular(14),
+          hoverColor: scheme.primary.withValues(alpha: 0.08),
           onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
+          child: Container(
+            key: boxKey,
             padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: selected ? scheme.primary : Colors.transparent,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: selected ? [BoxShadow(color: scheme.primary.withValues(alpha: 0.35), blurRadius: 16)] : null,
-            ),
             child: Row(
               mainAxisAlignment: collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
               children: [
@@ -468,11 +703,22 @@ class _UserMenu extends ConsumerWidget {
             showDialog<void>(context: context, builder: (_) => const ChangeOwnPinDialog());
           case 'en' || 'sw':
             _setLanguage(context, ref, v);
+          case 'contrast':
+            runGuarded(context, () async {
+              final user = await ref.read(staffServiceProvider).setOwnHighContrast(session, !session.user.highContrast);
+              ref.read(sessionProvider.notifier).updateUser(user);
+            });
         }
       },
       itemBuilder: (_) => [
         PopupMenuItem(enabled: false, child: Text(l10n.homeLoggedInAs(session.user.name))),
         PopupMenuItem(value: 'pin', child: Text(l10n.homeChangePin)),
+        CheckedPopupMenuItem(
+          key: const Key('high-contrast'),
+          value: 'contrast',
+          checked: session.user.highContrast,
+          child: Tooltip(message: l10n.themeHighContrastHint, child: Text(l10n.themeHighContrast)),
+        ),
         const PopupMenuDivider(),
         PopupMenuItem(enabled: false, child: Text(l10n.languageMenu)),
         for (final (code, label) in [('en', l10n.languageEnglish), ('sw', l10n.languageSwahili)])
@@ -492,11 +738,11 @@ class _LockButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => IconButton(
-        key: const Key('home-lock'),
-        tooltip: context.l10n.homeLock,
-        icon: const Icon(Icons.lock_outline),
-        onPressed: () => ref.read(sessionProvider.notifier).signOut(),
-      );
+    key: const Key('home-lock'),
+    tooltip: context.l10n.homeLock,
+    icon: const Icon(Icons.lock_outline),
+    onPressed: () => ref.read(sessionProvider.notifier).signOut(),
+  );
 }
 
 /// Anyone can change their own PIN, after proving they know the current one.

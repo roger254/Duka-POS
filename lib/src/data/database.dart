@@ -33,6 +33,7 @@ const List<(String code, String name, int rateBp)> kSeedTaxClasses = [
     Sales,
     SaleLines,
     Payments,
+    ProductPhotos,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -51,8 +52,10 @@ class AppDatabase extends _$AppDatabase {
   ///   4  shop_settings.phone, location, kra_pin, receipt_footer (receipts)
   ///   5  sales.mpesa_request_id (Phase 2b M-Pesa)
   ///   6  users.theme_choice (per-person light/dark screens)
+  ///   7  sale_lines.unit_cost_cents (cost snapshot for profit)
+  ///   8  products.category, product_photos table, users.high_contrast (look and feel)
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   /// Default tax class for new products. Shops are VAT-registered by default (16%).
   static const String defaultTaxCode = 'B';
@@ -74,9 +77,9 @@ class AppDatabase extends _$AppDatabase {
       });
     },
     // Runs once when an older database file is opened by a newer app.
-    // Steps run in order, so a v1 file upgrading straight to v7 gets 2, 3, 4, 5, 6, 7.
+    // Steps run in order, so a v1 file upgrading straight to v8 gets 2, 3, 4, 5, 6, 7, 8.
     onUpgrade: (m, from, to) async {
-      if (from < 1 || to > 7) {
+      if (from < 1 || to > 8) {
         throw UnsupportedError('No migration path from schema $from to $to');
       }
       if (from < 2) {
@@ -106,6 +109,12 @@ class AppDatabase extends _$AppDatabase {
         // Older sale lines keep NULL: their cost at the time is unknown, so they
         // are left out of profit rather than guessed from today's cost price.
         await m.addColumn(saleLines, saleLines.unitCostCents);
+      }
+      if (from < 8) {
+        // products and users exist since v1, so every older file takes these steps.
+        await m.addColumn(products, products.category);
+        await m.addColumn(users, users.highContrast);
+        await m.createTable(productPhotos);
       }
     },
     beforeOpen: (details) async {

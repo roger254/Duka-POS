@@ -20,6 +20,11 @@ final productListProvider = StreamProvider.autoDispose.family<List<ProductView>,
       .watchProducts(search: f.search, includeInactive: f.includeInactive, lowOnly: f.lowOnly),
 );
 
+/// Top sellers of the last 30 days for the Sell screen's quick-pick tiles.
+final bestSellersProvider = StreamProvider.autoDispose<List<ProductView>>(
+  (ref) => ref.watch(inventoryServiceProvider).watchBestSellers(),
+);
+
 final productProvider = StreamProvider.autoDispose.family<ProductView?, int>(
   (ref, id) => ref.watch(inventoryServiceProvider).watchProduct(id),
 );
@@ -30,6 +35,46 @@ final stockHistoryProvider = StreamProvider.autoDispose.family<List<(LedgerEntry
 
 /// "25.5 m", "3 pc".
 String stockText(ProductView v) => '${v.onHand.format()} ${v.product.unit}';
+
+/// A short bar showing stock against the warn level: red at or below it, amber
+/// up to twice it, green above. Full bar = three times the warn level or more.
+class StockHealthBar extends StatelessWidget {
+  const StockHealthBar({super.key, required this.view});
+  final ProductView view;
+
+  /// 0..1 fill and its colour band (0 = red, 1 = amber, 2 = green).
+  static (double, int) measure(ProductView v) {
+    final level = v.reorderLevel.milli;
+    final onHand = v.onHand.milli;
+    final fill = level <= 0 ? 1.0 : (onHand / (level * 3)).clamp(0.0, 1.0);
+    final band = onHand <= level ? 0 : (onHand <= level * 2 ? 1 : 2);
+    return (fill, band);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (fill, band) = measure(view);
+    final colour = switch (band) {
+      0 => Theme.of(context).colorScheme.error,
+      1 => Colors.amber.shade700,
+      _ => Colors.green.shade600,
+    };
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: SizedBox(
+        width: 140,
+        height: 6,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: fill),
+          duration: const Duration(milliseconds: 500),
+          curve: Curves.easeOutCubic,
+          builder: (context, f, _) =>
+              LinearProgressIndicator(value: f, color: colour, backgroundColor: colour.withValues(alpha: 0.15)),
+        ),
+      ),
+    );
+  }
+}
 
 /// Search box that also receives USB barcode scanners.
 ///

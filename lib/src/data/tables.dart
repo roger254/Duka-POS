@@ -87,6 +87,21 @@ class Products extends Table {
   BoolColumn get active => boolean().withDefault(const Constant(true))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  /// v8: free-text group, e.g. "Lighting", "Cables". Optional; its colour comes from the name.
+  TextColumn get category => text().withLength(min: 1, max: 40).nullable()();
+}
+
+/// v8: one small photo per product (resized before saving). Kept out of the
+/// products table so product lists don't load every picture each time.
+@DataClassName('ProductPhoto')
+class ProductPhotos extends Table {
+  IntColumn get productId => integer().references(Products, #id)();
+  BlobColumn get image => blob()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {productId};
 }
 
 /// One product can have several barcodes (e.g. maker's EAN + our own label).
@@ -154,6 +169,9 @@ class Users extends Table {
 
   /// Light or dark screens, chosen by this person (schema v6). Null = the default (dark).
   TextColumn get themeChoice => textEnum<ThemeChoice>().nullable()();
+
+  /// v8: stronger text and borders on this person's screens.
+  BoolColumn get highContrast => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 

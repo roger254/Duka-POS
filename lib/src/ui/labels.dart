@@ -53,6 +53,10 @@ extension Labels on AppLocalizations {
     0xFF00796B => colourTeal,
     0xFF37474F => colourCharcoal,
     0xFFF9A825 => colourGold,
+    0xFF2E7D32 => colourForest,
+    0xFF283593 => colourNavy,
+    0xFFAD1457 => colourMagenta,
+    0xFF6D4C41 => colourCoffee,
     _ => '#${argb.toRadixString(16)}',
   };
 

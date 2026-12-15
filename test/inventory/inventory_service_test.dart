@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Uint8List, Value;
 import 'package:drift/native.dart';
 import 'package:duka_pos/src/auth/auth_service.dart';
 import 'package:duka_pos/src/auth/permission.dart';
@@ -20,7 +21,10 @@ void main() {
 
   /// A session for a staff member with exactly [perms].
   Future<Session> staff(String name, Set<Permission> perms) async {
-    final id = await StaffService(db, const FakePinHasher()).addStaff(owner, name: name, pin: '2468', permissions: perms);
+    final id = await StaffService(
+      db,
+      const FakePinHasher(),
+    ).addStaff(owner, name: name, pin: '2468', permissions: perms);
     final user = await (db.select(db.users)..where((u) => u.id.equals(id))).getSingle();
     return Session(user: user, permissions: perms);
   }
@@ -39,12 +43,10 @@ void main() {
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     inv = InventoryService(db);
-    owner = await AuthService(db, const FakePinHasher()).completeSetup(
-      shopName: 'Test Duka',
-      themeSeedArgb: 0xFF1F6F43,
-      ownerName: 'Amina',
-      pin: '2580',
-    );
+    owner = await AuthService(
+      db,
+      const FakePinHasher(),
+    ).completeSetup(shopName: 'Test Duka', themeSeedArgb: 0xFF1F6F43, ownerName: 'Amina', pin: '2580');
     vatB = (await inv.defaultTaxClass()).id;
   });
   tearDown(() => db.close());
@@ -82,8 +84,9 @@ void main() {
     test('search by name part, SKU part and whole barcode', () async {
       await inv.createProduct(owner, cable(sku: 'CBL-25R', barcodes: ['6001234']));
       await inv.createProduct(owner, cable(name: 'Socket double', barcodes: ['7009999']));
-      Future<List<String>> names(String q) async =>
-          [for (final v in await inv.watchProducts(search: q).first) v.product.name];
+      Future<List<String>> names(String q) async => [
+        for (final v in await inv.watchProducts(search: q).first) v.product.name,
+      ];
 
       expect(await names('cable'), ['Cable 2.5mm red']); // case-insensitive
       expect(await names('25R'), ['Cable 2.5mm red']);
@@ -113,7 +116,14 @@ void main() {
       await inv.updateProduct(
         owner,
         id,
-        ProductInput(name: 'Cable red', sku: 'CBL', taxClassId: vatB, sellPrice: Money.shillings(130), barcodes: ['222', '333'], active: false),
+        ProductInput(
+          name: 'Cable red',
+          sku: 'CBL',
+          taxClassId: vatB,
+          sellPrice: Money.shillings(130),
+          barcodes: ['222', '333'],
+          active: false,
+        ),
       );
       expect(await inv.watchProducts().first, isEmpty); // inactive hidden by default
       final v = (await inv.getProduct(id))!;
@@ -181,8 +191,76 @@ void main() {
 
     test('no stock movements on a deactivated product', () async {
       final id = await inv.createProduct(owner, cable());
-      await inv.updateProduct(owner, id, ProductInput(name: 'Cable', taxClassId: vatB, sellPrice: Money.shillings(1), active: false));
+      await inv.updateProduct(
+        owner,
+        id,
+        ProductInput(name: 'Cable', taxClassId: vatB, sellPrice: Money.shillings(1), active: false),
+      );
       await expectLater(inv.stockIn(owner, id, Quantity.units(1)), throwsA(isA<UserInputException>()));
+    });
+  });
+
+  group('look and feel (v8)', () {
+    Future<void> sold(int productId, {int times = 1, DateTime? at}) async {
+      for (var i = 0; i < times; i++) {
+        await db
+            .into(db.stockLedger)
+            .insert(
+              StockLedgerCompanion.insert(
+                productId: productId,
+                qtyDeltaMilli: -1000,
+                reason: LedgerReason.sale,
+                createdAt: Value(at ?? DateTime.now()),
+              ),
+            );
+      }
+    }
+
+    test('best sellers: most sales first, recent only, active only', () async {
+      final bulb = await inv.createProduct(owner, cable(name: 'Bulb'));
+      final socket = await inv.createProduct(owner, cable(name: 'Socket'));
+      final tape = await inv.createProduct(owner, cable(name: 'Tape'));
+      final old = await inv.createProduct(owner, cable(name: 'Old switch'));
+      await sold(bulb, times: 2);
+      await sold(socket, times: 3);
+      await sold(tape);
+      await sold(old, times: 5, at: DateTime.now().subtract(const Duration(days: 40)));
+      await inv.updateProduct(
+        owner,
+        tape,
+        ProductInput(name: 'Tape', taxClassId: vatB, sellPrice: Money.shillings(1), active: false),
+      );
+
+      final best = await inv.watchBestSellers().first;
+      expect(best.map((v) => v.product.name), ['Socket', 'Bulb']);
+    });
+
+    test('category is trimmed, blank means none, and listed once', () async {
+      ProductInput withCategory(String name, String? c) =>
+          ProductInput(name: name, taxClassId: vatB, sellPrice: Money.shillings(1), category: c);
+      final a = await inv.createProduct(owner, withCategory('Bulb', '  Lighting '));
+      await inv.createProduct(owner, withCategory('Tube', 'Lighting'));
+      await inv.createProduct(owner, withCategory('Cable', 'Cables'));
+      await inv.createProduct(owner, withCategory('Tape', '   '));
+      expect((await inv.getProduct(a))!.product.category, 'Lighting');
+      expect(await inv.watchCategories().first, ['Cables', 'Lighting']);
+      await expectLater(inv.createProduct(owner, withCategory('X', 'c' * 41)), throwsA(isA<UserInputException>()));
+    });
+
+    test('photo: set, replace, remove; needs product permission; size limit', () async {
+      final id = await inv.createProduct(owner, cable());
+      await inv.setPhoto(owner, id, Uint8List.fromList([1, 2, 3]));
+      await inv.setPhoto(owner, id, Uint8List.fromList([4, 5]));
+      expect(await inv.watchPhoto(id).first, [4, 5]);
+      await inv.setPhoto(owner, id, null);
+      expect(await inv.watchPhoto(id).first, isNull);
+
+      final cashier = await staff('Wanjiku', {Permission.sell});
+      await expectLater(inv.setPhoto(cashier, id, Uint8List.fromList([1])), throwsA(isA<PermissionDenied>()));
+      await expectLater(
+        inv.setPhoto(owner, id, Uint8List(InventoryService.maxPhotoBytes + 1)),
+        throwsA(isA<UserInputException>()),
+      );
     });
   });
 }
