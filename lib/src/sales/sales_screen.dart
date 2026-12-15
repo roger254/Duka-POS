@@ -40,33 +40,41 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.tileSales)),
-      body: FormWidth(
-        maxWidth: 720,
+      body: PageBody(
+        maxWidth: 760,
         child: Column(
           children: [
-            Row(
-              children: [
-                IconButton(
-                  key: const Key('sales-prev-day'),
-                  tooltip: l10n.salesPrevDay,
-                  icon: const Icon(Icons.chevron_left),
-                  onPressed: () => _move(-1),
-                ),
-                Expanded(
-                  child: Text(
-                    material.formatFullDate(_day),
-                    key: const Key('sales-day'),
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleMedium,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        key: const Key('sales-prev-day'),
+                        tooltip: l10n.salesPrevDay,
+                        icon: const Icon(Icons.chevron_left),
+                        onPressed: () => _move(-1),
+                      ),
+                      Expanded(
+                        child: Text(
+                          material.formatFullDate(_day),
+                          key: const Key('sales-day'),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('sales-next-day'),
+                        tooltip: l10n.salesNextDay,
+                        icon: const Icon(Icons.chevron_right),
+                        onPressed: isToday ? null : () => _move(1),
+                      ),
+                    ],
                   ),
                 ),
-                IconButton(
-                  key: const Key('sales-next-day'),
-                  tooltip: l10n.salesNextDay,
-                  icon: const Icon(Icons.chevron_right),
-                  onPressed: isToday ? null : () => _move(1),
-                ),
-              ],
+              ),
             ),
             Expanded(
               child: sales.when(
@@ -85,25 +93,29 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   Widget _list(BuildContext context, List<SaleSummary> list) {
     final l10n = context.l10n;
     final material = MaterialLocalizations.of(context);
-    if (list.isEmpty) return Center(child: Text(l10n.salesNone));
+    if (list.isEmpty) return EmptyState(icon: Icons.receipt_long_outlined, text: l10n.salesNone);
 
     // Only paid sales count toward the day's total; cancelled and awaiting-M-Pesa stay listed.
     final paid = list.where((s) => s.sale.status == SaleStatus.paid);
     final dayTotal = paid.fold(Money.zero, (sum, s) => sum + Money.cents(s.sale.totalCents));
+    final scheme = Theme.of(context).colorScheme;
 
-    return ListView(
-      children: [
-        ListTile(
+    return ListPanel(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      header: Card(
+        color: scheme.primary.withValues(alpha: 0.10),
+        child: ListTile(
           key: const Key('sales-summary'),
-          title: Text(l10n.salesDaySummary(paid.length, dayTotal.format())),
-        ),
-        const Divider(height: 1),
-        for (final s in list)
-          _SaleTile(
-            summary: s,
-            time: material.formatTimeOfDay(TimeOfDay.fromDateTime(s.sale.createdAt)),
+          leading: Icon(Icons.payments_outlined, color: scheme.primary),
+          title: Text(
+            l10n.salesDaySummary(paid.length, dayTotal.format()),
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-      ],
+        ),
+      ),
+      itemCount: list.length,
+      itemBuilder: (_, i) =>
+          _SaleTile(summary: list[i], time: material.formatTimeOfDay(TimeOfDay.fromDateTime(list[i].sale.createdAt))),
     );
   }
 }
@@ -119,32 +131,39 @@ class _SaleTile extends StatelessWidget {
     final sale = summary.sale;
     final cancelled = sale.status == SaleStatus.cancelled;
     final awaiting = sale.status == SaleStatus.awaitingPayment;
-    final strike = cancelled ? const TextStyle(decoration: TextDecoration.lineThrough) : null;
+    final scheme = Theme.of(context).colorScheme;
+    final strike = TextStyle(
+      fontWeight: FontWeight.w600,
+      decoration: cancelled ? TextDecoration.lineThrough : null,
+      color: cancelled ? scheme.onSurfaceVariant : null,
+    );
     return ListTile(
       key: Key('sale-${sale.id}'),
-      leading: Icon(
-        cancelled
+      leading: InitialsBadge(
+        icon: cancelled
             ? Icons.block
             : awaiting
-                ? Icons.hourglass_top
-                : Icons.receipt_long_outlined,
+            ? Icons.hourglass_top
+            : Icons.receipt_long_outlined,
+        color: cancelled ? scheme.error : null,
+        muted: cancelled,
       ),
       title: Text(l10n.saleNumber(sale.id)),
       subtitle: Text(l10n.saleListLine(time, summary.cashierName, summary.lineCount)),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(Money.cents(sale.totalCents).format(), style: strike),
           if (cancelled)
-            Text(l10n.saleCancelledBadge, style: TextStyle(color: Theme.of(context).colorScheme.error))
+            StatusChip(text: l10n.saleCancelledBadge, color: scheme.error)
           else if (awaiting)
-            Text(l10n.saleAwaitingPaymentBadge, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+            StatusChip(text: l10n.saleAwaitingPaymentBadge),
         ],
       ),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => SaleDetailScreen(saleId: sale.id)),
-      ),
+      onTap: () =>
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SaleDetailScreen(saleId: sale.id))),
     );
   }
 }
@@ -160,14 +179,16 @@ class SaleDetailScreen extends ConsumerWidget {
     final session = ref.watch(sessionProvider)!;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.saleNumber(saleId))),
-      body: ref.watch(saleProvider(saleId)).when(
-        skipLoadingOnReload: true,
-        loading: () => const LinearProgressIndicator(),
-        error: (e, _) => Text(l10n.loadFailed('$e')),
-        data: (view) => view == null
-            ? Center(child: Text(l10n.salesNone))
-            : _details(context, ref, view, canCancel: session.can(Permission.cancelSales)),
-      ),
+      body: ref
+          .watch(saleProvider(saleId))
+          .when(
+            skipLoadingOnReload: true,
+            loading: () => const LinearProgressIndicator(),
+            error: (e, _) => Text(l10n.loadFailed('$e')),
+            data: (view) => view == null
+                ? Center(child: Text(l10n.salesNone))
+                : _details(context, ref, view, canCancel: session.can(Permission.cancelSales)),
+          ),
     );
   }
 
@@ -183,11 +204,30 @@ class SaleDetailScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '${material.formatFullDate(when)}  ${material.formatTimeOfDay(TimeOfDay.fromDateTime(when))}',
-              style: theme.textTheme.bodySmall,
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    InitialsBadge(name: view.cashierName),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l10n.saleServedBy(view.cashierName), style: theme.textTheme.titleSmall),
+                          Text(
+                            '${material.formatFullDate(when)}  '
+                            '${material.formatTimeOfDay(TimeOfDay.fromDateTime(when))}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            Text(l10n.saleServedBy(view.cashierName)),
             if (view.isCancelled)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -206,44 +246,65 @@ class SaleDetailScreen extends ConsumerWidget {
                   style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w600),
                 ),
               ),
-            const Divider(height: 24),
-            for (final line in view.lines)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(line.productName),
-                subtitle: Text(
-                  l10n.sellPriceEach(
-                    '${Quantity.milli(line.qtyMilli).format()} ${line.unit}',
-                    Money.cents(line.unitPriceCents).format(),
-                  ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final line in view.lines)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(line.productName),
+                        subtitle: Text(
+                          l10n.sellPriceEach(
+                            '${Quantity.milli(line.qtyMilli).format()} ${line.unit}',
+                            Money.cents(line.unitPriceCents).format(),
+                          ),
+                        ),
+                        trailing: Text('${Money.cents(line.lineTotalCents).format()}  ${line.taxCode}'),
+                      ),
+                    const Divider(height: 24),
+                    Row(
+                      children: [
+                        Expanded(child: Text(l10n.sellTotal, style: theme.textTheme.titleMedium)),
+                        Text(
+                          view.total.format(),
+                          key: const Key('sale-total'),
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            decoration: view.isCancelled ? TextDecoration.lineThrough : null,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      l10n.sellVatIncluded(view.vat.format()),
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                    for (final p in view.payments)
+                      if (p.method == PaymentMethod.cash)
+                        Text(
+                          l10n.salePaidCash(
+                            Money.cents(p.tenderedCents ?? p.amountCents).format(),
+                            Money.cents(p.changeCents ?? 0).format(),
+                          ),
+                          textAlign: TextAlign.end,
+                        )
+                      else if (p.method == PaymentMethod.mpesa)
+                        Text(
+                          (p.reference != null && p.reference!.isNotEmpty)
+                              ? l10n.salePaidMpesa(p.reference!)
+                              : l10n.salePaidMpesaNoRef,
+                          textAlign: TextAlign.end,
+                        ),
+                  ],
                 ),
-                trailing: Text('${Money.cents(line.lineTotalCents).format()}  ${line.taxCode}'),
               ),
-            const Divider(height: 24),
-            Row(
-              children: [
-                Expanded(child: Text(l10n.sellTotal, style: theme.textTheme.titleMedium)),
-                Text(view.total.format(), key: const Key('sale-total'), style: theme.textTheme.titleLarge),
-              ],
             ),
-            Text(l10n.sellVatIncluded(view.vat.format()), textAlign: TextAlign.end),
-            const SizedBox(height: 8),
-            for (final p in view.payments)
-              if (p.method == PaymentMethod.cash)
-                Text(
-                  l10n.salePaidCash(
-                    Money.cents(p.tenderedCents ?? p.amountCents).format(),
-                    Money.cents(p.changeCents ?? 0).format(),
-                  ),
-                  textAlign: TextAlign.end,
-                )
-              else if (p.method == PaymentMethod.mpesa)
-                Text(
-                  (p.reference != null && p.reference!.isNotEmpty)
-                      ? l10n.salePaidMpesa(p.reference!)
-                      : l10n.salePaidMpesaNoRef,
-                  textAlign: TextAlign.end,
-                ),
             const SizedBox(height: 24),
             if (view.sale.status == SaleStatus.awaitingPayment) ...[
               if (view.sale.mpesaRequestId != null)
@@ -275,7 +336,10 @@ class SaleDetailScreen extends ConsumerWidget {
                   style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error),
                   icon: const Icon(Icons.block),
                   label: Text(l10n.saleCancel),
-                  onPressed: () => showDialog<void>(context: context, builder: (_) => CancelSaleDialog(sale: view)),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => CancelSaleDialog(sale: view),
+                  ),
                 ),
               ],
             ],
