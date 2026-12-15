@@ -15,16 +15,16 @@ Status as of 2026-12-15. Pick up from the first unchecked phase below.
 
 ## Phases (small PRs into `development`)
 
-### 1. Shift logs (local first) — **IN PROGRESS (`feature/shift-logs`)**
+### 1. Shift logs (local first) — **DONE (schema v10, `feature/shift-logs`)**
 - Schema **v10**: add `shift_logs` table (`id`, `user_id`, `event` [`login` | `logout`], `occurred_at`, `device_label` nullable, `note` nullable) with an index on `occurred_at`.
 - `onUpgrade` `from < 10` creates `shift_logs` + upgrade test in `test/data/database_test.dart`.
-- Repository / service: `ShiftLogRepository` (record login, record logout, query recent logs by date/user).
-- Hook into login and lock/logout flows (`Session` / `login_screen.dart` / `home_screen.dart`).
-- UI: **Shift logs** view accessible from **Staff** (or **Reports**), gated by `Permission.viewReports` / `Permission.manageUsers`, reusing `PageBody`, `ListPanel`, `EmptyState`, `StatusChip`.
+- Repository: `ShiftLogRepository` (`record`, `watchRecent`).
+- Hooked into `SessionNotifier.signIn` / `signOut`.
+- UI: **Shift logs** screen opened from the clock icon in **Staff** appBar (Today / Yesterday / Last 7 days + staff filter).
 - l10n strings in both `lib/l10n/app_en.arb` and `lib/l10n/app_sw.arb`.
-- Docs: update `CHANGELOG.md` and `docs/User_Guide.md`.
+- Docs: updated `CHANGELOG.md` and `docs/User_Guide.md`.
 
-### 2. Hub device registry & one-time invites
+### 2. Hub device registry & one-time invites — **NEXT**
 - Hub (`hub/`):
   - `devices` table (`id`, `shop_id`, `name`, `device_type` [`till` | `phone`], `token_hash`, `created_at`, `last_seen_at`, `revoked_at`).
   - `invites` table (`id`, `shop_id`, `user_id`, `code_hash`, `expires_at`, `used_at`, `created_by_user_id`).
