@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/app_localizations.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import '../ui/shell_scope.dart';
 import 'auth_providers.dart';
 import 'auth_service.dart';
 import 'permission.dart';
@@ -18,7 +19,7 @@ class StaffScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final staff = ref.watch(staffListProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.staffTitle)),
+      appBar: DukaAppBar(title: l10n.staffTitle),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('staff-add'),
         onPressed: () => _open(context, null),

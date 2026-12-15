@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import '../ui/shell_scope.dart';
 import 'inventory_service.dart';
 import 'inventory_widgets.dart';
 import 'product_editor.dart';
@@ -41,7 +42,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     final products = ref.watch(productListProvider(filter));
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.tileProducts)),
+      appBar: DukaAppBar(title: l10n.tileProducts),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('product-add'),
         onPressed: _open,

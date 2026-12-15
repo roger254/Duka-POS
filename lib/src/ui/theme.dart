@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+/// Corner radius of cards and panels (keep list panels and cards matching).
+const double kCardRadius = 14;
+
 /// The app's look: a light or dark "dashboard" theme built from the shop's own colour.
 ///
 /// Every shop picks a colour in Shop settings; that colour becomes the bright
@@ -37,7 +40,7 @@ ThemeData buildShopThemeFor(int seedArgb, Brightness brightness, {bool highContr
     ),
     cardTheme: normal.cardTheme.copyWith(
       color: scheme.surfaceContainer,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: hairline),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kCardRadius), side: hairline),
     ),
     dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1, thickness: 1),
     textTheme: normal.textTheme.apply(bodyColor: ink, displayColor: ink),
@@ -69,18 +72,20 @@ ThemeData _buildShopTheme(int seedArgb, Brightness brightness) {
           surfaceContainerHighest: tinted(0xFF1C2421, 0.09),
           outlineVariant: Colors.white.withValues(alpha: 0.08),
         )
+      // Light "admin" look: cool grey-blue page, plain white cards and bars, thin grey lines.
       : base.copyWith(
-          surface: tinted(0xFFF3F1EE, 0.03),
+          surface: const Color(0xFFF1F4F9),
           surfaceContainerLowest: const Color(0xFFFFFFFF),
-          surfaceContainerLow: tinted(0xFFFAF9F7, 0.02),
+          surfaceContainerLow: const Color(0xFFF7F9FC),
           surfaceContainer: const Color(0xFFFFFFFF),
-          surfaceContainerHigh: tinted(0xFFF7F5F2, 0.03),
-          surfaceContainerHighest: tinted(0xFFEFECE8, 0.04),
-          outlineVariant: Colors.black.withValues(alpha: 0.06),
+          surfaceContainerHigh: const Color(0xFFF4F6FA),
+          surfaceContainerHighest: const Color(0xFFE9EDF3),
+          outlineVariant: const Color(0xFFE4E8EF),
+          onSurfaceVariant: const Color(0xFF5B6472),
         );
 
-  const cardRadius = 24.0;
-  const controlRadius = 14.0;
+  const cardRadius = kCardRadius;
+  const controlRadius = 10.0;
   final roundedControl = RoundedRectangleBorder(borderRadius: BorderRadius.circular(controlRadius));
 
   return ThemeData(
@@ -91,12 +96,14 @@ ThemeData _buildShopTheme(int seedArgb, Brightness brightness) {
     ),
     scaffoldBackgroundColor: scheme.surface,
     visualDensity: VisualDensity.standard,
+    // Top bar: same colour as the cards with a hairline under it; bold title.
     appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
+      backgroundColor: scheme.surfaceContainer,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: TextStyle(color: scheme.onSurface, fontSize: 22, fontWeight: FontWeight.w600),
+      shape: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      titleTextStyle: TextStyle(color: scheme.onSurface, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: 0.4),
     ),
     // Cards: rounded, flat, with a hairline border (the "glass panel" look).
     cardTheme: CardThemeData(

@@ -7,6 +7,7 @@ import '../core/money.dart';
 import '../core/quantity.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import '../ui/shell_scope.dart';
 import 'inventory_providers.dart';
 import 'inventory_service.dart';
 import 'inventory_widgets.dart';
@@ -159,7 +160,7 @@ class _StockInScreenState extends ConsumerState<StockInScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.tileStockIn)),
+      appBar: DukaAppBar(title: l10n.tileStockIn),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: FormWidth(

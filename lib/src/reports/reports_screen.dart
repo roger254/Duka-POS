@@ -13,6 +13,8 @@ import '../inventory/inventory_service.dart';
 import '../inventory/inventory_widgets.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import '../ui/shell_scope.dart';
+import '../ui/theme.dart';
 import 'report_service.dart';
 
 final reportServiceProvider = Provider<ReportService>((ref) => ReportService(ref.watch(appDatabaseProvider)));
@@ -55,7 +57,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final report = ref.watch(salesReportProvider(_period));
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.tileReports)),
+      appBar: DukaAppBar(title: l10n.tileReports),
       body: FormWidth(
         maxWidth: 1180,
         child: Column(
@@ -311,7 +313,7 @@ class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixi
     Widget block(double h) => Container(
           height: h,
           margin: const EdgeInsets.only(top: 12),
-          decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(24)),
+          decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(kCardRadius)),
         );
     return FadeTransition(
       opacity: Tween(begin: 0.45, end: 1.0).animate(_pulse),

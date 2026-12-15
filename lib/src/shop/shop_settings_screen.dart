@@ -8,6 +8,7 @@ import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import '../ui/shell_scope.dart';
 import 'branding_widgets.dart';
 import 'shop_settings_repository.dart';
 
@@ -133,7 +134,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
     return Theme(
       data: buildShopTheme(_colour!, Theme.of(context).brightness),
       child: Scaffold(
-        appBar: AppBar(title: Text(l10n.tileShopSettings)),
+        appBar: DukaAppBar(title: l10n.tileShopSettings),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: FormWidth(

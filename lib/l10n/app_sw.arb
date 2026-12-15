@@ -1,4 +1,4 @@
-{
+﻿{
   "@@locale": "sw",
   "appTitle": "Duka POS",
   "versionLabel": "Toleo {version}",
@@ -94,6 +94,7 @@
   "roleCashier": "Keshia",
   "roleStorekeeper": "Mtunza stoo",
   "roleManager": "Meneja",
+  "roleOwner": "Mmiliki",
   "staffName": "Jina",
   "staffStartingPin": "PIN ya kuanzia",
   "staffOwnerAll": "Mmiliki anaweza kufanya kila kitu daima.",

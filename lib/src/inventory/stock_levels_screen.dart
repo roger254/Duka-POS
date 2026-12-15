@@ -7,6 +7,7 @@ import '../auth/session.dart';
 import '../core/quantity.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import '../ui/shell_scope.dart';
 import 'inventory_providers.dart';
 import 'inventory_service.dart';
 import 'inventory_widgets.dart';
@@ -41,7 +42,7 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.tileStockLevels)),
+      appBar: DukaAppBar(title: l10n.tileStockLevels),
       body: PageBody(
         child: Column(
           children: [

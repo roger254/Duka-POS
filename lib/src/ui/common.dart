@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../auth/session.dart';
 import '../core/errors.dart';
 import 'labels.dart';
+import 'theme.dart';
 
 /// Shows a short message at the bottom of the screen.
 void showMessage(BuildContext context, String text) {
@@ -104,7 +105,7 @@ class ListPanel extends StatelessWidget {
           sliver: DecoratedSliver(
             decoration: BoxDecoration(
               color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(kCardRadius),
               border: Border.all(color: scheme.outlineVariant),
             ),
             sliver: SliverPadding(

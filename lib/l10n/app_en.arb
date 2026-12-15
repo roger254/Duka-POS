@@ -1,4 +1,4 @@
-{
+﻿{
   "@@locale": "en",
   "appTitle": "Duka POS",
   "@appTitle": { "description": "App name shown in the title bar and task switcher." },
@@ -112,6 +112,7 @@
   "roleCashier": "Cashier",
   "roleStorekeeper": "Storekeeper",
   "roleManager": "Manager",
+  "roleOwner": "Owner",
   "staffName": "Name",
   "staffStartingPin": "Starting PIN",
   "staffOwnerAll": "The owner can always do everything.",
