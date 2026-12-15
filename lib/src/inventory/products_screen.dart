@@ -74,7 +74,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               child: products.when(
                 // Keep showing the old list while a new search runs (no flicker).
                 skipLoadingOnReload: true,
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => const SkeletonList(),
                 error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
                 data: (list) => list.isEmpty
                     ? EmptyState(

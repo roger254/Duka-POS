@@ -126,6 +126,108 @@ class ListPanel extends StatelessWidget {
   }
 }
 
+/// Pulsing grey rows shaped like a [ListPanel], shown while a list first loads.
+class SkeletonList extends StatefulWidget {
+  const SkeletonList({super.key, this.rows = 6, this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 16)});
+  final int rows;
+  final EdgeInsets padding;
+
+  @override
+  State<SkeletonList> createState() => _SkeletonListState();
+}
+
+class _SkeletonListState extends State<SkeletonList> with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final grey = scheme.surfaceContainerHighest;
+    Widget bar(double w, double h) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(color: grey, borderRadius: BorderRadius.circular(6)),
+    );
+    return Padding(
+      key: const Key('list-loading'),
+      padding: widget.padding,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: FadeTransition(
+          opacity: Tween(begin: 0.45, end: 1.0).animate(_pulse),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 22),
+              child: Column(
+                children: [
+                  for (var i = 0; i < widget.rows; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(color: grey, borderRadius: BorderRadius.circular(12)),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [bar(160.0 + (i % 3) * 40, 12), const SizedBox(height: 8), bar(110, 10)],
+                            ),
+                          ),
+                          bar(60, 14),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Lifts its child slightly when the mouse is over it (desktop tills); no effect on touch.
+class HoverLift extends StatefulWidget {
+  const HoverLift({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<HoverLift> createState() => _HoverLiftState();
+}
+
+class _HoverLiftState extends State<HoverLift> {
+  bool _over = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => _over = true),
+    onExit: (_) => setState(() => _over = false),
+    child: AnimatedSlide(
+      offset: _over ? const Offset(0, -0.015) : Offset.zero,
+      duration: const Duration(milliseconds: 150),
+      curve: Curves.easeOut,
+      child: AnimatedScale(
+        scale: _over ? 1.015 : 1,
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    ),
+  );
+}
+
 /// "Nothing here yet" with a soft icon, used by every list screen.
 class EmptyState extends StatelessWidget {
   const EmptyState({super.key, required this.icon, required this.text});

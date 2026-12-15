@@ -153,6 +153,31 @@ class InventoryService {
     ];
   }
 
+  /// The active products sold most often in the last [days] days (by number of
+  /// sales, not quantity), most popular first. Feeds the Sell screen's quick-pick
+  /// tiles; re-emits as sales happen.
+  Stream<List<ProductView>> watchBestSellers({int limit = 12, int days = 30, DateTime? now}) {
+    final l = _db.stockLedger;
+    final since = (now ?? DateTime.now()).subtract(Duration(days: days));
+    final times = l.id.count();
+    final ranked = _db.selectOnly(l)
+      ..addColumns([l.productId, times])
+      ..where(l.reason.equalsValue(LedgerReason.sale) & l.createdAt.isBiggerOrEqualValue(since))
+      ..groupBy([l.productId])
+      ..orderBy([OrderingTerm.desc(times), OrderingTerm.asc(l.productId)])
+      // Extra rows in case some of the top sellers have since been deactivated.
+      ..limit(limit * 2);
+    return ranked.watch().asyncMap((rows) async {
+      final ids = [for (final r in rows) r.read(l.productId)!];
+      if (ids.isEmpty) return const <ProductView>[];
+      final (query, onHand) = _productQuery();
+      query.where(_db.products.id.isIn(ids) & _db.products.active.equals(true));
+      final views = await _toViews(await query.get(), onHand);
+      views.sort((a, b) => ids.indexOf(a.product.id).compareTo(ids.indexOf(b.product.id)));
+      return views.take(limit).toList();
+    });
+  }
+
   /// The product a scanned barcode belongs to, or null if nobody has it.
   Future<ProductView?> findByBarcode(String barcode) async {
     final code = barcode.trim();

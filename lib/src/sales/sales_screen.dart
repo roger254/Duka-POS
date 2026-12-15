@@ -79,7 +79,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
             Expanded(
               child: sales.when(
                 skipLoadingOnReload: true,
-                loading: () => const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator()),
+                loading: () => const SkeletonList(),
                 error: (e, _) => Text(l10n.loadFailed('$e')),
                 data: (list) => _list(context, list),
               ),

@@ -64,7 +64,7 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
             Expanded(
               child: list.when(
                 skipLoadingOnReload: true,
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => const SkeletonList(),
                 error: (e, _) => Center(child: Text(l10n.loadFailed('$e'))),
                 data: (items) => items.isEmpty
                     ? EmptyState(
@@ -84,7 +84,14 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
                                 : InitialsBadge(name: v.product.name),
                             title: Text(v.product.name),
                             subtitle: v.reorderLevel.isPositive
-                                ? Text(l10n.stockWarnAt('${v.reorderLevel.format()} ${v.product.unit}'))
+                                ? Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(l10n.stockWarnAt('${v.reorderLevel.format()} ${v.product.unit}')),
+                                      const SizedBox(height: 6),
+                                      StockHealthBar(view: v),
+                                    ],
+                                  )
                                 : null,
                             trailing: Text(
                               stockText(v),
