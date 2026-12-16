@@ -1,8 +1,10 @@
+import 'package:duka_pos/src/auth/auth_service.dart';
 import 'package:duka_pos/src/auth/permission.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/fakes.dart';
 import '../support/test_app.dart';
 
 void main() {
@@ -28,6 +30,27 @@ void main() {
 
     await tapKey(tester, 'home-lock');
     expect(find.text('Who is using the till?'), findsOneWidget);
+    await closeApp(tester, db);
+  });
+
+  testWidgets('owner-only shop: PIN pad shows straight away and logs back in after locking', (tester) async {
+    final db = memoryDb();
+    await tester.runAsync(
+      () => AuthService(
+        db,
+        const FakePinHasher(),
+      ).completeSetup(shopName: 'Solo Duka', themeSeedArgb: 0xFF1F6F43, ownerName: 'Amina', pin: '2580'),
+    );
+    await pumpApp(tester, db);
+
+    // One account: no "who are you" step.
+    expect(find.text('Who is using the till?'), findsNothing);
+    await typePin(tester, '2580');
+    expect(find.byKey(const Key('tile-staff')), findsOneWidget);
+
+    await tapKey(tester, 'home-lock');
+    await typePin(tester, '2580');
+    expect(find.byKey(const Key('tile-staff')), findsOneWidget);
     await closeApp(tester, db);
   });
 
