@@ -312,6 +312,15 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX admin_audit_time_idx ON admin_audit (at);
     """,
+    # v9 (self-service sign-up): who owns a shop and how it was created.
+    """
+    ALTER TABLE shops ADD COLUMN owner_name TEXT;
+    ALTER TABLE shops ADD COLUMN owner_email TEXT;
+    ALTER TABLE shops ADD COLUMN owner_phone TEXT;
+    -- 'admin' = made with python -m app.admin create-shop, 'app' = signed up from the app.
+    ALTER TABLE shops ADD COLUMN signup_source TEXT NOT NULL DEFAULT 'admin'
+        CHECK (signup_source IN ('admin', 'app'));
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

@@ -3,6 +3,10 @@
 {% block content %}
 <a href="/admin/shops" class="text-sm text-slate-500 hover:text-emerald-700">← All shops</a>
 <h1 class="mt-2 text-2xl font-bold tracking-tight">{{ shop.name }} <span class="text-base font-normal text-slate-400">#{{ shop.id }}</span></h1>
+<p class="mt-1 text-sm text-slate-600">
+  {{ shop.owner_name or "Owner not given" }}{% if shop.owner_phone %} · {{ shop.owner_phone }}{% endif %}{% if shop.owner_email %} · {{ shop.owner_email }}{% endif %}
+  <span class="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-xs uppercase text-slate-600">{{ "signed up in app" if shop.signup_source == "app" else "made by admin" }}</span>
+</p>
 <p class="mt-1 text-sm text-slate-500">Joined {{ shop.created_at | day }} · {{ synced_count }} synced records{% if synced_last %}, last {{ synced_last | local }}{% endif %}</p>
 
 <div class="mt-6 grid gap-6 lg:grid-cols-3">
