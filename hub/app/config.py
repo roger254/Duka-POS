@@ -24,6 +24,8 @@ class Settings:
     privacy_contact_email: str = ""
     # Ed25519 private key (base64) that signs shop licences. Empty = licences not available.
     licence_signing_key: str = ""
+    # Lets the app create shops by itself (POST /v1/signup). For testing; off by default.
+    open_signup: bool = False
 
 
 def _real(value: str) -> str:
@@ -41,4 +43,5 @@ def load_settings() -> Settings:
         fcm_service_account_file=_real(os.environ.get("FCM_SERVICE_ACCOUNT_FILE", "")),
         privacy_contact_email=_real(os.environ.get("PRIVACY_CONTACT_EMAIL", "")),
         licence_signing_key=_real(os.environ.get("HUB_LICENCE_SIGNING_KEY", "")),
+        open_signup=os.environ.get("HUB_OPEN_SIGNUP", "").strip().lower() in ("1", "true", "yes"),
     )
