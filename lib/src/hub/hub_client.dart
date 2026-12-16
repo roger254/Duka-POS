@@ -36,6 +36,17 @@ typedef PulledRecord = ({String entity, String uuid, Map<String, Object?> payloa
 /// approved, declined, revoked or expired; [serverTime] is the Hub's clock when it answered.
 typedef ShiftStatus = ({int id, String status, DateTime? expiresAt, DateTime serverTime});
 
+/// One row of `GET /v1/shift-requests` (main till): a pending request or a running phone shift.
+typedef ShiftRequest = ({
+  int id,
+  String status,
+  String userUuid,
+  String userName,
+  String deviceName,
+  DateTime requestedAt,
+  DateTime? expiresAt,
+});
+
 /// A page of `GET /v1/sync/pull`: [next] is the cursor for the following call.
 typedef SyncPullResult = ({List<PulledRecord> records, int next, bool more});
 
@@ -124,6 +135,12 @@ abstract interface class HubClient {
 
   /// The current state of this phone's shift request [id].
   Future<ShiftStatus> getShift(DeviceLink link, int id);
+
+  /// Main till: phone shift requests waiting for an answer and shifts still running.
+  Future<List<ShiftRequest>> listShiftRequests(HubConfig config);
+
+  /// Main till: [decision] is approve, decline or revoke; [approverUuid] is the person deciding.
+  Future<void> decideShift(HubConfig config, int id, {required String decision, required String approverUuid});
 }
 
 class DioHubClient implements HubClient {
@@ -296,6 +313,33 @@ class DioHubClient implements HubClient {
     );
     return _shift(r.data!);
   }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<List<ShiftRequest>> listShiftRequests(HubConfig config) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>('${config.url}/v1/shift-requests', options: _auth(config));
+    return [
+      for (final d in (r.data!['requests'] as List).cast<Map<String, dynamic>>())
+        (
+          id: (d['id'] as num).toInt(),
+          status: d['status'] as String,
+          userUuid: d['user_uuid'] as String,
+          userName: d['user_name'] as String? ?? '',
+          deviceName: d['device_name'] as String? ?? '',
+          requestedAt: DateTime.parse(d['requested_at'] as String).toLocal(),
+          expiresAt: _time(d['expires_at']),
+        ),
+    ];
+  });
+
+  @override
+  Future<void> decideShift(HubConfig config, int id, {required String decision, required String approverUuid}) =>
+      _call(() async {
+        await _dio.post<Map<String, dynamic>>(
+          '${config.url}/v1/shift-requests/$id/decide',
+          data: {'decision': decision, 'approver_uuid': approverUuid},
+          options: _auth(config),
+        );
+      });
 
   static ShiftStatus _shift(Map<String, dynamic> d) => (
     id: (d['id'] as num).toInt(),

@@ -11,6 +11,7 @@ import '../inventory/inventory_widgets.dart';
 import '../reports/report_service.dart';
 import '../reports/reports_screen.dart';
 import '../sales/sales_service.dart';
+import '../shifts/phone_shifts_card.dart';
 import '../shop/dashboard_layout_card.dart';
 import '../shop/shop_settings_repository.dart';
 import '../ui/common.dart';
@@ -68,6 +69,7 @@ class DashboardScreen extends ConsumerWidget {
               children: [
                 const WelcomeBanner(),
                 const SizedBox(height: 12),
+                const PhoneShiftsCard(hideWhenEmpty: true),
                 Wrap(
                   spacing: 12,
                   runSpacing: 12,
