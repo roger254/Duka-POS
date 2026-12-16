@@ -1,6 +1,8 @@
 """Entry point of the Duka POS Hub (FastAPI).
 
-Public (no API key): GET /healthz, GET /privacy, and the payment callback Safaricom calls
+Public (no API key): GET /healthz, GET /privacy, POST /v1/signup (only when HUB_OPEN_SIGNUP=1),
+POST /v1/signup/start and /v1/signup/verify (only when HUB_EMAIL_SIGNUP=1),
+and the payment callbacks Safaricom and NCBA call
 (protected by a long secret in its URL instead). Everything else needs the shop's
 API key in the `X-Api-Key` header.
 """
@@ -17,10 +19,11 @@ from typing import Annotated
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import push
+from app import admin_web, billing, mailer, push, signup
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -127,6 +130,25 @@ class DeviceShiftDecisionIn(ShiftDecisionIn):
     pin: str = Field(pattern=r"^\d{4,6}$")
 
 
+class SignupIn(BaseModel):
+    shop_name: str = Field(min_length=1, max_length=80)
+    owner_name: str | None = Field(default=None, max_length=80)
+    owner_email: str | None = Field(default=None, max_length=254)
+    owner_phone: str | None = Field(default=None, max_length=20)
+
+
+class SignupStartIn(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    shop_name: str = Field(min_length=1, max_length=80)
+    owner_name: str | None = Field(default=None, max_length=80)
+    owner_phone: str | None = Field(default=None, max_length=20)
+
+
+class SignupVerifyIn(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    code: str = Field(pattern=r"^\s*\d{6}\s*$")
+
+
 class PushTokenIn(BaseModel):
     user_uuid: str = Field(min_length=36, max_length=36)
     token: str = Field(min_length=1, max_length=4096)
@@ -142,11 +164,13 @@ def create_app(
     settings: Settings | None = None,
     daraja: DarajaClient | None = None,
     push_sender: push.PushSender | None = None,
+    mail: mailer.Mailer | None = None,
 ) -> FastAPI:
     """App factory: tests pass their own Settings and a fake Daraja; production reads env vars."""
     settings = settings or load_settings()
     daraja = daraja or DarajaClient()
     vault = Vault(settings.encryption_key) if settings.encryption_key else None
+    mail = mail or mailer.mailer_from_settings(settings)
     _hide_secrets_in_access_log()
     _show_hub_logs()
 
@@ -164,6 +188,13 @@ def create_app(
     # FCM when configured, else log only. Tests swap in a recorder.
     app.state.push = push_sender or push.sender_from_settings(
         settings.fcm_project_id, settings.fcm_service_account_file
+    )
+    # Admin dashboard (/admin): its own login, CSRF checks and strict security headers.
+    app.middleware("http")(admin_web.security_headers)
+    app.mount(
+        "/admin/static",
+        StaticFiles(directory=str(Path(__file__).parent / "static")),
+        name="admin-static",
     )
 
     def db() -> Iterator[sqlite3.Connection]:
@@ -277,6 +308,64 @@ def create_app(
     @app.get("/v1/device/me")
     def device_me(device: CurrentDevice) -> dict:
         return device
+
+    signer = (
+        billing.LicenceSigner(settings.licence_signing_key)
+        if settings.licence_signing_key
+        else None
+    )
+
+    def licence_for(conn: sqlite3.Connection, shop: int) -> dict:
+        if signer is None:
+            raise HTTPException(503, "Licences are not set up on this Hub")
+        state = billing.status(conn, shop)
+        return state | {"token": signer.sign(state)}
+
+    @app.post("/v1/signup", status_code=201)
+    def signup_shop(body: SignupIn, conn: Db) -> dict:
+        """A new owner's app creates its shop and gets the API key (shown once)."""
+        if not settings.open_signup:
+            raise HTTPException(403, "Sign-up is closed on this Hub")
+        if vault is None:
+            raise HTTPException(503, "Payments are not set up on this Hub")
+        try:
+            return signup.sign_up(conn, vault, **body.model_dump())
+        except signup.SignupError as e:
+            raise HTTPException(e.status, e.message) from e
+
+    def email_signup_ready() -> tuple[mailer.Mailer, Vault]:
+        if not settings.email_signup:
+            raise HTTPException(403, "Sign-up is closed on this Hub")
+        if mail is None or vault is None:
+            raise HTTPException(503, "Email sign-up is not set up on this Hub")
+        return mail, vault
+
+    @app.post("/v1/signup/start", status_code=202)
+    def signup_start(body: SignupStartIn, conn: Db) -> dict:
+        """Emails the owner a 6-digit code; the shop is made when it comes back."""
+        sender, _ = email_signup_ready()
+        try:
+            return signup.start_email_signup(conn, sender, **body.model_dump())
+        except signup.SignupError as e:
+            raise HTTPException(e.status, e.message) from e
+
+    @app.post("/v1/signup/verify", status_code=201)
+    def signup_verify(body: SignupVerifyIn, conn: Db) -> dict:
+        """Right code: creates the shop, its API key (shown once) and its trial."""
+        _, shop_vault = email_signup_ready()
+        try:
+            return signup.verify_email_signup(conn, shop_vault, email=body.email, code=body.code)
+        except signup.SignupError as e:
+            raise HTTPException(e.status, e.message) from e
+
+    @app.get("/v1/licence")
+    def till_licence(conn: Db, shop: ShopId) -> dict:
+        """The shop's subscription status, signed so the app can check it offline."""
+        return licence_for(conn, shop)
+
+    @app.get("/v1/device/licence")
+    def device_licence(conn: Db, device: CurrentDevice) -> dict:
+        return licence_for(conn, device["shop_id"])
 
     @app.post("/v1/devices/self", status_code=201)
     def register_self(body: SelfRegisterIn, conn: Db, shop: ShopId) -> dict:
@@ -399,6 +488,7 @@ def create_app(
             else {"ResultCode": "1", "ResultDesc": "Rejected"}
         )
 
+    app.include_router(admin_web.admin_router(settings, vault))
     return app
 
 

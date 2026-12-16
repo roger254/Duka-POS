@@ -67,3 +67,6 @@ backups/
 hub/.local/
 # Widget Preview related
 .widget_preview/
+
+# Admin dashboard asset build (hub/admin_ui); the built files in hub/app/static are committed
+hub/admin_ui/node_modules/

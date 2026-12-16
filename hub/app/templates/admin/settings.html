@@ -1,0 +1,49 @@
+{% extends "admin/base.html" %}
+{% block title %}Plans and settings · Duka POS Admin{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold tracking-tight">Plans and settings</h1>
+<p class="mt-1 text-sm text-slate-500">Changes apply to new payments; every change is in the audit log.</p>
+{% if saved %}<p id="saved" class="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{{ saved }}</p>{% endif %}
+{% if error %}<p id="error" class="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{{ error }}</p>{% endif %}
+
+<section class="mt-6 rounded-2xl bg-white p-5 shadow-sm">
+  <h2 class="font-semibold">Trial and grace</h2>
+  <form method="post" action="/admin/settings/billing" class="mt-4 grid gap-4 sm:grid-cols-4 sm:items-end">
+    <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+    <label class="block text-sm"><span class="text-slate-600">Trial length (days)</span>
+      <input name="trial_days" type="number" min="0" max="365" value="{{ settings.trial_days }}" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+    <label class="block text-sm"><span class="text-slate-600">Grace after due date (days)</span>
+      <input name="grace_days" type="number" min="0" max="60" value="{{ settings.grace_days }}" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+    <label class="block text-sm"><span class="text-slate-600">Devices during trial</span>
+      <input name="trial_max_devices" type="number" min="1" max="50" value="{{ settings.trial_max_devices }}" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+    <button class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500">Save</button>
+  </form>
+</section>
+
+<section class="mt-6 space-y-4">
+  {% for p in plans %}
+  <form method="post" action="/admin/settings/plans/{{ p.id }}" class="rounded-2xl bg-white p-5 shadow-sm">
+    <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+    <div class="flex items-center justify-between">
+      <h2 class="font-semibold">{{ p.name }} <span class="ml-1 text-xs font-normal uppercase text-slate-400">{{ p.code }} · per {{ p.period }}</span></h2>
+      {% if p.price_cents %}<span class="text-sm font-semibold text-emerald-700">{{ p.price_cents | kes }}</span>
+      {% else %}<span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">No price yet</span>{% endif %}
+    </div>
+    <div class="mt-4 grid gap-4 sm:grid-cols-5 sm:items-end">
+      <label class="block text-sm"><span class="text-slate-600">Name</span>
+        <input name="name" value="{{ p.name }}" maxlength="60" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+      <label class="block text-sm"><span class="text-slate-600">Price (KES)</span>
+        <input name="price" value="{{ '%.2f' % (p.price_cents / 100) if p.price_cents else '' }}" inputmode="decimal" placeholder="e.g. 1500" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+      <label class="block text-sm"><span class="text-slate-600">Devices included</span>
+        <input name="max_devices" type="number" min="1" max="100" value="{{ p.max_devices }}" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+      <label class="block text-sm"><span class="text-slate-600">Google Play product ID</span>
+        <input name="play_product_id" value="{{ p.play_product_id or '' }}" maxlength="100" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+      <div class="flex items-center justify-between gap-3">
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="active" value="1" {{ 'checked' if p.active }} class="h-4 w-4 accent-emerald-600"> For sale</label>
+        <button class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500">Save</button>
+      </div>
+    </div>
+  </form>
+  {% endfor %}
+</section>
+{% endblock %}

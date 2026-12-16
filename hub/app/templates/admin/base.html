@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  {# No eval, no inline <style>: the page's Content-Security-Policy forbids both. #}
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false}'>
+  <title>{% block title %}Duka POS Admin{% endblock %}</title>
+  <link rel="stylesheet" href="/admin/static/admin.css">
+  <script src="/admin/static/htmx.min.js" defer></script>
+</head>
+<body class="h-full bg-slate-100 text-slate-800 antialiased"
+      {% if admin %}hx-headers='{"X-CSRF-Token": "{{ admin.csrf }}"}'{% endif %}>
+{% if admin %}
+<div class="flex min-h-full">
+  <aside class="hidden w-64 shrink-0 flex-col bg-slate-950 text-slate-300 md:flex">
+    <div class="flex items-center gap-3 px-6 py-6">
+      <div class="grid h-10 w-10 place-items-center rounded-xl bg-emerald-500 text-lg font-black text-slate-950">D</div>
+      <div>
+        <div class="font-semibold text-white">Duka POS</div>
+        <div class="text-xs text-slate-500">Admin</div>
+      </div>
+    </div>
+    <nav class="flex-1 space-y-1 px-3">
+      {% set links = [("/admin", "Overview"), ("/admin/shops", "Shops"), ("/admin/payments", "Payments"),
+                      ("/admin/logs", "Logs"), ("/admin/settings", "Plans and settings")] %}
+      {% for href, label in links %}
+        {% set on = path == href or (href != "/admin" and path.startswith(href)) %}
+        <a href="{{ href }}"
+           class="flex items-center rounded-lg px-3 py-2 text-sm font-medium {{ 'bg-slate-800 text-white' if on else 'hover:bg-slate-900 hover:text-white' }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="border-t border-slate-800 px-6 py-4 text-xs">
+      <div class="truncate text-slate-400">{{ admin.email }}</div>
+      <form method="post" action="/admin/logout" class="mt-2">
+        <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+        <button class="text-slate-400 underline-offset-4 hover:text-white hover:underline">Log out</button>
+      </form>
+    </div>
+  </aside>
+  <div class="flex-1">
+    <header class="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4 md:hidden">
+      <span class="font-semibold">Duka POS Admin</span>
+      <nav class="flex gap-4 text-sm"><a href="/admin">Overview</a><a href="/admin/shops">Shops</a><a href="/admin/payments">Payments</a><a href="/admin/logs">Logs</a><a href="/admin/settings">Settings</a></nav>
+    </header>
+    <main class="mx-auto max-w-6xl px-6 py-8">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+  {% block public %}{% endblock %}
+{% endif %}
+</body>
+</html>

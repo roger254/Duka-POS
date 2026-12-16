@@ -10,6 +10,7 @@ import 'auth/session.dart';
 import 'backup/backup_screen.dart';
 import 'data/database.dart';
 import 'home/home_screen.dart';
+import 'hub/auto_signup.dart';
 import 'hub/device_link.dart';
 import 'hub/join_shop_screen.dart';
 import 'intro/intro_screen.dart';
@@ -71,6 +72,8 @@ class AppGate extends ConsumerWidget {
     ref.watch(autoSyncProvider);
     // The owner's or a manager's phone registers for shift-request pushes (Android).
     ref.watch(pushRegistrationProvider);
+    // Testing: a new shop gets its Hub address and API key by itself.
+    ref.watch(autoHubSignUpProvider);
     // When someone locks the till, drop any screens opened on top of home
     // (e.g. Staff) so the next person starts from a clean home screen.
     ref.listen(sessionProvider, (previous, next) {

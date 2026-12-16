@@ -212,6 +212,136 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX received_payments_shop_idx ON received_payments (shop_id, received_at);
     """,
+    # v7 (subscriptions): plans, billing settings, each shop's subscription, payment ledger.
+    """
+    -- Prices in cents. A NULL price means not for sale yet (set it in the dashboard).
+    CREATE TABLE plans (
+        id INTEGER PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE CHECK (length(code) BETWEEN 1 AND 40),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+        period TEXT NOT NULL CHECK (period IN ('month', 'year')),
+        price_cents INTEGER CHECK (price_cents IS NULL OR price_cents > 0),
+        max_devices INTEGER NOT NULL DEFAULT 3 CHECK (max_devices >= 1),
+        play_product_id TEXT,
+        active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    INSERT INTO plans (code, name, period) VALUES ('monthly', 'Monthly', 'month');
+    INSERT INTO plans (code, name, period) VALUES ('yearly', 'Yearly', 'year');
+
+    -- Trial length, grace period and trial device limit, changed in the dashboard.
+    CREATE TABLE billing_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+    INSERT INTO billing_settings (key, value) VALUES ('trial_days', '30');
+    INSERT INTO billing_settings (key, value) VALUES ('grace_days', '7');
+    INSERT INTO billing_settings (key, value) VALUES ('trial_max_devices', '3');
+
+    -- paid_until is the end of the trial or of the last paid period.
+    CREATE TABLE subscriptions (
+        shop_id INTEGER PRIMARY KEY REFERENCES shops (id) ON DELETE CASCADE,
+        plan_id INTEGER REFERENCES plans (id),
+        paid_until TEXT NOT NULL,
+        on_trial INTEGER NOT NULL CHECK (on_trial IN (0, 1)),
+        suspended INTEGER NOT NULL DEFAULT 0 CHECK (suspended IN (0, 1)),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    -- Shops that exist before this version start a fresh trial.
+    INSERT INTO subscriptions (shop_id, paid_until, on_trial)
+        SELECT id, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+30 days'), 1 FROM shops;
+
+    -- Append-only: every payment or free extension, with the period it bought.
+    -- (source, reference) is unique so a repeated M-Pesa or Play notice cannot pay twice.
+    CREATE TABLE subscription_payments (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id),
+        source TEXT NOT NULL CHECK (source IN ('mpesa', 'card', 'play', 'admin')),
+        reference TEXT NOT NULL CHECK (length(reference) BETWEEN 1 AND 120),
+        amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+        plan_id INTEGER REFERENCES plans (id),
+        period_from TEXT NOT NULL,
+        period_to TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        UNIQUE (source, reference)
+    );
+    CREATE INDEX subscription_payments_shop_idx ON subscription_payments (shop_id, created_at);
+    """,
+    # v8 (admin dashboard): admin accounts, sessions, login attempts, audit log.
+    """
+    -- People who run Duka POS (not shop staff). Password = bcrypt. The authenticator
+    -- secret is encrypted. totp_last_step stops a code from being used twice.
+    CREATE TABLE admins (
+        id INTEGER PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (length(email) BETWEEN 3 AND 254),
+        password_hash TEXT NOT NULL,
+        totp_secret_enc TEXT NOT NULL,
+        totp_last_step INTEGER NOT NULL DEFAULT 0,
+        disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        last_login_at TEXT
+    );
+
+    -- Only the SHA-256 of the session cookie is stored.
+    CREATE TABLE admin_sessions (
+        token_hash TEXT PRIMARY KEY,
+        admin_id INTEGER NOT NULL REFERENCES admins (id) ON DELETE CASCADE,
+        csrf TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+    );
+
+    CREATE TABLE admin_login_attempts (
+        id INTEGER PRIMARY KEY,
+        email TEXT NOT NULL,
+        ok INTEGER NOT NULL CHECK (ok IN (0, 1)),
+        attempted_at TEXT NOT NULL
+    );
+    CREATE INDEX admin_login_attempts_time_idx ON admin_login_attempts (attempted_at);
+
+    -- Every change made from the dashboard, and every login.
+    CREATE TABLE admin_audit (
+        id INTEGER PRIMARY KEY,
+        admin_id INTEGER REFERENCES admins (id),
+        action TEXT NOT NULL,
+        shop_id INTEGER,
+        detail TEXT,
+        at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE INDEX admin_audit_time_idx ON admin_audit (at);
+    """,
+    # v9 (self-service sign-up): who owns a shop and how it was created.
+    """
+    ALTER TABLE shops ADD COLUMN owner_name TEXT;
+    ALTER TABLE shops ADD COLUMN owner_email TEXT;
+    ALTER TABLE shops ADD COLUMN owner_phone TEXT;
+    -- 'admin' = made with python -m app.admin create-shop, 'app' = signed up from the app.
+    ALTER TABLE shops ADD COLUMN signup_source TEXT NOT NULL DEFAULT 'admin'
+        CHECK (signup_source IN ('admin', 'app'));
+    """,
+    # v10: sign-up with an email code.
+    """
+    -- One row per code sent. Only the SHA-256 of email + code is kept, never the code.
+    -- The shop details wait here until the code is confirmed (used_at).
+    CREATE TABLE signup_codes (
+        id INTEGER PRIMARY KEY,
+        email TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        shop_name TEXT NOT NULL CHECK (length(shop_name) BETWEEN 1 AND 80),
+        owner_name TEXT,
+        owner_phone TEXT,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        used_at TEXT
+    );
+    CREATE INDEX signup_codes_email ON signup_codes (email, created_at);
+    CREATE INDEX signup_codes_created ON signup_codes (created_at);
+    -- Set when the owner proved the email is theirs (email sign-up).
+    ALTER TABLE shops ADD COLUMN owner_email_verified_at TEXT;
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

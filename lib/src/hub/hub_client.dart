@@ -115,6 +115,22 @@ abstract interface class HubClient {
     int? localUserId,
   });
 
+  /// New shop: the Hub creates it, its API key and its free trial (testing Hubs only,
+  /// `HUB_OPEN_SIGNUP=1`). No API key needed. Returns the new shop's [HubConfig].
+  Future<HubConfig> signUp(String hubUrl, {required String shopName, String? ownerName, String? ownerPhone});
+
+  /// Email sign-up, step 1: the Hub emails [email] a 6-digit code (`HUB_EMAIL_SIGNUP=1`).
+  Future<void> startEmailSignUp(
+    String hubUrl, {
+    required String email,
+    required String shopName,
+    String? ownerName,
+    String? ownerPhone,
+  });
+
+  /// Email sign-up, step 2: the right [code] creates the shop. Returns its [HubConfig].
+  Future<HubConfig> verifyEmailSignUp(String hubUrl, {required String email, required String code});
+
   /// New device: swaps an invite code for a device token. No API key needed.
   Future<DeviceLink> redeemInvite(String hubUrl, {required String code, required String deviceName});
 
@@ -233,6 +249,45 @@ class DioHubClient implements HubClient {
       qrPayload: d['qr_payload'] as String,
       deviceType: d['device_type'] as String,
     );
+  });
+
+  @override
+  Future<HubConfig> signUp(String hubUrl, {required String shopName, String? ownerName, String? ownerPhone}) =>
+      _call(() async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '$hubUrl/v1/signup',
+          data: {
+            'shop_name': shopName,
+            if (ownerName != null && ownerName.isNotEmpty) 'owner_name': ownerName,
+            if (ownerPhone != null && ownerPhone.isNotEmpty) 'owner_phone': ownerPhone,
+          },
+        );
+        return HubConfig(url: hubUrl, apiKey: r.data!['api_key'] as String);
+      });
+
+  @override
+  Future<void> startEmailSignUp(
+    String hubUrl, {
+    required String email,
+    required String shopName,
+    String? ownerName,
+    String? ownerPhone,
+  }) => _call(() async {
+    await _dio.post<Map<String, dynamic>>(
+      '$hubUrl/v1/signup/start',
+      data: {
+        'email': email,
+        'shop_name': shopName,
+        if (ownerName != null && ownerName.isNotEmpty) 'owner_name': ownerName,
+        if (ownerPhone != null && ownerPhone.isNotEmpty) 'owner_phone': ownerPhone,
+      },
+    );
+  });
+
+  @override
+  Future<HubConfig> verifyEmailSignUp(String hubUrl, {required String email, required String code}) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>('$hubUrl/v1/signup/verify', data: {'email': email, 'code': code});
+    return HubConfig(url: hubUrl, apiKey: r.data!['api_key'] as String);
   });
 
   @override

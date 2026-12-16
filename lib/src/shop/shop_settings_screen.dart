@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
 import '../dev/demo_data_button.dart';
+import '../hub/auto_signup.dart';
 import '../hub/devices_card.dart';
+import '../hub/email_signup_screen.dart';
 import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
 import '../shifts/phone_shifts_card.dart';
@@ -57,6 +59,19 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
     super.dispose();
   }
 
+  /// No key yet: the Hub emails the owner a code and creates the shop's account.
+  Future<void> _connectWithEmail() async {
+    final url = _hubUrl.text.trim().isEmpty ? kDefaultHubUrl : _hubUrl.text.trim();
+    final config = await Navigator.of(context)
+        .push<HubConfig>(MaterialPageRoute(builder: (_) => EmailSignUpScreen(hubUrl: url)));
+    if (config == null || !mounted) return;
+    // Already saved; show it here too, so Save keeps it.
+    setState(() {
+      _hubUrl.text = config.url;
+      _hubApiKey.text = config.apiKey;
+    });
+  }
+
   Future<void> _testHub() async {
     setState(() {
       _testingHub = true;
@@ -82,7 +97,8 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
     final ok = await runGuarded(context, () async {
       final rawUrl = _hubUrl.text.trim();
       final rawKey = _hubApiKey.text.trim();
-      final HubConfig? nextHub = (rawUrl.isEmpty && rawKey.isEmpty)
+      // The pre-filled default address alone (no key) means "no Hub yet".
+      final HubConfig? nextHub = (rawKey.isEmpty && (rawUrl.isEmpty || rawUrl == kDefaultHubUrl))
           ? null
           : HubConfig.parse(rawUrl: rawUrl, rawApiKey: rawKey);
 
@@ -155,7 +171,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
     if (!_hubLoaded && !hubAsync.isLoading) {
       _hubLoaded = true;
       final hub = hubAsync.value;
-      _hubUrl.text = hub?.url ?? '';
+      _hubUrl.text = hub?.url ?? kDefaultHubUrl;
       _hubApiKey.text = hub?.apiKey ?? '';
     }
 
@@ -281,6 +297,18 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                   title: l10n.hubSectionLabel,
                   hint: l10n.hubSectionHint,
                   children: [
+                    if (ref.watch(hubConfigProvider).value == null) ...[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton.tonalIcon(
+                          key: const Key('settings-hub-email'),
+                          onPressed: _connectWithEmail,
+                          icon: const Icon(Icons.mark_email_read_outlined),
+                          label: Text(l10n.hubEmailConnect),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextField(
                       key: const Key('settings-hub-url'),
                       controller: _hubUrl,

@@ -1,0 +1,57 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ shop.name }} · Duka POS Admin{% endblock %}
+{% block content %}
+<a href="/admin/shops" class="text-sm text-slate-500 hover:text-emerald-700">← All shops</a>
+<h1 class="mt-2 text-2xl font-bold tracking-tight">{{ shop.name }} <span class="text-base font-normal text-slate-400">#{{ shop.id }}</span></h1>
+<p class="mt-1 text-sm text-slate-600">
+  {{ shop.owner_name or "Owner not given" }}{% if shop.owner_phone %} · {{ shop.owner_phone }}{% endif %}{% if shop.owner_email %} · {{ shop.owner_email }}{% if shop.owner_email_verified_at %} <span class="text-emerald-700">(verified)</span>{% endif %}{% endif %}
+  <span class="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-xs uppercase text-slate-600">{{ "signed up in app" if shop.signup_source == "app" else "made by admin" }}</span>
+</p>
+<p class="mt-1 text-sm text-slate-500">Joined {{ shop.created_at | day }} · {{ synced_count }} synced records{% if synced_last %}, last {{ synced_last | local }}{% endif %}</p>
+
+<div class="mt-6 grid gap-6 lg:grid-cols-3">
+  <div id="subscription" class="lg:col-span-1">
+    {% include "admin/_subscription.html" %}
+  </div>
+
+  <div class="space-y-6 lg:col-span-2">
+    <section class="rounded-2xl bg-white p-5 shadow-sm">
+      <h2 class="font-semibold">Devices</h2>
+      <table class="mt-3 w-full text-left text-sm">
+        <thead class="text-xs uppercase tracking-wide text-slate-500"><tr><th class="py-2">Name</th><th>Type</th><th>Linked</th><th>Last seen</th></tr></thead>
+        <tbody class="divide-y divide-slate-100">
+        {% for d in devices %}
+          <tr class="{{ 'text-slate-400 line-through' if d.revoked_at }}">
+            <td class="py-2 font-medium">{{ d.name }}</td><td class="capitalize">{{ d.device_type }}</td>
+            <td>{{ d.created_at | day }}</td><td>{{ d.last_seen_at | local }}</td>
+          </tr>
+        {% else %}<tr><td colspan="4" class="py-3 text-slate-500">No linked devices.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="rounded-2xl bg-white p-5 shadow-sm">
+      <h2 class="font-semibold">Payments and extensions</h2>
+      <table class="mt-3 w-full text-left text-sm">
+        <thead class="text-xs uppercase tracking-wide text-slate-500"><tr><th class="py-2">When</th><th>Source</th><th>Amount</th><th>Period</th><th>Note</th></tr></thead>
+        <tbody class="divide-y divide-slate-100">
+        {% for p in payments %}
+          <tr><td class="py-2">{{ p.created_at | local }}</td><td class="uppercase">{{ p.source }}</td><td>{{ p.amount_cents | kes }}</td>
+              <td>{{ p.period_from | day }} → {{ p.period_to | day }}</td><td class="text-slate-500">{{ p.plan_name or p.note or "" }}</td></tr>
+        {% else %}<tr><td colspan="5" class="py-3 text-slate-500">None yet.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="rounded-2xl bg-white p-5 shadow-sm">
+      <h2 class="font-semibold">Admin actions</h2>
+      <ul class="mt-3 divide-y divide-slate-100 text-sm">
+        {% for a in audit %}
+          <li class="flex justify-between py-2"><span><b class="capitalize">{{ a.action }}</b> {{ a.detail or "" }}</span>
+            <span class="text-slate-500">{{ a.email or "?" }} · {{ a.at | local }}</span></li>
+        {% else %}<li class="py-2 text-slate-500">None.</li>{% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}

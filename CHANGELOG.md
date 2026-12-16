@@ -5,6 +5,38 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Email-code sign-up (Hub)**: `POST /v1/signup/start` emails the owner a 6-digit code, and
+  `POST /v1/signup/verify` creates the shop, its key and its trial, and marks the email as
+  verified. Codes last 15 minutes and allow 5 wrong tries. At most 3 codes per email and 60 in
+  total per hour. Only a hash of each code is kept. On with `HUB_EMAIL_SIGNUP=1` plus
+  `HUB_EMAIL_BACKEND=smtp` (`HUB_SMTP_*`) or `log` (test Hubs). Hub migration v10.
+- **Connect with email (app)**: in Shop settings, an owner whose shop has no Hub key taps
+  *Connect with email*, enters their email and the 6-digit code it receives. The Hub creates the
+  shop's account, key and trial, and the key is saved by itself. English and Swahili.
+- **Automatic Hub set-up (testing)**: once the owner is logged in, a new shop signs itself up
+  on the default Hub (`https://dukapos-hub.duckdns.org`, change with
+  `--dart-define=DUKA_HUB_URL=...`) and saves its API key; if offline it tries again at the next
+  owner login. Joined staff devices and shops that already have Hub settings are left alone.
+  Shop settings shows the default Hub address. Turn off with `--dart-define=DUKA_AUTO_HUB_SIGNUP=false`.
+- **App sign-up on the Hub (testing)**: `POST /v1/signup` creates a shop, its API key and
+  its free trial in one step. Off unless `HUB_OPEN_SIGNUP=1`; at most 30 per hour. Shops now
+  keep the owner's name, email and phone, and the dashboard shows whether a shop signed up in
+  the app or was made by the admin (Hub migration v9).
+- **Admin dashboard v1 (Hub, `/admin`)**: login with email + password + authenticator code
+  (TOTP, each code once, 5 wrong tries lock the email for 15 min), 30-minute idle sessions,
+  CSRF checks and strict security headers. Pages: Overview (active / trial / grace / expired,
+  income this month, due in 7 days, latest payments, newest shops), Shops (live search and status
+  filter), Shop (subscription, devices, payments, admin actions; Extend, Suspend, Resume).
+  Every login and change goes to an audit log. `python -m app.admin create-admin <email>`.
+  Server-rendered (Jinja2 3.1.6, python-multipart 0.0.34) with htmx 2.0.11 and Tailwind 4.3.5,
+  built in `hub/admin_ui` and committed to `hub/app/static`. Hub database v8.
+- **Subscriptions on the Hub (step 1 of `docs/Subscription_Plan.md`)**: plans (monthly/yearly,
+  prices set later), billing settings (trial 30 days, grace 7 days, trial device limit), each shop's
+  subscription (trial / active / grace / expired / suspended) and an append-only payment ledger
+  where a repeated payment notice never extends twice. `GET /v1/licence` (till) and
+  `GET /v1/device/licence` (linked device) return the status signed with Ed25519 so the app can
+  check it offline. Admin: `new-licence-key`, `subscription`, `extend --days`, `suspend`, `resume`.
+  Hub database v7; existing shops start a 30-day trial.
 - **NCBA payment notifications (Hub)**: NCBA can push every payment on a shop's till/paybill to
   `/v1/payments/ncba/<secret>`. The Hub checks the URL secret, Username, Password and NCBA's Hash,
   stores each payment once (amount in cents) in `received_payments`, and answers `ResultCode` "0"

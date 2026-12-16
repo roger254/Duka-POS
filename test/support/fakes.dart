@@ -168,6 +168,39 @@ class FakeHubClient implements HubClient {
     );
   }
 
+  final List<({String hubUrl, String shopName, String? ownerName, String? ownerPhone})> signUps = [];
+
+  /// Thrown by [signUp] only (e.g. offline), so other calls still work.
+  Object? signUpError;
+
+  @override
+  Future<HubConfig> signUp(String hubUrl, {required String shopName, String? ownerName, String? ownerPhone}) async {
+    if (signUpError != null) throw signUpError!;
+    signUps.add((hubUrl: hubUrl, shopName: shopName, ownerName: ownerName, ownerPhone: ownerPhone));
+    return HubConfig(url: hubUrl, apiKey: 'signup-key-${signUps.length}');
+  }
+
+  final List<({String hubUrl, String email, String shopName, String? ownerName})> emailCodes = [];
+  String emailCode = '424242';
+
+  @override
+  Future<void> startEmailSignUp(
+    String hubUrl, {
+    required String email,
+    required String shopName,
+    String? ownerName,
+    String? ownerPhone,
+  }) async {
+    if (signUpError != null) throw signUpError!;
+    emailCodes.add((hubUrl: hubUrl, email: email, shopName: shopName, ownerName: ownerName));
+  }
+
+  @override
+  Future<HubConfig> verifyEmailSignUp(String hubUrl, {required String email, required String code}) async {
+    if (code != emailCode) throw const UserInputException('That code is wrong. Check the email and try again.');
+    return HubConfig(url: hubUrl, apiKey: 'email-key-$email');
+  }
+
   @override
   Future<DeviceLink> redeemInvite(String hubUrl, {required String code, required String deviceName}) async {
     if (error != null) throw error!;
