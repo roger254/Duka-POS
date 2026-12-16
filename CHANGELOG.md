@@ -170,6 +170,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   cashiers and ~6 weeks of sales through the normal sale code. It cannot be removed, so only use it on a test till.
 
 ### Fixed
+- Hub: its own log lines (e.g. `push: Firebase Cloud Messaging on`, `push: off`) now show in
+  `docker compose logs`; before, only errors did, so a working push setup looked silent.
+  `docs/Hosting_Oracle.md` gained the Firebase key steps (owner uid 10001), who runs what
+  (`deploy` vs `ubuntu`), and what to do about "out of capacity".
 - Receipts could not be viewed on a till with nowhere to share to (e.g. Windows): a **View receipt** button
   now shows the receipt on screen, after a sale and on the sale details screen.
 - Product editor tax/unit boxes no longer overflow on narrow windows.

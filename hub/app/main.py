@@ -53,6 +53,24 @@ def _hide_secrets_in_access_log() -> None:
         access.addFilter(HideCallbackSecret())
 
 
+class _HubLogHandler(logging.StreamHandler):
+    """Marks the handler we add, so create_app() never adds a second one."""
+
+
+def _show_hub_logs() -> None:
+    """Our own INFO lines (e.g. "push: Firebase Cloud Messaging on") in `docker compose logs`.
+
+    Uvicorn only sets up its own loggers, and Python drops INFO from the rest, so without this
+    a working setup was silent and only failures showed.
+    """
+    hub = logging.getLogger("duka_hub")
+    hub.setLevel(logging.INFO)
+    if not any(isinstance(h, _HubLogHandler) for h in hub.handlers):
+        handler = _HubLogHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        hub.addHandler(handler)
+
+
 class StkPushIn(BaseModel):
     sale_ref: str = Field(min_length=1, max_length=64)
     amount: int = Field(gt=0, description="Whole shillings")
@@ -109,6 +127,7 @@ def create_app(
     daraja = daraja or DarajaClient()
     vault = Vault(settings.encryption_key) if settings.encryption_key else None
     _hide_secrets_in_access_log()
+    _show_hub_logs()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
