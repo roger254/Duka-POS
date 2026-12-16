@@ -7,6 +7,10 @@
 key.properties
 android/key.properties
 *service-account*.json
+# Firebase app config: kept out of git, CI gets it from a secret.
+google-services.json
+GoogleService-Info.plist
+hub/secrets/
 *.p12
 *.mobileprovision
 
