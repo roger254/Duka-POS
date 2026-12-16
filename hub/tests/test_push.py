@@ -2,6 +2,7 @@
 
 import base64
 import json
+import logging
 
 import bcrypt
 import httpx
@@ -11,7 +12,9 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from app import push as push_module
 from app import shifts as shifts_module
+from app.config import Settings
 from app.db import connect, migrate
+from app.main import create_app
 from tests.test_shifts import CASHIER, MANAGER, OWNER, STOREKEEPER, ask, status
 from tests.test_sync import auth, push, rec
 from tests.test_sync import hub as hub  # noqa: F401  (pytest fixture)
@@ -270,6 +273,30 @@ def test_dead_tokens_are_deleted_after_sending(shop):
     ask(shop)
     left = [r[0] for r in shop["conn"].execute("SELECT token FROM push_tokens ORDER BY token")]
     assert left == ["alive"]
+
+
+def test_startup_says_whether_push_is_on(tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="duka_hub")
+    create_app(Settings(app_version="t", db_path=str(tmp_path / "h.sqlite3")))
+    assert "push: off" in caplog.text
+
+    account, _ = _service_account()
+    key_file = tmp_path / "firebase-service-account.json"
+    key_file.write_text(json.dumps(account), encoding="utf-8")
+    caplog.clear()
+    create_app(
+        Settings(
+            app_version="t",
+            db_path=str(tmp_path / "h.sqlite3"),
+            fcm_project_id="duka-test",
+            fcm_service_account_file=str(key_file),
+        )
+    )
+    assert "push: Firebase Cloud Messaging on for project duka-test" in caplog.text
+    assert account["private_key"] not in caplog.text
+    # Our lines reach `docker compose logs`: a handler of our own at INFO.
+    hub_logger = logging.getLogger("duka_hub")
+    assert hub_logger.level == logging.INFO and hub_logger.handlers
 
 
 def test_sender_from_settings_falls_back_to_logging(tmp_path):
