@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -6,6 +7,7 @@ import 'package:duka_pos/src/core/errors.dart';
 import 'package:duka_pos/src/hub/device_link.dart';
 import 'package:duka_pos/src/hub/hub_client.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
+import 'package:duka_pos/src/push/push_client.dart';
 import 'package:duka_pos/src/sales/receipt.dart';
 import 'package:duka_pos/src/shifts/shift_pass.dart';
 
@@ -77,6 +79,23 @@ class InMemoryShiftPassStore implements ShiftPassStore {
 
   @override
   Future<void> clear() async => pass = null;
+}
+
+/// Push without Firebase. [token] null = this device has no push (like a Windows till).
+class FakePushClient implements PushClient {
+  FakePushClient({this.token});
+  String? token;
+  final refreshes = StreamController<String>.broadcast();
+  final incoming = StreamController<Map<String, String>>.broadcast();
+
+  @override
+  Future<String?> start() async => token;
+
+  @override
+  Stream<String> get tokenRefreshes => refreshes.stream;
+
+  @override
+  Stream<Map<String, String>> get messages => incoming.stream;
 }
 
 class InMemoryDeviceLinkStore implements DeviceLinkStore {
@@ -299,6 +318,26 @@ class FakeHubClient implements HubClient {
       decision: decision,
       approverUuid: approverUuid,
     );
+  }
+
+  /// Push tokens sent for this device: (user uuid, token, platform); null = cleared.
+  final List<(String, String, String)?> pushTokens = [];
+
+  @override
+  Future<void> setPushToken(
+    DeviceLink link, {
+    required String userUuid,
+    required String token,
+    required String platform,
+  }) async {
+    if (error != null) throw error!;
+    pushTokens.add((userUuid, token, platform));
+  }
+
+  @override
+  Future<void> clearPushToken(DeviceLink link) async {
+    if (error != null) throw error!;
+    pushTokens.add(null);
   }
 
   @override

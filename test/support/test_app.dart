@@ -14,6 +14,7 @@ import 'package:duka_pos/src/hub/device_link.dart';
 import 'package:duka_pos/src/hub/hub_client.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
 import 'package:duka_pos/src/intro/intro_screen.dart';
+import 'package:duka_pos/src/push/push_client.dart';
 import 'package:duka_pos/src/sales/receipt.dart';
 import 'package:duka_pos/src/shifts/shift_pass.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +42,7 @@ Widget buildTestApp(
   ShiftPassStore? shiftStore,
   DateTime Function()? clock,
   Directory? backupFolder,
+  PushClient? push,
   bool skipIntro = true,
 }) {
   return ProviderScope(
@@ -56,6 +58,8 @@ Widget buildTestApp(
       deviceLinkStoreProvider.overrideWithValue(linkStore ?? InMemoryDeviceLinkStore()),
       shiftPassStoreProvider.overrideWithValue(shiftStore ?? InMemoryShiftPassStore()),
       if (clock != null) deviceClockProvider.overrideWithValue(clock),
+      // Never touch Firebase in tests: no push unless a test brings its own fake.
+      pushClientProvider.overrideWithValue(push ?? FakePushClient()),
       backupLocationProvider.overrideWith((ref) async {
         if (backupFolder == null) throw StateError('No backup folder in this test.');
         return (
@@ -80,6 +84,7 @@ Future<void> pumpApp(
   ShiftPassStore? shiftStore,
   DateTime Function()? clock,
   Directory? backupFolder,
+  PushClient? push,
   bool skipIntro = true,
   bool settle = true,
 }) async {
@@ -99,6 +104,7 @@ Future<void> pumpApp(
       shiftStore: shiftStore,
       clock: clock,
       backupFolder: backupFolder,
+      push: push,
       skipIntro: skipIntro,
     ),
   );
