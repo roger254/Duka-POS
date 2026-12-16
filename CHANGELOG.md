@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Approve phone shifts on your own phone** (Hub schema v5, no app schema change): the owner or a
+  manager logged in on their own linked phone sees the same *Phone shifts* card and decides there.
+  Each decision asks for their PIN, which the Hub checks against the synced PIN hash; 5 wrong PINs
+  per phone or per person block it for 15 minutes. New Hub endpoints:
+  `GET /v1/device/shift-requests`, `POST /v1/device/shift-requests/{id}/decide` (device token + PIN).
+  The Hub now needs `bcrypt` (5.1.0).
+- **Hub: push tokens, ready for Firebase** (Hub schema v5): `PUT`/`DELETE /v1/device/me/push-token`
+  stores one token per device for the person logged in. When a phone asks to start a shift, the
+  Hub picks the approvers' tokens and hands them to a push sender. Until a Firebase project is set
+  up the sender only writes a log line, so nothing is sent yet and the app does not register tokens.
 - **Approve phone shifts on the main till** (no schema change): a *Phone shifts* card on the
   Dashboard (only while someone is waiting or a phone shift is running) and in Shop settings lists
   phone shift requests with **Approve** / **Decline**, and running shifts with **End shift**. It

@@ -121,6 +121,10 @@ waiting — tap **Approve** or **Decline**. Running phone shifts show "selling u
 The same card is always in **Shop settings** (below Linked devices). It refreshes every 15 seconds and only
 shows for the owner or someone allowed to manage staff, once the Hub is set up.
 
+Away from the till? Log in on **your own linked phone** as the owner or a manager: the same **Phone shifts**
+card is on its Dashboard. Each Approve, Decline or End shift asks for **your PIN**. After 5 wrong PINs, wait
+15 minutes. (Push notifications for new requests come later.)
+
 To stop a lost or old device: **Shop settings → Linked devices → Revoke**.
 
 **Rules that protect the shop:**

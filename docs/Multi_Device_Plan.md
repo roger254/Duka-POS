@@ -139,3 +139,19 @@ settings; polls every 15 s while on screen).
 - Hub sends FCM data/notification payload to registered owner/manager device tokens when a phone requests access.
 - Notification actions for **Approve** / **Decline** (falling back to opening the Dashboard approval card).
 - Later: optional email invites using the same `invites` table.
+
+**Built before Firebase (as built):** Hub schema v5 adds `push_tokens` (one per device, with the
+person logged in) and `pin_attempts`. `app/push.py` has a `PushSender` interface; the Hub uses
+`LogPushSender` (logs only) until an FCM sender is added. A new shift request (not a repeat ask)
+is sent to approvers' tokens on other live devices, after the response, and a failing sender never
+fails the request. Approvers can decide on their own linked phone: `GET /v1/device/shift-requests`
+and `POST /v1/device/shift-requests/{id}/decide` take the device token plus the approver's PIN,
+checked with bcrypt against the synced `pin_hash`; 5 wrong PINs per device or per person in
+15 minutes block it. In the app, `PhoneShiftsCard` uses the device token on a linked phone and asks
+for the PIN on each decision.
+
+**Still needs Firebase (user to create the free project):** `google-services.json` /
+`GoogleService-Info.plist`, the `firebase_messaging` client registering its token with
+`PUT /v1/device/me/push-token`, an FCM HTTP v1 sender on the Hub using a service-account key from
+an environment variable (never git), and notification actions. VERIFY AGAINST OFFICIAL DOCS:
+Firebase Cloud Messaging HTTP v1 API, firebase_messaging on pub.dev.
