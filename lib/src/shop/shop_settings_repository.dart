@@ -33,6 +33,8 @@ class ShopSettingsRepository {
     bool removeBrandBackground = false,
     bool? showIntro,
     String? dashboardLayout,
+    String? openTime,
+    String? closeTime,
   }) async {
     if (!actor.can(Permission.manageUsers)) throw const PermissionDenied(Permission.manageUsers);
     final name = shopName?.trim();
@@ -46,6 +48,9 @@ class ShopSettingsRepository {
     if (cleanPhone != null && !RegExp(r'^[0-9+ ]{0,20}$').hasMatch(cleanPhone)) {
       throw const UserInputException('The phone number can only contain digits, spaces and +.');
     }
+
+    final open = _time(openTime, 'Opening time');
+    final close = _time(closeTime, 'Closing time');
 
     await (_db.update(_db.shopSettingsTable)..where((s) => s.id.equals(1))).write(
       ShopSettingsTableCompanion(
@@ -61,6 +66,8 @@ class ShopSettingsRepository {
             : (brandBackground == null ? const Value.absent() : Value(brandBackground)),
         showIntro: showIntro == null ? const Value.absent() : Value(showIntro),
         dashboardLayout: _optional(dashboardLayout, 200, 'Dashboard layout'),
+        openTime: open,
+        closeTime: close,
       ),
     );
   }
@@ -68,6 +75,20 @@ class ShopSettingsRepository {
   /// KRA PIN shape: letter, 9 digits, letter (e.g. P051234567X).
   /// VERIFY AGAINST OFFICIAL DOCS: KRA iTax PIN format.
   static final kraPinPattern = RegExp(r'^[A-Z][0-9]{9}[A-Z]$');
+
+  /// Opening/closing time: null -> unchanged; blank -> cleared; "8:00" or "08:00" -> "08:00".
+  static Value<String?> _time(String? text, String label) {
+    if (text == null) return const Value.absent();
+    final t = text.trim();
+    if (t.isEmpty) return const Value(null);
+    final m = RegExp(r'^(\d{1,2})[:.](\d{2})$').firstMatch(t);
+    final h = int.tryParse(m?[1] ?? '');
+    final min = int.tryParse(m?[2] ?? '');
+    if (h == null || min == null || h > 23 || min > 59) {
+      throw UserInputException('$label should be a 24-hour time like 08:00 or 19:30.');
+    }
+    return Value('${h.toString().padLeft(2, '0')}:${min.toString().padLeft(2, '0')}');
+  }
 
   /// null -> unchanged; blank -> cleared; otherwise trimmed and length-checked.
   static Value<String?> _optional(String? text, int max, String label) {

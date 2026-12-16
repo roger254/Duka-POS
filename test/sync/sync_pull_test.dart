@@ -91,7 +91,9 @@ void main() {
 
   /// A till with a shop, an owner and a product, synced to the Hub.
   Future<({int owner, int product})> tillShop() async {
-    await till.into(till.shopSettingsTable).insert(ShopSettingsTableCompanion.insert(shopName: 'Test Duka'));
+    await till
+        .into(till.shopSettingsTable)
+        .insert(ShopSettingsTableCompanion.insert(shopName: 'Test Duka', closeTime: const Value('19:00')));
     final owner = await till
         .into(till.users)
         .insert(UsersCompanion.insert(name: 'Brian', pinHash: 'bcrypt-hash', isOwner: const Value(true)));
@@ -119,7 +121,9 @@ void main() {
     expect(await phone.select(phone.syncOutbox).get(), isEmpty, reason: 'nothing of its own to send');
     await phoneSync.syncNow(phoneLink);
 
-    expect((await phone.select(phone.shopSettingsTable).getSingle()).shopName, 'Test Duka');
+    final shop = await phone.select(phone.shopSettingsTable).getSingle();
+    expect((shop.shopName, shop.closeTime), ('Test Duka', '19:00'));
+    expect(hub.hubRecords[('shop_settings', 'shop')]!.payload['close_time'], '19:00', reason: 'the Hub needs it');
 
     final taxes = await phone.select(phone.taxClasses).get();
     expect(taxes, hasLength(5));

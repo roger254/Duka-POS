@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Opening hours** (database schema v12): Shop settings › *Opening hours* takes the time the
+  shop opens and closes (24-hour Kenya time, e.g. 08:00 and 19:00). They sync to the Hub and to
+  linked devices; shifts approved for phones will end at closing time.
 - **Hub: phone shift requests** (Hub schema v4; nothing on screen yet): a phone can ask to start a
   shift for the person logged in on it, and the main till can approve, decline or revoke it. A
   shift ends at the shop's closing time (or midnight). Only the main till can decide, and only for

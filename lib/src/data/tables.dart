@@ -59,6 +59,11 @@ class ShopSettingsTable extends Table {
   /// Dashboard cards in order, comma-separated ids ("kpis,shortcuts,..."); null = default.
   TextColumn get dashboardLayout => text().withLength(max: 200).nullable()();
 
+  // v12: opening hours, "HH:mm" in Kenya time; null = not set. Phone shifts approved on
+  // the Hub end at closing time (multi-device Phase 4).
+  TextColumn get openTime => text().withLength(min: 5, max: 5).nullable()();
+  TextColumn get closeTime => text().withLength(min: 5, max: 5).nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }

@@ -396,6 +396,10 @@
   "shopLocationLabel": "Mahali (barabara, mji)",
   "shopKraPinLabel": "PIN ya KRA",
   "receiptFooterLabel": "Ujumbe chini ya risiti",
+  "settingsHoursSection": "Saa za kazi",
+  "settingsHoursHint": "Saa 24 za Kenya, k.m. 08:00 na 19:00. Zamu za simu zilizoidhinishwa huisha wakati wa kufunga (saa sita usiku kama haijawekwa).",
+  "settingsOpenTime": "Hufungua saa",
+  "settingsCloseTime": "Hufunga saa",
 
   "hubSectionLabel": "Hub ya M-Pesa",
   "hubSectionHint": "Inahitajika kwa malipo ya M-Pesa pekee. Acha wazi kama duka hili linapokea pesa taslimu tu.",

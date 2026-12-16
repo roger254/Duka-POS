@@ -478,6 +478,10 @@
   "shopLocationLabel": "Location (street, town)",
   "shopKraPinLabel": "KRA PIN",
   "receiptFooterLabel": "Message at the bottom of receipts",
+  "settingsHoursSection": "Opening hours",
+  "settingsHoursHint": "24-hour Kenya time, e.g. 08:00 and 19:00. Shifts approved for phones end at closing time (midnight if not set).",
+  "settingsOpenTime": "Opens at",
+  "settingsCloseTime": "Closes at",
 
   "hubSectionLabel": "M-Pesa Hub",
   "hubSectionHint": "Needed only for M-Pesa payments. Leave both blank if this shop takes cash only.",
