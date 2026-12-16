@@ -52,9 +52,14 @@ The Hub picks Daraja or NCBA per shop. Credentials never reach the app.
 - `stk_requests`: add `provider` (`daraja`|`ncba`, default `daraja`) and `ncba_transaction_id`.
 - `received_payments(id, shop_id, provider, trans_id UNIQUE, ft_ref, amount_cents, phone,
   phone_hash, payer_name, bill_ref, narrative, trans_time, stk_request_id NULL, received_at)`.
-- Admin command `python -m app.admin set-ncba <shop>`: asks for the STK username/secret,
-  **generates** the IPN username/password/secret key (secret ≤ 50 chars), prints them and the IPN
-  URL once so you can copy them onto the letter.
+- Admin command `python -m app.admin ncba-ipn <shop>` (**built, PR 1**): generates the IPN URL,
+  Username, Password and Secret Key (letters and digits, secret 40 chars) and prints them once
+  for the letter. Running it again replaces them. The STK username/secret key get their own
+  command in PR 2 (read from env vars, like `set-daraja`).
+- As built, a notification whose Hash doesn't match is still stored but flagged `hash_ok = 0`
+  (URL secret + Username + Password already prove it came from NCBA) until NCBA confirms the
+  Hash field order for NCBA Till payloads. Wrong URL/Username/Password, no TransID or a bad
+  amount → `ResultCode "1"`, nothing stored.
 
 ### App changes
 - Nothing for STK (same endpoints).
@@ -71,9 +76,10 @@ The Hub picks Daraja or NCBA per shop. Credentials never reach the app.
 ## 4. What you fill in on the letter
 - Services: tick both. Format: JSON.
 - Customer name, account number, NCBA till number(s) / paybill: yours.
-- Endpoint/URL: `https://dukapos-hub.duckdns.org/v1/payments/ncba/<secret from set-ncba>`.
-- IPN Username / Password / Secret Key: printed by `set-ncba` (after PR 1 is deployed).
-- STK Username / Secret Key: your choice, entered into `set-ncba`. Keep them in your password
+- Endpoint/URL, Username, Password, Secret Key (API Push Notification section): printed by
+  `docker compose exec hub python -m app.admin ncba-ipn 1` on the server (after PR 1 is deployed).
+- STK Username / Secret Key: your choice (letters and digits, secret ≤ 50 chars); the Hub gets
+  them in PR 2. Keep them in your password
   manager, never in chat or git.
 
 ## 5. ASK NCBA (before PR 2)

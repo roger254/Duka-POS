@@ -26,11 +26,15 @@ from app.daraja import DarajaClient
 from app.db import connect, migrate
 from app.devices import DeviceError, Devices
 from app.keys import Vault, token_hash
+from app.ncba import IPN_PATH, NcbaIpn
 from app.payments import CALLBACK_PATH, PaymentError, Payments
 from app.shifts import ShiftError, Shifts
 from app.sync import MAX_PULL, Sync, SyncError
 
-_SECRET_IN_PATH = re.compile(re.escape(CALLBACK_PATH) + r"/[^/?\s\"]+")
+# Both payment callback paths carry a shop secret: Safaricom's and NCBA's.
+_SECRET_IN_PATH = re.compile(
+    "(" + re.escape(CALLBACK_PATH) + "|" + re.escape(IPN_PATH) + r")/[^/?\s\"]+"
+)
 
 
 class HideCallbackSecret(logging.Filter):
@@ -43,10 +47,9 @@ class HideCallbackSecret(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple):
             record.args = tuple(
-                _SECRET_IN_PATH.sub(CALLBACK_PATH + "/***", a) if isinstance(a, str) else a
-                for a in record.args
+                _SECRET_IN_PATH.sub(r"\1/***", a) if isinstance(a, str) else a for a in record.args
             )
-        record.msg = _SECRET_IN_PATH.sub(CALLBACK_PATH + "/***", str(record.msg))
+        record.msg = _SECRET_IN_PATH.sub(r"\1/***", str(record.msg))
         return True
 
 
@@ -371,6 +374,30 @@ def create_app(
         await run_in_threadpool(record)  # SQLite is blocking: keep it off the event loop
         # VERIFY AGAINST OFFICIAL DOCS: Daraja callback acknowledgement format.
         return {"ResultCode": 0, "ResultDesc": "Accepted"}
+
+    @app.post(IPN_PATH + "/{secret}")
+    async def ncba_notification(secret: str, request: Request) -> dict:
+        """NCBA payment notification. Reply shape from NCBA's push notification guide."""
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict) or vault is None:
+            return {"ResultCode": "1", "ResultDesc": "Rejected"}
+
+        def record() -> bool:
+            conn = connect(settings.db_path)
+            try:
+                return NcbaIpn(conn, vault).receive(secret, body)
+            finally:
+                conn.close()
+
+        ok = await run_in_threadpool(record)
+        return (
+            {"ResultCode": "0", "ResultDesc": "Accepted"}
+            if ok
+            else {"ResultCode": "1", "ResultDesc": "Rejected"}
+        )
 
     return app
 
