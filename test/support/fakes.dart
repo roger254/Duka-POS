@@ -150,6 +150,33 @@ class FakeHubClient implements HubClient {
     );
   }
 
+  /// Every batch sent with [syncPush], in order.
+  final List<List<SyncRecord>> syncBatches = [];
+  final List<String> selfRegistrations = [];
+
+  @override
+  Future<DeviceLink> registerSelf(HubConfig config, {required String deviceName}) async {
+    if (error != null) throw error!;
+    selfRegistrations.add(deviceName);
+    return DeviceLink(
+      hubUrl: config.url,
+      deviceToken: 'fake-till-token',
+      deviceId: 1,
+      deviceName: deviceName,
+      deviceType: 'till',
+      receiptPrefix: 'TILL1',
+      shopName: shopInfo.name,
+      staffName: '',
+    );
+  }
+
+  @override
+  Future<SyncPushResult> syncPush(DeviceLink link, List<SyncRecord> records) async {
+    if (error != null) throw error!;
+    syncBatches.add(records);
+    return (accepted: records.length, ignored: 0, seq: syncBatches.fold(0, (n, b) => n + b.length));
+  }
+
   @override
   Future<List<HubDevice>> listDevices(HubConfig config) async {
     if (error != null) throw error!;

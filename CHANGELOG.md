@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Sync this till to the Hub** (no schema change): Shop settings › *Sync with the Hub* (shown once the
+  Hub is set up). **Turn on sync** registers the till with the Hub, then sends every existing record
+  once; after that only changes go. **Sync now** sends what is waiting; the card shows how many
+  changes wait, the last sync time and the last error. A failed send loses nothing: it is retried
+  next time. Product photos, the shop logo and login picture stay on the till. Receiving other
+  devices' changes comes next.
 - **Getting ready to sync** (database schema v11; nothing to see on screen yet):
   - Every product, sale, sale line, payment, stock movement, person, VAT rate and shift log gets a
     unique ID that will be the same on every linked device. Existing data gets its IDs during the

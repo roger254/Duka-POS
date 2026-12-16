@@ -7,6 +7,7 @@ import '../dev/demo_data_button.dart';
 import '../hub/devices_card.dart';
 import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
+import '../sync/sync_card.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 import '../ui/shell_scope.dart';
@@ -284,6 +285,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                   ],
                 ),
                 const DevicesCard(),
+                const SyncCard(),
                 const SizedBox(height: 24),
                 FilledButton(
                   key: const Key('settings-save'),
