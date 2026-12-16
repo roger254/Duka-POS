@@ -1,0 +1,8 @@
+/* Tailwind input for the admin dashboard. Build: cd hub/admin_ui && npm ci && npm run build */
+@import "tailwindcss";
+@source "../app/templates";
+
+/* htmx: show elements with .htmx-indicator only while a request runs (htmx's own inline
+   style for this is switched off, because the Content-Security-Policy forbids inline styles). */
+.htmx-indicator { opacity: 0; transition: opacity 150ms ease-in; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }

@@ -1,0 +1,29 @@
+{% extends "admin/base.html" %}
+{% block title %}Shops · Duka POS Admin{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-4">
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight">Shops</h1>
+    <p class="mt-1 text-sm text-slate-500">Search by name or shop number.</p>
+  </div>
+  <form class="flex gap-2" hx-get="/admin/shops" hx-target="#shop-rows" hx-trigger="input changed delay:300ms from:input, change from:select" hx-push-url="true">
+    <input name="q" value="{{ q }}" placeholder="Search shops" type="search"
+           class="w-56 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 focus:outline-none">
+    <select name="status" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm capitalize">
+      <option value="">All statuses</option>
+      {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+<div class="mt-6 overflow-hidden rounded-2xl bg-white shadow-sm">
+  <table class="w-full text-left text-sm">
+    <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+      <tr><th class="px-4 py-3">Shop</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Plan</th>
+          <th class="px-4 py-3">Paid until</th><th class="px-4 py-3">Devices</th><th class="px-4 py-3">Last seen</th></tr>
+    </thead>
+    <tbody id="shop-rows" class="divide-y divide-slate-100">
+      {% include "admin/_shop_rows.html" %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

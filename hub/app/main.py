@@ -17,10 +17,11 @@ from typing import Annotated
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import billing, push
+from app import admin_web, billing, push
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -164,6 +165,13 @@ def create_app(
     # FCM when configured, else log only. Tests swap in a recorder.
     app.state.push = push_sender or push.sender_from_settings(
         settings.fcm_project_id, settings.fcm_service_account_file
+    )
+    # Admin dashboard (/admin): its own login, CSRF checks and strict security headers.
+    app.middleware("http")(admin_web.security_headers)
+    app.mount(
+        "/admin/static",
+        StaticFiles(directory=str(Path(__file__).parent / "static")),
+        name="admin-static",
     )
 
     def db() -> Iterator[sqlite3.Connection]:
@@ -420,6 +428,7 @@ def create_app(
             else {"ResultCode": "1", "ResultDesc": "Rejected"}
         )
 
+    app.include_router(admin_web.admin_router(settings, vault))
     return app
 
 

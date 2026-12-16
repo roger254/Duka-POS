@@ -1,0 +1,14 @@
+{% from "admin/_macros.html" import badge %}
+{% for s in shops %}
+<tr class="hover:bg-slate-50">
+  <td class="px-4 py-3"><a href="/admin/shops/{{ s.id }}" class="font-medium hover:text-emerald-700">{{ s.name }}</a>
+    <span class="ml-1 text-xs text-slate-400">#{{ s.id }}</span></td>
+  <td class="px-4 py-3">{{ badge(s.status) }}</td>
+  <td class="px-4 py-3 capitalize">{{ s.plan or "-" }}</td>
+  <td class="px-4 py-3">{{ s.paid_until | day }}</td>
+  <td class="px-4 py-3">{{ s.devices }}{% if s.max_devices %} / {{ s.max_devices }}{% endif %}</td>
+  <td class="px-4 py-3 text-slate-500">{{ s.last_seen | local }}</td>
+</tr>
+{% else %}
+<tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No shops match.</td></tr>
+{% endfor %}

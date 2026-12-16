@@ -1,0 +1,13 @@
+{
+  "name": "duka-pos-admin-ui",
+  "private": true,
+  "description": "Builds the admin dashboard's CSS (Tailwind) and copies htmx into hub/app/static. The built files are committed, so the Hub's Docker image needs no Node.",
+  "scripts": {
+    "build": "tailwindcss -i ./admin.css -o ../app/static/admin.css --minify && node copy-htmx.mjs"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "htmx.org": "2.0.11",
+    "tailwindcss": "4.3.5"
+  }
+}
