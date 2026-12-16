@@ -5,6 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Phones fill up from the Hub** (no schema change): a phone that joins with a code now copies
+  the shop's details, VAT rates, staff (with their PINs and permissions), products, sales, stock
+  movements and shift logs from the Hub, then shows the login screen. Linked devices sync by
+  themselves every 2 minutes (receive first, then send); the waiting screen has **Sync now**.
+  - Sales only move forward (awaiting payment -> paid -> cancelled); stock movements, sale lines
+    and payments are never changed once there.
+  - For products, VAT rates, people and shop details the Hub's copy wins, except when this
+    device changed the same thing and hasn't sent it yet; then its change goes up and wins.
+  - A joined phone takes the shop's VAT rates instead of sending its own default set.
+  - If something arrives before what it belongs to (e.g. a payment before its sale), syncing
+    stops there and tries again next time; the error shows on the Sync card.
+  - Unlinking a device switches its syncing off.
 - **Sync this till to the Hub** (no schema change): Shop settings › *Sync with the Hub* (shown once the
   Hub is set up). **Turn on sync** registers the till with the Hub, then sends every existing record
   once; after that only changes go. **Sync now** sends what is waiting; the card shows how many

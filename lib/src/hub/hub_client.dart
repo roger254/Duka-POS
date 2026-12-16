@@ -29,6 +29,12 @@ typedef SyncRecord = ({String entity, String uuid, Map<String, Object?> payload}
 /// Response from `POST /v1/sync/push`.
 typedef SyncPushResult = ({int accepted, int ignored, int seq});
 
+/// One record from `GET /v1/sync/pull`; [deviceId] is the device that last sent it.
+typedef PulledRecord = ({String entity, String uuid, Map<String, Object?> payload, int seq, int? deviceId});
+
+/// A page of `GET /v1/sync/pull`: [next] is the cursor for the following call.
+typedef SyncPullResult = ({List<PulledRecord> records, int next, bool more});
+
 enum StkPushStatus { pending, paid, failed, cancelled }
 
 /// Response from `POST /v1/payments/stk` and `GET /v1/payments/stk/{request_id}`.
@@ -105,6 +111,9 @@ abstract interface class HubClient {
 
   /// Sends up to 500 changed rows. Repeats are harmless (the Hub keeps each uuid once).
   Future<SyncPushResult> syncPush(DeviceLink link, List<SyncRecord> records);
+
+  /// Records the Hub has stored after [since] (oldest first), from every device.
+  Future<SyncPullResult> syncPull(DeviceLink link, {required int since, int limit = 500});
 }
 
 class DioHubClient implements HubClient {
@@ -232,6 +241,30 @@ class DioHubClient implements HubClient {
       accepted: (d['accepted'] as num).toInt(),
       ignored: (d['ignored'] as num).toInt(),
       seq: (d['seq'] as num).toInt(),
+    );
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<SyncPullResult> syncPull(DeviceLink link, {required int since, int limit = 500}) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/sync/pull',
+      queryParameters: {'since': since, 'limit': limit},
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    final d = r.data!;
+    return (
+      records: [
+        for (final x in (d['records'] as List).cast<Map<String, dynamic>>())
+          (
+            entity: x['entity'] as String,
+            uuid: x['uuid'] as String,
+            payload: (x['payload'] as Map).cast<String, Object?>(),
+            seq: (x['seq'] as num).toInt(),
+            deviceId: (x['device_id'] as num?)?.toInt(),
+          ),
+      ],
+      next: (d['next'] as num).toInt(),
+      more: d['more'] as bool,
     );
   }, unauthorized: deviceRevokedMessage);
 

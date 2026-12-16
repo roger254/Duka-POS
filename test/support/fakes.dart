@@ -170,11 +170,36 @@ class FakeHubClient implements HubClient {
     );
   }
 
+  /// What the fake Hub stores: the latest copy of each (entity, uuid), like `sync_records`.
+  /// Simplified merge: every push replaces and moves to the end (the real Hub keeps
+  /// append-only rows and ranks sale statuses).
+  final Map<(String, String), PulledRecord> hubRecords = {};
+  int _hubSeq = 0;
+  int pulls = 0;
+
   @override
   Future<SyncPushResult> syncPush(DeviceLink link, List<SyncRecord> records) async {
     if (error != null) throw error!;
     syncBatches.add(records);
-    return (accepted: records.length, ignored: 0, seq: syncBatches.fold(0, (n, b) => n + b.length));
+    for (final r in records) {
+      hubRecords[(r.entity, r.uuid)] = (
+        entity: r.entity,
+        uuid: r.uuid,
+        payload: r.payload,
+        seq: ++_hubSeq,
+        deviceId: link.deviceId,
+      );
+    }
+    return (accepted: records.length, ignored: 0, seq: _hubSeq);
+  }
+
+  @override
+  Future<SyncPullResult> syncPull(DeviceLink link, {required int since, int limit = 500}) async {
+    if (error != null) throw error!;
+    pulls++;
+    final newer = hubRecords.values.where((r) => r.seq > since).toList()..sort((a, b) => a.seq.compareTo(b.seq));
+    final page = newer.take(limit).toList();
+    return (records: page, next: page.isEmpty ? since : page.last.seq, more: newer.length > limit);
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +7,7 @@ import '../data/database.dart';
 import '../data/database_provider.dart';
 import '../hub/device_link.dart';
 import '../hub/hub_client.dart';
+import 'sync_apply.dart';
 
 /// Keys in the `sync_state` table.
 abstract final class SyncKeys {
@@ -14,8 +17,12 @@ abstract final class SyncKeys {
   /// Present while pulled rows are written, so the triggers don't send them back.
   static const applying = 'applying';
 
-  /// Present until every existing row has been queued once (first sync).
+  /// Left by builds before step (d), which queued existing rows on the first run instead
+  /// of when sync was switched on; still honoured.
   static const initialPush = 'initial_push';
+
+  /// Hub `seq` of the last record applied here.
+  static const pullSeq = 'pull_seq';
   static const receiptPrefix = 'receipt_prefix';
   static const lastSyncAt = 'last_sync_at';
   static const lastError = 'last_error';
@@ -33,16 +40,18 @@ class SyncStatus {
   final String? lastError;
 }
 
-/// Sends this device's changes to the Hub (multi-device Phase 3, step c).
+/// Keeps this device and the Hub in step (multi-device Phase 3, steps c and d).
+///
+/// A run first pulls what other devices sent and applies it ([SyncApplier]), then pushes.
+/// Pulling first matters: a pulled row this device also changed (and hasn't sent) is left
+/// alone, and the push that follows makes the local change the latest on the Hub.
 ///
 /// Changes are collected by database triggers into `sync_outbox` (schema v11). A sync run
 /// reads up to [batchSize] outbox rows, turns each changed row into a JSON record that
 /// refers to other rows by uuid, pushes them, and only then deletes those outbox rows, so a
 /// dropped connection just means the same records go again next time (the Hub keeps each
-/// uuid once).
-///
-/// Pulling other devices' changes comes with step (d), when they can also be applied:
-/// moving the pull cursor before that would skip them for good.
+/// uuid once). Likewise the pull cursor only moves in the same transaction that applied
+/// the rows, so nothing pulled is skipped.
 class SyncEngine {
   SyncEngine(this._db, this._client);
 
@@ -50,6 +59,9 @@ class SyncEngine {
   final HubClient _client;
 
   static const batchSize = 500;
+
+  /// The run in progress, so a timer and a button tap don't sync twice at once.
+  Future<int>? _running;
 
   /// Wire names of sale statuses (the Hub's merge rule ranks them).
   static const saleStatusNames = {
@@ -68,11 +80,21 @@ class SyncEngine {
 
   Future<bool> isEnabled() async => await _get(SyncKeys.enabled) != null;
 
-  /// Switches sync on. The first run then sends every existing row once.
+  /// Switches sync on and queues every existing row once, so the first run sends them.
+  /// Queued now, not at the first run, so rows pulled from the Hub aren't sent back.
   Future<void> enable({required String receiptPrefix}) => _db.transaction(() async {
+    if (await isEnabled()) return;
     await _set(SyncKeys.enabled, '1');
-    await _set(SyncKeys.initialPush, '1');
     await _set(SyncKeys.receiptPrefix, receiptPrefix);
+    // A device that joined a shop has nothing of its own yet, only the seeded VAT rates;
+    // sending those would give the Hub a second set. It takes the shop's on its first pull.
+    if (await _db.select(_db.shopSettingsTable).getSingleOrNull() != null) await _queueEverything();
+  });
+
+  /// Switches sync off and forgets what was waiting (used when a device is unlinked).
+  Future<void> disable() => _db.transaction(() async {
+    await _db.delete(_db.syncState).go();
+    await _db.delete(_db.syncOutbox).go();
   });
 
   /// Re-emits whenever the outbox or the sync state changes.
@@ -90,12 +112,20 @@ class SyncEngine {
         );
       });
 
-  /// Pushes everything waiting. Returns how many records were sent.
-  /// On failure the error is remembered for the status card and rethrown; nothing is lost.
-  Future<int> syncNow(DeviceLink link) async {
+  /// Pulls and applies other devices' records, then pushes everything waiting.
+  /// Returns how many records were sent. On failure the error is remembered for the status
+  /// card and rethrown; nothing is lost.
+  Future<int> syncNow(DeviceLink link) {
+    final running = _running;
+    if (running != null) return running;
+    return _running = _syncNow(link).whenComplete(() => _running = null);
+  }
+
+  Future<int> _syncNow(DeviceLink link) async {
     if (!await isEnabled()) throw StateError('Sync is not switched on for this device.');
     try {
       if (await _get(SyncKeys.initialPush) != null) await _queueEverything();
+      await _pull(link);
       var sent = 0;
       while (true) {
         final batch =
@@ -138,6 +168,25 @@ class SyncEngine {
     }
     await _remove(SyncKeys.initialPush);
   });
+
+  Future<void> _pull(DeviceLink link) async {
+    final applier = SyncApplier(_db);
+    while (true) {
+      final since = int.tryParse(await _get(SyncKeys.pullSeq) ?? '') ?? 0;
+      final page = await _client.syncPull(link, since: since, limit: batchSize);
+      await _db.transaction(() async {
+        await _set(SyncKeys.applying, '1');
+        for (final r in page.records) {
+          // The Hub keeps the latest copy and who sent it: ours is already here.
+          if (r.deviceId == link.deviceId) continue;
+          await applier.apply(r);
+        }
+        await _remove(SyncKeys.applying);
+        await _set(SyncKeys.pullSeq, '${page.next}');
+      });
+      if (!page.more || page.records.isEmpty) break;
+    }
+  }
 
   /// Outbox rows -> Hub records. Each changed row is sent once per batch, with its
   /// current contents; rows that no longer exist are skipped.
@@ -348,5 +397,27 @@ class SyncEngine {
 final syncEngineProvider = Provider<SyncEngine>(
   (ref) => SyncEngine(ref.watch(appDatabaseProvider), ref.watch(hubClientProvider)),
 );
+
+/// How often a linked device with sync switched on syncs by itself.
+const autoSyncEvery = Duration(minutes: 2);
+
+/// Watched by the app root: while this device is linked, sync once now and then every
+/// [autoSyncEvery]. Errors are already kept in `last_error` for the Sync card.
+final autoSyncProvider = Provider<void>((ref) {
+  final link = ref.watch(deviceLinkProvider).value;
+  if (link == null) return;
+  final engine = ref.watch(syncEngineProvider);
+  Future<void> tick() async {
+    try {
+      if (await engine.isEnabled()) await engine.syncNow(link);
+    } catch (_) {
+      // Offline or refused: shown on the Sync card; the next tick tries again.
+    }
+  }
+
+  final timer = Timer.periodic(autoSyncEvery, (_) => tick());
+  ref.onDispose(timer.cancel);
+  unawaited(tick());
+});
 
 final syncStatusProvider = StreamProvider<SyncStatus>((ref) => ref.watch(syncEngineProvider).watchStatus());

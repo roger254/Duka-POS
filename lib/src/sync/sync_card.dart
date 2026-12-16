@@ -9,7 +9,8 @@ import '../ui/labels.dart';
 import 'sync_engine.dart';
 
 /// Shop settings card: switch on sending this till's records to the Hub, see how many
-/// changes wait, and send them now. Hidden until the Hub is set up.
+/// changes wait, and send them now. Hidden until the Hub is set up or this device joined a
+/// shop (a phone has a device link but no Hub API key).
 class SyncCard extends ConsumerStatefulWidget {
   const SyncCard({super.key});
 
@@ -31,14 +32,14 @@ class _SyncCardState extends ConsumerState<SyncCard> {
 
   /// First time: this till registers itself with the Hub (API key), keeps the device
   /// token, and sends everything it has.
-  Future<void> _turnOn(HubConfig config) => _run(() async {
+  Future<void> _turnOn(HubConfig? config) => _run(() async {
     final engine = ref.read(syncEngineProvider);
-    var link = ref.read(deviceLinkProvider).value;
-    if (link == null) {
-      link = await ref.read(hubClientProvider).registerSelf(config, deviceName: context.l10n.syncTillName);
-      await ref.read(deviceLinkProvider.notifier).link(link);
-    }
+    final saved = ref.read(deviceLinkProvider).value;
+    final link =
+        saved ?? await ref.read(hubClientProvider).registerSelf(config!, deviceName: context.l10n.syncTillName);
     await engine.enable(receiptPrefix: link.receiptPrefix);
+    // Saving the link starts the background sync too; runs never overlap.
+    if (saved == null) await ref.read(deviceLinkProvider.notifier).link(link);
     await engine.syncNow(link);
   });
 
@@ -51,7 +52,7 @@ class _SyncCardState extends ConsumerState<SyncCard> {
   @override
   Widget build(BuildContext context) {
     final config = ref.watch(hubConfigProvider).value;
-    if (config == null) return const SizedBox.shrink();
+    if (config == null && ref.watch(deviceLinkProvider).value == null) return const SizedBox.shrink();
     final status = ref.watch(syncStatusProvider).value;
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;

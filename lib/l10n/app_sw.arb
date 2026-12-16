@@ -136,7 +136,7 @@
   "joinBadQr": "Msimbo huo wa QR si mwaliko wa Duka POS.",
   "joinSubmit": "Jiunge",
   "linkedTitle": "Imeunganishwa na {shop}",
-  "linkedBody": "Kifaa hiki ({device}, risiti zinaanza na {prefix}) kimeunganishwa kwa {staff}. Bidhaa na wafanyakazi wa duka watanakiliwa hapa usawazishaji utakapowashwa katika toleo lijalo.",
+  "linkedBody": "Kifaa hiki ({device}, risiti zinaanza na {prefix}) kimeunganishwa kwa {staff}. Bidhaa na wafanyakazi wa duka wananakiliwa hapa kutoka kwa Hub. Kama hakuna kinachofika, mwombe mwenye duka awashe usawazishaji kwenye till kuu (Mipangilio ya duka), kisha gusa Sawazisha sasa.",
   "linkedUnlink": "Tenganisha kifaa hiki",
   "linkedUnlinkConfirm": "Tenganisha kifaa hiki? Ili kujiunga tena utahitaji msimbo mpya kutoka kwa mwenye duka au meneja.",
   "staffLinkDevice": "Unganisha kifaa",
