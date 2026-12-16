@@ -14,6 +14,7 @@ Where secrets live:
 | Keystore password | `<ANDROID_KEYSTORE_PASSWORD>` | GitHub secret | release.yml | chosen when running keytool | 0 |
 | Key alias | `<ANDROID_KEY_ALIAS>` | GitHub secret | release.yml | e.g. `upload` | 0 |
 | Key password | `<ANDROID_KEY_PASSWORD>` | GitHub secret | release.yml | chosen when running keytool | 0 |
+| Licence signing key | `<HUB_LICENCE_SIGNING_KEY>` | server `hub/.env` only (+ password manager) | Hub signs shop licences (Ed25519) | `python -m app.admin new-licence-key` (its public key goes into the app build) | Subscriptions |
 | Local upload-key settings | `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) | your PC only (git-ignored) | `android/app/build.gradle.kts` release signing | write by hand; see "Building for Google Play" below | First Play upload |
 | Firebase app config | `android/app/google-services.json` / `<GOOGLE_SERVICES_JSON_BASE64>` | your PC (git-ignored) / GitHub secret later | Google services Gradle plugin | Firebase console → project settings → Android app | Phase 5 |
 | Firebase service-account key | `<FCM_SERVICE_ACCOUNT_FILE>` (a path) | `hub/.local/` on a PC, `hub/secrets/` on the server (owner uid 10001) | Hub push sender | Firebase console → Service accounts → Generate new private key | Phase 5 |

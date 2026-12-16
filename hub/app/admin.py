@@ -6,6 +6,10 @@
     python -m app.admin set-daraja 1 --type till --party-b 5123456
     python -m app.admin rotate-callback-secret 1
     python -m app.admin ncba-ipn 1
+    python -m app.admin new-licence-key
+    python -m app.admin subscription 1
+    python -m app.admin extend 1 --days 30 --note "launch offer"
+    python -m app.admin suspend 1      (and: resume 1)
 
 set-daraja reads the secrets from environment variables (DARAJA_CONSUMER_KEY,
 DARAJA_CONSUMER_SECRET, DARAJA_PASSKEY, DARAJA_SHORTCODE, DARAJA_ENV) so they never
@@ -20,6 +24,7 @@ import argparse
 import os
 import sys
 
+from app import billing
 from app.config import load_settings
 from app.db import connect, migrate
 from app.keys import Vault, new_encryption_key
@@ -43,10 +48,28 @@ def main(argv: list[str] | None = None) -> int:
     rot.add_argument("shop_id", type=int)
     ipn = sub.add_parser("ncba-ipn", help="new NCBA payment notification credentials, printed once")
     ipn.add_argument("shop_id", type=int)
+    sub.add_parser("new-licence-key", help="print a new HUB_LICENCE_SIGNING_KEY and its public key")
+    show = sub.add_parser("subscription", help="show a shop's subscription")
+    show.add_argument("shop_id", type=int)
+    ext = sub.add_parser("extend", help="give a shop free days (recorded as an admin extension)")
+    ext.add_argument("shop_id", type=int)
+    ext.add_argument("--days", type=int, required=True)
+    ext.add_argument("--note")
+    for name in ("suspend", "resume"):
+        sp = sub.add_parser(name, help=f"{name} a shop's subscription")
+        sp.add_argument("shop_id", type=int)
     args = parser.parse_args(argv)
 
     if args.command == "new-encryption-key":
         print(new_encryption_key())
+        return 0
+
+    if args.command == "new-licence-key":
+        private, public = billing.new_licence_keypair()
+        print("HUB_LICENCE_SIGNING_KEY (server .env only, never in git or chat):")
+        print(private)
+        print("Public key (goes into the app build, safe to share):")
+        print(public)
         return 0
 
     settings = load_settings()
@@ -66,6 +89,33 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Shop {args.shop_id} not found.", file=sys.stderr)
                 return 2
             print(f"Callback secret rotated for shop {args.shop_id}.")
+            return 0
+
+        if args.command in ("subscription", "extend", "suspend", "resume"):
+            if conn.execute("SELECT 1 FROM shops WHERE id = ?", (args.shop_id,)).fetchone() is None:
+                print(f"Shop {args.shop_id} not found.", file=sys.stderr)
+                return 2
+            if args.command == "extend":
+                try:
+                    billing.extend(
+                        conn,
+                        args.shop_id,
+                        source="admin",
+                        reference=billing.admin_reference(),
+                        days=args.days,
+                        note=args.note,
+                    )
+                except billing.BillingError as e:
+                    print(e.message, file=sys.stderr)
+                    return 2
+            elif args.command in ("suspend", "resume"):
+                billing.set_suspended(conn, args.shop_id, args.command == "suspend")
+            state = billing.status(conn, args.shop_id)
+            print(
+                f"Shop {args.shop_id}: {state['status']}, plan {state['plan'] or '-'}, "
+                f"paid until {state['paid_until']}, grace until {state['grace_until']}, "
+                f"up to {state['max_devices']} devices"
+            )
             return 0
 
         if args.command == "ncba-ipn":

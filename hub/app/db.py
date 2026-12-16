@@ -212,6 +212,62 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX received_payments_shop_idx ON received_payments (shop_id, received_at);
     """,
+    # v7 (subscriptions): plans, billing settings, each shop's subscription, payment ledger.
+    """
+    -- Prices in cents. A NULL price means not for sale yet (set it in the dashboard).
+    CREATE TABLE plans (
+        id INTEGER PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE CHECK (length(code) BETWEEN 1 AND 40),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+        period TEXT NOT NULL CHECK (period IN ('month', 'year')),
+        price_cents INTEGER CHECK (price_cents IS NULL OR price_cents > 0),
+        max_devices INTEGER NOT NULL DEFAULT 3 CHECK (max_devices >= 1),
+        play_product_id TEXT,
+        active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    INSERT INTO plans (code, name, period) VALUES ('monthly', 'Monthly', 'month');
+    INSERT INTO plans (code, name, period) VALUES ('yearly', 'Yearly', 'year');
+
+    -- Trial length, grace period and trial device limit, changed in the dashboard.
+    CREATE TABLE billing_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+    INSERT INTO billing_settings (key, value) VALUES ('trial_days', '30');
+    INSERT INTO billing_settings (key, value) VALUES ('grace_days', '7');
+    INSERT INTO billing_settings (key, value) VALUES ('trial_max_devices', '3');
+
+    -- paid_until is the end of the trial or of the last paid period.
+    CREATE TABLE subscriptions (
+        shop_id INTEGER PRIMARY KEY REFERENCES shops (id) ON DELETE CASCADE,
+        plan_id INTEGER REFERENCES plans (id),
+        paid_until TEXT NOT NULL,
+        on_trial INTEGER NOT NULL CHECK (on_trial IN (0, 1)),
+        suspended INTEGER NOT NULL DEFAULT 0 CHECK (suspended IN (0, 1)),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    -- Shops that exist before this version start a fresh trial.
+    INSERT INTO subscriptions (shop_id, paid_until, on_trial)
+        SELECT id, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+30 days'), 1 FROM shops;
+
+    -- Append-only: every payment or free extension, with the period it bought.
+    -- (source, reference) is unique so a repeated M-Pesa or Play notice cannot pay twice.
+    CREATE TABLE subscription_payments (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id),
+        source TEXT NOT NULL CHECK (source IN ('mpesa', 'card', 'play', 'admin')),
+        reference TEXT NOT NULL CHECK (length(reference) BETWEEN 1 AND 120),
+        amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+        plan_id INTEGER REFERENCES plans (id),
+        period_from TEXT NOT NULL,
+        period_to TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        UNIQUE (source, reference)
+    );
+    CREATE INDEX subscription_payments_shop_idx ON subscription_payments (shop_id, created_at);
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)
