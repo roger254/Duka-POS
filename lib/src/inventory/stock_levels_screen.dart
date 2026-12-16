@@ -24,7 +24,7 @@ class StockLevelsScreen extends ConsumerStatefulWidget {
   ConsumerState<StockLevelsScreen> createState() => _StockLevelsScreenState();
 }
 
-enum _Show { all, low, out }
+enum _Show { all, low, out, negative }
 
 class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
   final _search = TextEditingController();
@@ -54,6 +54,7 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
     ];
     final lowCount = inCategory.where((v) => v.isLow).length;
     final outCount = inCategory.where(isOut).length;
+    final negativeCount = inCategory.where((v) => v.isNegative).length;
 
     return Scaffold(
       appBar: DukaAppBar(title: l10n.tileStockLevels),
@@ -105,6 +106,16 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
                       selected: _show == _Show.out,
                       onTap: () => _toggle(_Show.out),
                     ),
+                    // Only when it happens (linked devices selling the last one before syncing).
+                    if (negativeCount > 0 || _show == _Show.negative)
+                      StatPill(
+                        key: const Key('stock-negative-only'),
+                        icon: Icons.report_problem_outlined,
+                        label: l10n.stockNegativeCount(negativeCount),
+                        colour: scheme.error,
+                        selected: _show == _Show.negative,
+                        onTap: () => _toggle(_Show.negative),
+                      ),
                   ],
                 ),
               ),
@@ -119,6 +130,7 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
                           _Show.all => true,
                           _Show.low => v.isLow,
                           _Show.out => isOut(v),
+                          _Show.negative => v.isNegative,
                         })
                           v,
                     ], _sort),
@@ -183,7 +195,9 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerRight,
-                    child: isOut(v)
+                    child: v.isNegative
+                        ? StatusChip(text: l10n.stockNegative, color: scheme.error)
+                        : isOut(v)
                         ? StatusChip(text: l10n.invOut, color: scheme.error)
                         : v.isLow
                         ? StatusChip(text: l10n.stockLowStock, color: const Color(0xFFB45309))
@@ -231,7 +245,14 @@ class _StockLevelsScreenState extends ConsumerState<StockLevelsScreen> {
                     ?.copyWith(fontWeight: FontWeight.w600, color: warn ? scheme.error : null),
               ),
               if (warn)
-                Text(isOut(v) ? l10n.invOut : l10n.stockLowStock, style: TextStyle(fontSize: 12, color: scheme.error)),
+                Text(
+                  v.isNegative
+                      ? l10n.stockNegative
+                      : isOut(v)
+                      ? l10n.invOut
+                      : l10n.stockLowStock,
+                  style: TextStyle(fontSize: 12, color: scheme.error),
+                ),
             ],
           ),
           onTap: () => _openDetail(v),
@@ -276,14 +297,14 @@ class StockDetailScreen extends ConsumerWidget {
               child: Builder(
                 builder: (context) {
                   final scheme = Theme.of(context).colorScheme;
-                  final header = Card(
+                  Widget header = Card(
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Row(
                         children: [
                           InitialsBadge(
-                            icon: v.isLow ? Icons.warning_amber_rounded : Icons.inventory_2_outlined,
-                            color: v.isLow ? scheme.error : null,
+                            icon: v.needsAttention ? Icons.warning_amber_rounded : Icons.inventory_2_outlined,
+                            color: v.needsAttention ? scheme.error : null,
                           ),
                           const SizedBox(width: 16),
                           Expanded(child: Text(l10n.stockInStockNow, style: Theme.of(context).textTheme.titleMedium)),
@@ -299,6 +320,22 @@ class StockDetailScreen extends ConsumerWidget {
                       ),
                     ),
                   );
+                  if (v.isNegative) {
+                    header = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        header,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                          child: Text(
+                            l10n.stockNegativeHint,
+                            key: const Key('stock-negative-hint'),
+                            style: TextStyle(color: scheme.error),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
                   if (history.isEmpty) {
                     return Column(
                       children: [

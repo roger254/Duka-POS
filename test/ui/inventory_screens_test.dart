@@ -1,3 +1,4 @@
+import 'package:duka_pos/src/data/database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -86,6 +87,28 @@ void main() {
     expect(find.text('Socket double'), findsOneWidget); // switched product
     expect(find.text('In stock now: 0 pc'), findsOneWidget);
     expect(await db.select(db.stockLedger).get(), hasLength(1)); // only the seeded 3 bulbs
+    await closeApp(tester, db);
+  });
+
+  testWidgets('stock levels: below-zero products are flagged for a count', (tester) async {
+    final db = memoryDb();
+    final ids = await tester.runAsync(() => seedShop(db));
+    final bulbId = (await tester.runAsync(() => seedBulb(db, ids!.ownerId)))!;
+    // 3 in stock, 5 sold (say by two devices before they synced).
+    await tester.runAsync(
+      () => db
+          .into(db.stockLedger)
+          .insert(StockLedgerCompanion.insert(productId: bulbId, qtyDeltaMilli: -5000, reason: LedgerReason.sale)),
+    );
+    await pumpApp(tester, db);
+    await loginAs(tester, ids!.ownerId, '2580');
+    await tapKey(tester, 'tile-stock-levels');
+
+    expect(find.text('Below zero – count & adjust (1)'), findsOneWidget);
+    await tapKey(tester, 'stock-negative-only');
+    expect(find.text('Below zero'), findsOneWidget);
+    await tapKey(tester, 'stock-$bulbId');
+    expect(find.byKey(const Key('stock-negative-hint')), findsOneWidget);
     await closeApp(tester, db);
   });
 
