@@ -268,6 +268,50 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX subscription_payments_shop_idx ON subscription_payments (shop_id, created_at);
     """,
+    # v8 (admin dashboard): admin accounts, sessions, login attempts, audit log.
+    """
+    -- People who run Duka POS (not shop staff). Password = bcrypt. The authenticator
+    -- secret is encrypted. totp_last_step stops a code from being used twice.
+    CREATE TABLE admins (
+        id INTEGER PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (length(email) BETWEEN 3 AND 254),
+        password_hash TEXT NOT NULL,
+        totp_secret_enc TEXT NOT NULL,
+        totp_last_step INTEGER NOT NULL DEFAULT 0,
+        disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        last_login_at TEXT
+    );
+
+    -- Only the SHA-256 of the session cookie is stored.
+    CREATE TABLE admin_sessions (
+        token_hash TEXT PRIMARY KEY,
+        admin_id INTEGER NOT NULL REFERENCES admins (id) ON DELETE CASCADE,
+        csrf TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+    );
+
+    CREATE TABLE admin_login_attempts (
+        id INTEGER PRIMARY KEY,
+        email TEXT NOT NULL,
+        ok INTEGER NOT NULL CHECK (ok IN (0, 1)),
+        attempted_at TEXT NOT NULL
+    );
+    CREATE INDEX admin_login_attempts_time_idx ON admin_login_attempts (attempted_at);
+
+    -- Every change made from the dashboard, and every login.
+    CREATE TABLE admin_audit (
+        id INTEGER PRIMARY KEY,
+        admin_id INTEGER REFERENCES admins (id),
+        action TEXT NOT NULL,
+        shop_id INTEGER,
+        detail TEXT,
+        at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE INDEX admin_audit_time_idx ON admin_audit (at);
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

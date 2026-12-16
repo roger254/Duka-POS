@@ -41,7 +41,8 @@ admin dashboard before launch.
    ledger, signed licences, admin CLI to view/extend. Existing shops get a trial on upgrade.
 2. **Hub: self-service shop sign-up** + trial start (needs a decision on email vs SMS codes).
 3. **App: licence check**, reminders/banners, grace, read-only mode, "Add a till computer".
-4. **Admin dashboard v1** (HTMX + Tailwind): overview, shops, subscriptions, payments, devices,
+4. **Admin dashboard v1** (HTMX + Tailwind; **4a built**: login + TOTP, overview, shops, shop page
+   with extend/suspend/resume, audit. **4b next**: payments, logs, plans/prices/trial settings): overview, shops, subscriptions, payments, devices,
    logs; actions (extend, free month, suspend); plans/prices/trial settings; TOTP; audit log.
 5. **M-Pesa subscription payments** (website billing page + desktop app), reminders.
 6. **Play Billing** on Android; Hub verifies purchases with the Google Play Developer API.

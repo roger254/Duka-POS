@@ -1,0 +1,36 @@
+{% extends "admin/base.html" %}
+{% block title %}Log in · Duka POS Admin{% endblock %}
+{% block public %}
+<div class="flex min-h-full items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 px-4">
+  <div class="w-full max-w-sm">
+    <div class="mb-8 flex items-center gap-3 text-white">
+      <div class="grid h-11 w-11 place-items-center rounded-xl bg-emerald-500 text-xl font-black text-slate-950">D</div>
+      <div>
+        <div class="text-lg font-semibold">Duka POS Admin</div>
+        <div class="text-sm text-slate-400">Subscriptions, shops and logs</div>
+      </div>
+    </div>
+    <form method="post" action="/admin/login" class="space-y-4 rounded-2xl bg-white p-6 shadow-2xl">
+      {% if error %}
+        <p id="login-error" class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{{ error }}</p>
+      {% endif %}
+      <label class="block">
+        <span class="text-sm font-medium text-slate-700">Email</span>
+        <input name="email" type="email" required autocomplete="username" value="{{ email or '' }}"
+               class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 focus:outline-none">
+      </label>
+      <label class="block">
+        <span class="text-sm font-medium text-slate-700">Password</span>
+        <input name="password" type="password" required autocomplete="current-password"
+               class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 focus:outline-none">
+      </label>
+      <label class="block">
+        <span class="text-sm font-medium text-slate-700">Code from your authenticator app</span>
+        <input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" required autocomplete="one-time-code"
+               class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 tracking-[0.4em] focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 focus:outline-none">
+      </label>
+      <button class="w-full rounded-lg bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-500">Log in</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

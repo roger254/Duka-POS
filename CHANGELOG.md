@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Admin dashboard v1 (Hub, `/admin`)**: login with email + password + authenticator code
+  (TOTP, each code once, 5 wrong tries lock the email for 15 min), 30-minute idle sessions,
+  CSRF checks and strict security headers. Pages: Overview (active / trial / grace / expired,
+  income this month, due in 7 days, latest payments, newest shops), Shops (live search and status
+  filter), Shop (subscription, devices, payments, admin actions; Extend, Suspend, Resume).
+  Every login and change goes to an audit log. `python -m app.admin create-admin <email>`.
+  Server-rendered (Jinja2 3.1.6, python-multipart 0.0.34) with htmx 2.0.11 and Tailwind 4.3.5,
+  built in `hub/admin_ui` and committed to `hub/app/static`. Hub database v8.
 - **Subscriptions on the Hub (step 1 of `docs/Subscription_Plan.md`)**: plans (monthly/yearly,
   prices set later), billing settings (trial 30 days, grace 7 days, trial device limit), each shop's
   subscription (trial / active / grace / expired / suspended) and an append-only payment ledger

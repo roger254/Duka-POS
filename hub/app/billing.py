@@ -104,8 +104,22 @@ def status(conn: sqlite3.Connection, shop_id: int, now: datetime | None = None) 
            WHERE s.shop_id = ?""",
         (shop_id,),
     ).fetchone()
+    return describe(
+        row,
+        now,
+        grace_days=setting(conn, "grace_days", 7),
+        trial_max_devices=setting(conn, "trial_max_devices", 3),
+    )
+
+
+def describe(row, now: datetime, *, grace_days: int, trial_max_devices: int) -> dict:
+    """Status from a subscriptions row joined with plan_code / plan_max_devices.
+
+    Pure (no writes), so the dashboard can list shops without starting their trials.
+    """
+    shop_id = row["shop_id"]
     paid_until = parse(row["paid_until"])
-    grace_until = paid_until + timedelta(days=setting(conn, "grace_days", 7))
+    grace_until = paid_until + timedelta(days=grace_days)
     if row["suspended"]:
         state = "suspended"
     elif now < paid_until:
@@ -114,9 +128,7 @@ def status(conn: sqlite3.Connection, shop_id: int, now: datetime | None = None) 
         state = "grace"
     else:
         state = "expired"
-    max_devices = (
-        setting(conn, "trial_max_devices", 3) if row["on_trial"] else row["plan_max_devices"] or 1
-    )
+    max_devices = trial_max_devices if row["on_trial"] else row["plan_max_devices"] or 1
     return {
         "shop_id": shop_id,
         "status": state,

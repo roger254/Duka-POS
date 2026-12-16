@@ -189,6 +189,19 @@ Want: `push: Firebase Cloud Messaging on for project ...`. `push: off` means the
 missing; `push disabled: ...` names the problem (e.g. `PermissionError`, `FileNotFoundError`).
 Replacing the key later: same steps, as `ubuntu` (only user 10001 can read the folder).
 
+### 10b. Admin dashboard login
+
+The dashboard is at `https://<HUB_DOMAIN>/admin`. Create your login once, as `deploy`:
+```bash
+cd /opt/duka-pos/hub
+docker compose exec -it hub python -m app.admin create-admin you@example.com
+```
+It asks for a password twice (12+ characters; it is never shown or stored in plain text), then
+prints an authenticator setup key. Add it in Google Authenticator / Microsoft Authenticator /
+2FAS ("enter a setup key", time-based) and keep the key in your password manager: logging in
+needs the email, the password and the app's 6-digit code. Five wrong tries lock that email for
+15 minutes. Sessions end after 30 minutes idle or 8 hours.
+
 ## 11. One-click updates from GitHub (optional, later)
 The `deploy-hub` workflow (Actions tab → *Run workflow*) updates the server for you. Make a
 separate key for GitHub Actions on your PC:
