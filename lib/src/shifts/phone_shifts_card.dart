@@ -6,13 +6,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/permission.dart';
 import '../auth/session.dart';
 import '../core/errors.dart';
+import '../hub/device_link.dart';
 import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 
-/// Main till: phones asking to start a shift (Approve / Decline) and phone shifts still
-/// running (Revoke). Shown only when the Hub is set up and the person can manage staff.
+/// Phones asking to start a shift (Approve / Decline) and phone shifts still running (Revoke).
+/// Shown only to the owner or someone who can manage staff, on the main till (Hub API key) or
+/// on their own linked phone (device token; each decision asks for their PIN, which the Hub
+/// checks).
 ///
 /// With [hideWhenEmpty] (Dashboard) the card disappears while there is nothing to answer;
 /// in Shop settings it always shows. Re-reads the Hub every [pollEvery] while on screen.
@@ -30,7 +33,9 @@ class PhoneShiftsCard extends ConsumerStatefulWidget {
 class _PhoneShiftsCardState extends ConsumerState<PhoneShiftsCard> {
   List<ShiftRequest>? _shifts;
   Object? _error;
-  HubConfig? _loadedFor;
+
+  /// What the list was loaded with: the till's [HubConfig] or a phone's [DeviceLink].
+  Object? _loadedFor;
   Timer? _timer;
   bool _busy = false;
 
@@ -40,11 +45,15 @@ class _PhoneShiftsCardState extends ConsumerState<PhoneShiftsCard> {
     super.dispose();
   }
 
-  Future<void> _load(HubConfig config) async {
+  Future<void> _load(Object source) async {
     if (_busy) return;
     _busy = true;
     try {
-      final list = await ref.read(hubClientProvider).listShiftRequests(config);
+      final hub = ref.read(hubClientProvider);
+      final list = switch (source) {
+        final HubConfig config => await hub.listShiftRequests(config),
+        _ => await hub.listShiftRequestsOnDevice(source as DeviceLink),
+      };
       if (mounted) {
         setState(() {
           _shifts = list;
@@ -58,19 +67,29 @@ class _PhoneShiftsCardState extends ConsumerState<PhoneShiftsCard> {
     }
   }
 
-  void _start(HubConfig config) {
-    _loadedFor = config;
+  void _start(Object source) {
+    _loadedFor = source;
     _timer?.cancel();
-    _timer = Timer.periodic(PhoneShiftsCard.pollEvery, (_) => _load(config));
+    _timer = Timer.periodic(PhoneShiftsCard.pollEvery, (_) => _load(source));
     // After this frame: _load calls setState.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _load(config);
+      if (mounted) _load(source);
     });
   }
 
-  Future<void> _decide(HubConfig config, ShiftRequest s, String decision) async {
+  /// On a phone: the approver types their PIN for every decision (it also confirms a revoke).
+  Future<String?> _askPin(ShiftRequest s, String decision) => showDialog<String>(
+    context: context,
+    builder: (_) => _PinDialog(shift: s, decision: decision),
+  );
+
+  Future<void> _decide(Object source, ShiftRequest s, String decision) async {
     final l10n = context.l10n;
-    if (decision == 'revoke') {
+    String? pin;
+    if (source is DeviceLink) {
+      pin = await _askPin(s, decision);
+      if (pin == null || !mounted) return;
+    } else if (decision == 'revoke') {
       final yes = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -90,21 +109,34 @@ class _PhoneShiftsCardState extends ConsumerState<PhoneShiftsCard> {
     final approver = ref.read(sessionProvider)!.user.uuid;
     final ok = await runGuarded(context, () async {
       if (approver == null) throw UserInputException(l10n.phoneShiftsNotSynced);
-      await ref.read(hubClientProvider).decideShift(config, s.id, decision: decision, approverUuid: approver);
+      final hub = ref.read(hubClientProvider);
+      if (source is HubConfig) {
+        await hub.decideShift(source, s.id, decision: decision, approverUuid: approver);
+      } else {
+        await hub.decideShiftOnDevice(
+          source as DeviceLink,
+          s.id,
+          decision: decision,
+          approverUuid: approver,
+          pin: pin!,
+        );
+      }
     });
-    if (ok && mounted) await _load(config);
+    if (ok && mounted) await _load(source);
   }
 
   @override
   Widget build(BuildContext context) {
-    final config = ref.watch(hubConfigProvider).value;
+    // The till's API key wins; otherwise a linked phone uses its device token.
+    final Object? source = ref.watch(hubConfigProvider).value ?? ref.watch(deviceLinkProvider).value;
     final canManage = ref.watch(sessionProvider.select((s) => s?.can(Permission.manageUsers) ?? false));
-    if (config == null || !canManage) {
+    if (source == null || !canManage) {
       _timer?.cancel();
+      _timer = null;
       _loadedFor = null;
       return const SizedBox.shrink();
     }
-    if (_loadedFor != config) _start(config);
+    if (_loadedFor != source) _start(source);
     final shifts = _shifts;
     if (widget.hideWhenEmpty && (shifts == null || shifts.isEmpty)) return const SizedBox.shrink();
 
@@ -145,7 +177,7 @@ class _PhoneShiftsCardState extends ConsumerState<PhoneShiftsCard> {
                 trailing: s.status == 'approved'
                     ? TextButton(
                         key: Key('phone-shift-revoke-${s.id}'),
-                        onPressed: () => _decide(config, s, 'revoke'),
+                        onPressed: () => _decide(source, s, 'revoke'),
                         child: Text(l10n.phoneShiftsRevoke),
                       )
                     : Wrap(
@@ -153,12 +185,12 @@ class _PhoneShiftsCardState extends ConsumerState<PhoneShiftsCard> {
                         children: [
                           TextButton(
                             key: Key('phone-shift-decline-${s.id}'),
-                            onPressed: () => _decide(config, s, 'decline'),
+                            onPressed: () => _decide(source, s, 'decline'),
                             child: Text(l10n.phoneShiftsDecline),
                           ),
                           FilledButton(
                             key: Key('phone-shift-approve-${s.id}'),
-                            onPressed: () => _decide(config, s, 'approve'),
+                            onPressed: () => _decide(source, s, 'approve'),
                             child: Text(l10n.phoneShiftsApprove),
                           ),
                         ],
@@ -166,6 +198,66 @@ class _PhoneShiftsCardState extends ConsumerState<PhoneShiftsCard> {
               ),
         ],
       ),
+    );
+  }
+}
+
+/// Asks the approver for their PIN on a phone; pops with the PIN, or null on Cancel.
+class _PinDialog extends StatefulWidget {
+  const _PinDialog({required this.shift, required this.decision});
+
+  final ShiftRequest shift;
+  final String decision;
+
+  @override
+  State<_PinDialog> createState() => _PinDialogState();
+}
+
+class _PinDialogState extends State<_PinDialog> {
+  final _pin = TextEditingController();
+
+  @override
+  void dispose() {
+    _pin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final s = widget.shift;
+    return AlertDialog(
+      title: Text(switch (widget.decision) {
+        'approve' => l10n.phoneShiftsApprove,
+        'decline' => l10n.phoneShiftsDecline,
+        _ => l10n.phoneShiftsRevoke,
+      }),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.decision == 'revoke'
+                ? l10n.phoneShiftsRevokeConfirm(s.userName, s.deviceName)
+                : '${s.userName} · ${s.deviceName}',
+          ),
+          const SizedBox(height: 8),
+          PinField(
+            key: const Key('phone-shift-pin'),
+            controller: _pin,
+            label: l10n.phoneShiftsYourPin,
+            onSubmitted: (v) => Navigator.pop(context, v),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.commonCancel)),
+        FilledButton(
+          key: const Key('phone-shift-pin-ok'),
+          onPressed: () => Navigator.pop(context, _pin.text),
+          child: Text(l10n.pinOk),
+        ),
+      ],
     );
   }
 }

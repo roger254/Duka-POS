@@ -185,6 +185,7 @@
   "@phoneShiftsRunning": { "placeholders": { "time": { "type": "String" } } },
   "phoneShiftsRevokeConfirm": "End {name}'s shift on {device}? The phone stops selling straight away.",
   "@phoneShiftsRevokeConfirm": { "placeholders": { "name": { "type": "String" }, "device": { "type": "String" } } },
+  "phoneShiftsYourPin": "Your PIN",
   "phoneShiftsNotSynced": "Your login is not on the Hub yet. Wait for the next sync, then try again.",
   "linkedUnlinkConfirm": "Unlink this device? To join again you will need a new code from the owner or a manager.",
   "staffLinkDevice": "Link a device",

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:duka_pos/src/auth/pin_hasher.dart';
+import 'package:duka_pos/src/core/errors.dart';
 import 'package:duka_pos/src/hub/device_link.dart';
 import 'package:duka_pos/src/hub/hub_client.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
@@ -268,6 +269,36 @@ class FakeHubClient implements HubClient {
             expiresAt: DateTime(2026, 12, 16, 19),
           ),
     ];
+  }
+
+  /// Linked approver phone: the PIN the Hub accepts, and each PIN sent.
+  String approverPin = '2580';
+  final List<String> shiftPins = [];
+
+  @override
+  Future<List<ShiftRequest>> listShiftRequestsOnDevice(DeviceLink link) async {
+    if (error != null) throw error!;
+    shiftListCalls++;
+    return liveShifts;
+  }
+
+  @override
+  Future<void> decideShiftOnDevice(
+    DeviceLink link,
+    int id, {
+    required String decision,
+    required String approverUuid,
+    required String pin,
+  }) async {
+    if (error != null) throw error!;
+    shiftPins.add(pin);
+    if (pin != approverPin) throw const UserInputException('Wrong PIN.');
+    await decideShift(
+      const HubConfig(url: '', apiKey: ''),
+      id,
+      decision: decision,
+      approverUuid: approverUuid,
+    );
   }
 
   @override

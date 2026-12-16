@@ -141,6 +141,18 @@ abstract interface class HubClient {
 
   /// Main till: [decision] is approve, decline or revoke; [approverUuid] is the person deciding.
   Future<void> decideShift(HubConfig config, int id, {required String decision, required String approverUuid});
+
+  /// The owner's or a manager's linked phone: the same list, with the device token.
+  Future<List<ShiftRequest>> listShiftRequestsOnDevice(DeviceLink link);
+
+  /// Deciding on a linked phone needs the approver's [pin]; the Hub checks it.
+  Future<void> decideShiftOnDevice(
+    DeviceLink link,
+    int id, {
+    required String decision,
+    required String approverUuid,
+    required String pin,
+  });
 }
 
 class DioHubClient implements HubClient {
@@ -317,19 +329,45 @@ class DioHubClient implements HubClient {
   @override
   Future<List<ShiftRequest>> listShiftRequests(HubConfig config) => _call(() async {
     final r = await _dio.get<Map<String, dynamic>>('${config.url}/v1/shift-requests', options: _auth(config));
-    return [
-      for (final d in (r.data!['requests'] as List).cast<Map<String, dynamic>>())
-        (
-          id: (d['id'] as num).toInt(),
-          status: d['status'] as String,
-          userUuid: d['user_uuid'] as String,
-          userName: d['user_name'] as String? ?? '',
-          deviceName: d['device_name'] as String? ?? '',
-          requestedAt: DateTime.parse(d['requested_at'] as String).toLocal(),
-          expiresAt: _time(d['expires_at']),
-        ),
-    ];
+    return _requests(r.data!);
   });
+
+  @override
+  Future<List<ShiftRequest>> listShiftRequestsOnDevice(DeviceLink link) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/device/shift-requests',
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    return _requests(r.data!);
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<void> decideShiftOnDevice(
+    DeviceLink link,
+    int id, {
+    required String decision,
+    required String approverUuid,
+    required String pin,
+  }) => _call(() async {
+    await _dio.post<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/device/shift-requests/$id/decide',
+      data: {'decision': decision, 'approver_uuid': approverUuid, 'pin': pin},
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+  }, unauthorized: deviceRevokedMessage);
+
+  static List<ShiftRequest> _requests(Map<String, dynamic> data) => [
+    for (final d in (data['requests'] as List).cast<Map<String, dynamic>>())
+      (
+        id: (d['id'] as num).toInt(),
+        status: d['status'] as String,
+        userUuid: d['user_uuid'] as String,
+        userName: d['user_name'] as String? ?? '',
+        deviceName: d['device_name'] as String? ?? '',
+        requestedAt: DateTime.parse(d['requested_at'] as String).toLocal(),
+        expiresAt: _time(d['expires_at']),
+      ),
+  ];
 
   @override
   Future<void> decideShift(HubConfig config, int id, {required String decision, required String approverUuid}) =>
