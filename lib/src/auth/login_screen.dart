@@ -24,9 +24,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   int? _selectedId;
   String? _error;
 
-  Future<void> _login(String pin) async {
-    final userId = _selectedId;
-    if (userId == null) return;
+  /// [userId] comes from the PIN pad being shown, not from [_selectedId]: with a single
+  /// account the pick step is skipped and [_selectedId] stays null.
+  Future<void> _login(int userId, String pin) async {
     final result = await ref.read(authServiceProvider).login(userId, pin);
     if (!mounted) return;
     final l10n = context.l10n;
@@ -155,7 +155,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
         const SizedBox(height: 16),
         // A new key per user resets the pad's typed digits when switching user.
-        PinPad(key: ValueKey('pin-pad-${selected.id}'), onSubmit: _login, errorText: _error),
+        PinPad(key: ValueKey('pin-pad-${selected.id}'), onSubmit: (pin) => _login(selected.id, pin), errorText: _error),
         if (users.length > 1)
           TextButton.icon(
             key: const Key('login-switch-user'),

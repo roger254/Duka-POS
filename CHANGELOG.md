@@ -173,6 +173,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   cashiers and ~6 weeks of sales through the normal sale code. It cannot be removed, so only use it on a test till.
 
 ### Fixed
+- **Login on a shop with only the owner**: after locking, typing the owner PIN did nothing (the
+  pad just cleared), because the login used the "picked" person, and with one account nobody is
+  picked. Found on the first Google Play test build. Version 0.2.1+3.
 - Hub: its own log lines (e.g. `push: Firebase Cloud Messaging on`, `push: off`) now show in
   `docker compose logs`; before, only errors did, so a working push setup looked silent.
   `docs/Hosting_Oracle.md` gained the Firebase key steps (owner uid 10001), who runs what
