@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -12,6 +13,19 @@ plugins {
 // simply off in that build (the app checks and carries on without them).
 googleServices {
     missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN
+}
+
+// Upload key for Google Play, from android/key.properties (git-ignored, never committed):
+//   storeFile=C:/Users/<you>/upload-keystore.jks
+//   storePassword=<ANDROID_KEYSTORE_PASSWORD>
+//   keyAlias=upload
+//   keyPassword=<ANDROID_KEY_PASSWORD>
+val uploadKey: Properties? =
+    rootProject.file("key.properties").takeIf { it.exists() }?.let { f ->
+        Properties().apply { f.inputStream().use { load(it) } }
+    }
+if (uploadKey == null) {
+    logger.warn("android/key.properties not found: release builds are signed with the debug key (not for Google Play).")
 }
 
 android {
@@ -41,11 +55,24 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (uploadKey != null) {
+            create("release") {
+                keyAlias = uploadKey.getProperty("keyAlias")
+                keyPassword = uploadKey.getProperty("keyPassword")
+                storeFile = file(uploadKey.getProperty("storeFile"))
+                storePassword = uploadKey.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Google Play: signed with the upload key from android/key.properties. Without that
+            // file (CI test builds, other PCs) the debug key is used: fine for testers, but Play
+            // refuses those uploads, so nothing debug-signed can reach the store by mistake.
+            signingConfig =
+                if (uploadKey != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 }

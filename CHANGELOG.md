@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Google Play release signing**: Android release builds are signed with the upload key named in
+  `android/key.properties` (git-ignored, written by hand on the build PC). Without that file they fall
+  back to the debug key with a Gradle warning. Steps are in `docs/Secrets.md`.
 - **Push notifications for shift requests (Android)**: when a staff phone asks to start a
   shift, the owner's and managers' Android phones get a "Shift request" notification, and an open
   Phone shifts card shows it at once. A phone registers for this when the owner or a manager logs
