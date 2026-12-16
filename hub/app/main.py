@@ -1,6 +1,7 @@
 """Entry point of the Duka POS Hub (FastAPI).
 
 Public (no API key): GET /healthz, GET /privacy, POST /v1/signup (only when HUB_OPEN_SIGNUP=1),
+POST /v1/signup/start and /v1/signup/verify (only when HUB_EMAIL_SIGNUP=1),
 and the payment callbacks Safaricom and NCBA call
 (protected by a long secret in its URL instead). Everything else needs the shop's
 API key in the `X-Api-Key` header.
@@ -22,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import admin_web, billing, push, signup
+from app import admin_web, billing, mailer, push, signup
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -136,6 +137,18 @@ class SignupIn(BaseModel):
     owner_phone: str | None = Field(default=None, max_length=20)
 
 
+class SignupStartIn(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    shop_name: str = Field(min_length=1, max_length=80)
+    owner_name: str | None = Field(default=None, max_length=80)
+    owner_phone: str | None = Field(default=None, max_length=20)
+
+
+class SignupVerifyIn(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    code: str = Field(pattern=r"^\s*\d{6}\s*$")
+
+
 class PushTokenIn(BaseModel):
     user_uuid: str = Field(min_length=36, max_length=36)
     token: str = Field(min_length=1, max_length=4096)
@@ -151,11 +164,13 @@ def create_app(
     settings: Settings | None = None,
     daraja: DarajaClient | None = None,
     push_sender: push.PushSender | None = None,
+    mail: mailer.Mailer | None = None,
 ) -> FastAPI:
     """App factory: tests pass their own Settings and a fake Daraja; production reads env vars."""
     settings = settings or load_settings()
     daraja = daraja or DarajaClient()
     vault = Vault(settings.encryption_key) if settings.encryption_key else None
+    mail = mail or mailer.mailer_from_settings(settings)
     _hide_secrets_in_access_log()
     _show_hub_logs()
 
@@ -315,6 +330,31 @@ def create_app(
             raise HTTPException(503, "Payments are not set up on this Hub")
         try:
             return signup.sign_up(conn, vault, **body.model_dump())
+        except signup.SignupError as e:
+            raise HTTPException(e.status, e.message) from e
+
+    def email_signup_ready() -> tuple[mailer.Mailer, Vault]:
+        if not settings.email_signup:
+            raise HTTPException(403, "Sign-up is closed on this Hub")
+        if mail is None or vault is None:
+            raise HTTPException(503, "Email sign-up is not set up on this Hub")
+        return mail, vault
+
+    @app.post("/v1/signup/start", status_code=202)
+    def signup_start(body: SignupStartIn, conn: Db) -> dict:
+        """Emails the owner a 6-digit code; the shop is made when it comes back."""
+        sender, _ = email_signup_ready()
+        try:
+            return signup.start_email_signup(conn, sender, **body.model_dump())
+        except signup.SignupError as e:
+            raise HTTPException(e.status, e.message) from e
+
+    @app.post("/v1/signup/verify", status_code=201)
+    def signup_verify(body: SignupVerifyIn, conn: Db) -> dict:
+        """Right code: creates the shop, its API key (shown once) and its trial."""
+        _, shop_vault = email_signup_ready()
+        try:
+            return signup.verify_email_signup(conn, shop_vault, email=body.email, code=body.code)
         except signup.SignupError as e:
             raise HTTPException(e.status, e.message) from e
 

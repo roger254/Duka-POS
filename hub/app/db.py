@@ -321,6 +321,27 @@ MIGRATIONS: list[str] = [
     ALTER TABLE shops ADD COLUMN signup_source TEXT NOT NULL DEFAULT 'admin'
         CHECK (signup_source IN ('admin', 'app'));
     """,
+    # v10: sign-up with an email code.
+    """
+    -- One row per code sent. Only the SHA-256 of email + code is kept, never the code.
+    -- The shop details wait here until the code is confirmed (used_at).
+    CREATE TABLE signup_codes (
+        id INTEGER PRIMARY KEY,
+        email TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        shop_name TEXT NOT NULL CHECK (length(shop_name) BETWEEN 1 AND 80),
+        owner_name TEXT,
+        owner_phone TEXT,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        used_at TEXT
+    );
+    CREATE INDEX signup_codes_email ON signup_codes (email, created_at);
+    CREATE INDEX signup_codes_created ON signup_codes (created_at);
+    -- Set when the owner proved the email is theirs (email sign-up).
+    ALTER TABLE shops ADD COLUMN owner_email_verified_at TEXT;
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)
