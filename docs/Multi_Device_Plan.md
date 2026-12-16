@@ -80,14 +80,20 @@ model in v1. `seq` is a per-Hub increasing number, set on every accepted insert 
 **Receipt numbers.** New `sales.receipt_number` = `<prefix>-<n>` (e.g. `PH1-0042`), with `n` counted per
 device. Sales made before linking keep their current number.
 
-**App schema v11** (one migration + upgrade test):
-- `uuid` TEXT on tax_classes, products, product_barcodes, stock_ledger, users, sales, sale_lines,
-  payments, shift_logs. Existing rows are backfilled in the migration with random uuids from
-  SQLite's `randomblob`; a unique index goes on each.
-- `updated_at` + `sync_pending` on master-data tables; `synced_at` (null = not pushed yet) on
-  append-only tables and sales.
+**App schema v11** (one migration + upgrade test). *Revised while building it:* the append-only
+tables refuse every UPDATE, so "pushed" can't be a column on them. What changed is tracked in an
+outbox instead:
+- `uuid` TEXT on tax_classes, products, stock_ledger, users, sales, sale_lines, payments,
+  shift_logs. New rows get one in Dart (`clientDefault(newUuid)`). Existing rows were filled by the
+  migration (SQLite `randomblob`, with the append-only guard lifted for that one statement). Each
+  has a unique index.
+- Barcodes travel inside their product's record and permissions inside their person's record, so
+  they need no uuid (and barcode deletes need no special case).
 - `sales.receipt_number` (nullable).
-- New `sync_state(key, value)` for the pull cursor, the device's receipt prefix and the next receipt counter.
+- `sync_state(key, value)`: `enabled`, `applying`, pull cursor, receipt prefix and counter.
+- `sync_outbox(entity, row_id)`, filled by AFTER INSERT/UPDATE/DELETE triggers only while
+  `enabled` exists and `applying` doesn't (no outbox on a till that never links, no echo of pulled
+  rows). The first sync pushes every row once, then only the outbox.
 
 **Hub schema v3:** `sync_records` and `devices.self_registered`.
 

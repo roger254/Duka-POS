@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Getting ready to sync** (database schema v11; nothing to see on screen yet):
+  - Every product, sale, sale line, payment, stock movement, person, VAT rate and shift log gets a
+    unique ID that will be the same on every linked device. Existing data gets its IDs during the
+    upgrade.
+  - Sales can hold a receipt number with the device's prefix (e.g. `PH1-0042`); used once syncing starts.
+  - Once a device is linked and syncing is switched on, the database itself notes every change that
+    still has to go to the Hub (`sync_outbox`). Unlinked tills note nothing.
+  - Hub: `POST /v1/devices/self`, `POST /v1/sync/push`, `GET /v1/sync/pull` (Hub schema v3).
 - **Link devices to a shop** (no app schema change; Hub schema v2):
   - **Staff → person → Link a device** makes a one-time 6-digit code and QR code on the Hub for a phone or
     till, valid for 15 minutes, with a countdown and *New code* when it expires. Needs the Hub set up.
