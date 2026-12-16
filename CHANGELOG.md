@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Subscriptions on the Hub (step 1 of `docs/Subscription_Plan.md`)**: plans (monthly/yearly,
+  prices set later), billing settings (trial 30 days, grace 7 days, trial device limit), each shop's
+  subscription (trial / active / grace / expired / suspended) and an append-only payment ledger
+  where a repeated payment notice never extends twice. `GET /v1/licence` (till) and
+  `GET /v1/device/licence` (linked device) return the status signed with Ed25519 so the app can
+  check it offline. Admin: `new-licence-key`, `subscription`, `extend --days`, `suspend`, `resume`.
+  Hub database v7; existing shops start a 30-day trial.
 - **NCBA payment notifications (Hub)**: NCBA can push every payment on a shop's till/paybill to
   `/v1/payments/ncba/<secret>`. The Hub checks the URL secret, Username, Password and NCBA's Hash,
   stores each payment once (amount in cents) in `received_payments`, and answers `ResultCode` "0"

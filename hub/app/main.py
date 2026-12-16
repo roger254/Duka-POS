@@ -20,7 +20,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import push
+from app import billing, push
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -277,6 +277,27 @@ def create_app(
     @app.get("/v1/device/me")
     def device_me(device: CurrentDevice) -> dict:
         return device
+
+    signer = (
+        billing.LicenceSigner(settings.licence_signing_key)
+        if settings.licence_signing_key
+        else None
+    )
+
+    def licence_for(conn: sqlite3.Connection, shop: int) -> dict:
+        if signer is None:
+            raise HTTPException(503, "Licences are not set up on this Hub")
+        state = billing.status(conn, shop)
+        return state | {"token": signer.sign(state)}
+
+    @app.get("/v1/licence")
+    def till_licence(conn: Db, shop: ShopId) -> dict:
+        """The shop's subscription status, signed so the app can check it offline."""
+        return licence_for(conn, shop)
+
+    @app.get("/v1/device/licence")
+    def device_licence(conn: Db, device: CurrentDevice) -> dict:
+        return licence_for(conn, device["shop_id"])
 
     @app.post("/v1/devices/self", status_code=201)
     def register_self(body: SelfRegisterIn, conn: Db, shop: ShopId) -> dict:
