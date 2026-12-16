@@ -2,16 +2,21 @@
 
 A phone sends its device token and the person who logged in on it. The owner (or a manager)
 approves, declines or later revokes it from the main till, which holds the shop API key:
-phones never get that key, so a phone can't approve itself. An approved shift lasts until the
-shop's closing time (synced shop settings `close_time`, "HH:MM", Kenya time), or midnight when
-none is set or it has passed. Every answer carries the Hub's clock (`server_time`) so a phone
-can tell when its pass runs out even if its own clock is wrong.
+phones never get that key, so a phone can't approve itself. From Phase 5 an approver can also
+decide on their own linked phone, but only with their PIN, checked here.
+
+An approved shift lasts until the shop's closing time (synced shop settings `close_time`,
+"HH:MM", Kenya time), or midnight when none is set or it has passed. Every answer carries the
+Hub's clock (`server_time`) so a phone can tell when its pass runs out even if its own clock
+is wrong.
 """
 
 import json
 import re
 import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
+
+import bcrypt
 
 from app.sync import SHOP_SETTINGS_UUID
 
@@ -22,6 +27,10 @@ PENDING_TTL = timedelta(hours=1)
 # Who may approve: the owner, or anyone allowed to manage staff (the app's manager role).
 APPROVER_PERMISSION = "manageUsers"
 SELL_PERMISSION = "sell"
+# Deciding from a phone needs the approver's PIN. Wrong PINs are capped per device and
+# per person, so a 4-digit PIN can't be guessed through the Hub.
+PIN_ATTEMPT_WINDOW = timedelta(minutes=15)
+MAX_WRONG_PINS = 5
 
 _HHMM = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
@@ -57,6 +66,8 @@ class Shifts:
     def __init__(self, conn: sqlite3.Connection, now: datetime | None = None):
         self._conn = conn
         self._now = now or datetime.now(UTC)
+        # Set by request(): True when it made a new request (so approvers get one push).
+        self.created = False
 
     # ------------------------------------------------------------------ lookups
 
@@ -144,6 +155,7 @@ class Shifts:
         except Exception:
             self._conn.execute("ROLLBACK")
             raise
+        self.created = True
         return self._view(self._row(shop_id, cur.lastrowid))
 
     def get_for_device(self, device: dict, request_id: int) -> dict:
@@ -201,3 +213,45 @@ class Shifts:
             self._conn.execute("ROLLBACK")
             raise
         return self._view(self._row(shop_id, request_id))
+
+    # ------------------------------------------------------------------ approver's phone (PIN)
+
+    def decide_on_device(
+        self, device: dict, request_id: int, decision: str, approver_uuid: str, pin: str
+    ) -> dict:
+        """The owner or a manager decides from their own linked phone.
+
+        A device token alone is not enough: the Hub checks the approver's PIN against the
+        bcrypt hash synced from the main till, and caps wrong PINs per device and per person.
+        """
+        shop_id = device["shop_id"]
+        self._check_pin_attempts(device["id"], approver_uuid)
+        approver = self._person(shop_id, approver_uuid)
+        stored = approver.get("pin_hash")
+        if not isinstance(stored, str) or not _pin_matches(pin, stored):
+            self._conn.execute(
+                "INSERT INTO pin_attempts (device_id, user_uuid, attempted_at) VALUES (?, ?, ?)",
+                (device["id"], approver_uuid, _iso(self._now)),
+            )
+            raise ShiftError(403, "Wrong PIN.")
+        return self.decide(shop_id, request_id, decision, approver_uuid)
+
+    def _check_pin_attempts(self, device_id: int, user_uuid: str) -> None:
+        since = _iso(self._now - PIN_ATTEMPT_WINDOW)
+        self._conn.execute("DELETE FROM pin_attempts WHERE attempted_at < ?", (since,))
+        by_device, by_person = self._conn.execute(
+            """
+            SELECT COALESCE(SUM(device_id = ?), 0), COALESCE(SUM(user_uuid = ?), 0)
+            FROM pin_attempts WHERE attempted_at >= ?
+            """,
+            (device_id, user_uuid, since),
+        ).fetchone()
+        if by_device >= MAX_WRONG_PINS or by_person >= MAX_WRONG_PINS:
+            raise ShiftError(429, "Too many wrong PINs. Wait 15 minutes and try again.")
+
+
+def _pin_matches(pin: str, stored: str) -> bool:
+    try:
+        return bcrypt.checkpw(pin.encode(), stored.encode())
+    except ValueError:  # not a bcrypt hash
+        return False

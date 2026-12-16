@@ -150,6 +150,29 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX shift_requests_shop_idx ON shift_requests (shop_id, status);
     """,
+    # v5 (multi-device Phase 5): push tokens, and wrong PINs when deciding from a phone.
+    """
+    -- One push token per device, for the person logged in on it. Sending to it needs the
+    -- push provider's own credentials, so the token alone is not a secret worth hashing.
+    CREATE TABLE push_tokens (
+        device_id INTEGER PRIMARY KEY REFERENCES devices (id) ON DELETE CASCADE,
+        shop_id INTEGER NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+        user_uuid TEXT NOT NULL,
+        token TEXT NOT NULL CHECK (length(token) BETWEEN 1 AND 4096),
+        platform TEXT NOT NULL CHECK (platform IN ('android', 'ios', 'windows', 'web')),
+        updated_at TEXT NOT NULL
+    );
+    CREATE INDEX push_tokens_shop_idx ON push_tokens (shop_id);
+
+    -- Wrong PINs typed on a phone to approve a shift, for rate limiting guesses.
+    CREATE TABLE pin_attempts (
+        id INTEGER PRIMARY KEY,
+        device_id INTEGER NOT NULL,
+        user_uuid TEXT NOT NULL,
+        attempted_at TEXT NOT NULL
+    );
+    CREATE INDEX pin_attempts_time_idx ON pin_attempts (attempted_at);
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

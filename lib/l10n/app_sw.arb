@@ -158,6 +158,7 @@
   "phoneShiftsAsked": "aliomba saa {time}",
   "phoneShiftsRunning": "anauza hadi {time}",
   "phoneShiftsRevokeConfirm": "Maliza zamu ya {name} kwenye {device}? Simu itaacha kuuza mara moja.",
+  "phoneShiftsYourPin": "PIN yako",
   "phoneShiftsNotSynced": "Akaunti yako bado haiko kwenye Hub. Subiri usawazishaji ujao, kisha ujaribu tena.",
   "linkedUnlinkConfirm": "Tenganisha kifaa hiki? Ili kujiunga tena utahitaji msimbo mpya kutoka kwa mwenye duka au meneja.",
   "staffLinkDevice": "Unganisha kifaa",

@@ -1,3 +1,4 @@
+import 'package:duka_pos/src/hub/device_link.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
 import 'package:duka_pos/src/shifts/phone_shifts_card.dart';
 import 'package:flutter/material.dart';
@@ -89,6 +90,41 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('No one is waiting and no phone shift is running.'), findsOneWidget);
+    await closeApp(tester, db);
+  });
+
+  testWidgets('the owner approves on their own linked phone with their PIN', (tester) async {
+    const ownerPhone = DeviceLink(
+      hubUrl: 'https://hub.example.test',
+      deviceToken: 't',
+      deviceId: 9,
+      deviceName: "Amina's phone",
+      deviceType: 'phone',
+      receiptPrefix: 'PH2',
+      shopName: 'Test Duka',
+      staffName: 'Amina',
+    );
+    final db = memoryDb();
+    final ids = (await tester.runAsync(() => seedShop(db)))!;
+    final client = clientWithShifts()..liveShifts.removeLast();
+    await pumpApp(tester, db, hubClient: client, linkStore: InMemoryDeviceLinkStore(ownerPhone));
+    await loginAs(tester, ids.ownerId, '2580');
+    await tapKey(tester, 'tile-dashboard');
+    expect(find.byKey(const Key('phone-shift-5')), findsOneWidget);
+
+    // A wrong PIN: the Hub refuses and nothing changes.
+    await tapKey(tester, 'phone-shift-approve-5');
+    await tester.enterText(find.byKey(const Key('phone-shift-pin')), '1111');
+    await tapKey(tester, 'phone-shift-pin-ok');
+    expect(find.text('Wrong PIN.'), findsOneWidget);
+    expect(client.shiftDecisions, isEmpty);
+
+    await tapKey(tester, 'phone-shift-approve-5');
+    await tester.enterText(find.byKey(const Key('phone-shift-pin')), '2580');
+    await tapKey(tester, 'phone-shift-pin-ok');
+    expect(client.shiftPins, ['1111', '2580']);
+    expect(client.shiftDecisions.single.$2, 'approve');
+    expect(find.byKey(const Key('phone-shift-revoke-5')), findsOneWidget);
     await closeApp(tester, db);
   });
 

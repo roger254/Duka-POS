@@ -6,3 +6,5 @@ fastapi==0.168.0
 uvicorn==0.56.0
 httpx==0.29.0
 cryptography==51.0.1
+# Checks an approver's PIN (bcrypt hash synced from the till). Checked 2026-12-16.
+bcrypt==5.1.0
