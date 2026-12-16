@@ -116,6 +116,8 @@ class SyncApplier {
       receiptFooter: Value(p['receipt_footer'] as String?),
       showIntro: Value(p['show_intro'] as bool? ?? true),
       dashboardLayout: Value(p['dashboard_layout'] as String?),
+      openTime: Value(p['open_time'] as String?),
+      closeTime: Value(p['close_time'] as String?),
     );
     await _db.into(_db.shopSettingsTable).insertOnConflictUpdate(c);
   }

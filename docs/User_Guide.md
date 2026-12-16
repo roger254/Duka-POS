@@ -134,6 +134,10 @@ Open **Shop settings** to change the shop name, theme colour or logo, then tap *
 **Receipt details** (all optional) are printed at the top and bottom of every receipt: **phone**, **location**,
 **KRA PIN** (looks like P051234567X), and a **message** for the bottom (e.g. *Karibu tena*).
 
+**Opening hours** (optional): when the shop opens and closes, in 24-hour time (e.g. **08:00** and **19:00**).
+Once phones are used for selling, a shift you approve for a phone ends at closing time (at midnight if no
+closing time is set).
+
 ---
 
 ## 6. Barcode scanner

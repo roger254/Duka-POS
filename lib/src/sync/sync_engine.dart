@@ -245,6 +245,9 @@ class SyncEngine {
             'receipt_footer': s.receiptFooter,
             'show_intro': s.showIntro,
             'dashboard_layout': s.dashboardLayout,
+            // The Hub ends approved phone shifts at close_time.
+            'open_time': s.openTime,
+            'close_time': s.closeTime,
           }),
         };
       case 'tax_classes':
