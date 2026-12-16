@@ -23,6 +23,7 @@ from app.db import connect, migrate
 from app.devices import DeviceError, Devices
 from app.keys import Vault, token_hash
 from app.payments import CALLBACK_PATH, PaymentError, Payments
+from app.shifts import ShiftError, Shifts
 from app.sync import MAX_PULL, Sync, SyncError
 
 _SECRET_IN_PATH = re.compile(re.escape(CALLBACK_PATH) + r"/[^/?\s\"]+")
@@ -71,6 +72,15 @@ class RedeemInviteIn(BaseModel):
 
 class SelfRegisterIn(BaseModel):
     device_name: str = Field(min_length=1, max_length=60)
+
+
+class ShiftRequestIn(BaseModel):
+    user_uuid: str = Field(min_length=36, max_length=36)
+
+
+class ShiftDecisionIn(BaseModel):
+    decision: str = Field(pattern="^(approve|decline|revoke)$")
+    approver_uuid: str = Field(min_length=36, max_length=36)
 
 
 class SyncPushIn(BaseModel):
@@ -130,6 +140,10 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
 
     @app.exception_handler(SyncError)
     def sync_error(_: Request, e: SyncError) -> JSONResponse:
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+    @app.exception_handler(ShiftError)
+    def shift_error(_: Request, e: ShiftError) -> JSONResponse:
         return JSONResponse({"detail": e.message}, status_code=e.status)
 
     def current_device(conn: Db, x_device_token: Annotated[str | None, Header()] = None) -> dict:
@@ -206,6 +220,24 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
     @app.get("/v1/sync/pull")
     def sync_pull(conn: Db, device: CurrentDevice, since: int = 0, limit: int = MAX_PULL) -> dict:
         return Sync(conn).pull(device["shop_id"], since, limit)
+
+    # Phone shifts: the phone asks and checks with its device token. Deciding needs the
+    # shop API key, which only the main till has, so a phone can never approve itself.
+    @app.post("/v1/shifts", status_code=201)
+    def shift_request(body: ShiftRequestIn, conn: Db, device: CurrentDevice) -> dict:
+        return Shifts(conn).request(device, body.user_uuid)
+
+    @app.get("/v1/shifts/{request_id}")
+    def shift_status(request_id: int, conn: Db, device: CurrentDevice) -> dict:
+        return Shifts(conn).get_for_device(device, request_id)
+
+    @app.get("/v1/shift-requests")
+    def shift_list(conn: Db, shop: ShopId) -> dict:
+        return {"requests": Shifts(conn).live(shop)}
+
+    @app.post("/v1/shift-requests/{request_id}/decide")
+    def shift_decide(request_id: int, body: ShiftDecisionIn, conn: Db, shop: ShopId) -> dict:
+        return Shifts(conn).decide(shop, request_id, body.decision, body.approver_uuid)
 
     @app.post(CALLBACK_PATH + "/{secret}")
     async def callback(secret: str, request: Request) -> dict:
