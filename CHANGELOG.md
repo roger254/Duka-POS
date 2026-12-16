@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Connect with email (app)**: in Shop settings, an owner whose shop has no Hub key taps
+  *Connect with email*, enters their email and the 6-digit code it receives. The Hub creates the
+  shop's account, key and trial, and the key is saved by itself. English and Swahili.
 - **Automatic Hub set-up (testing)**: once the owner is logged in, a new shop signs itself up
   on the default Hub (`https://dukapos-hub.duckdns.org`, change with
   `--dart-define=DUKA_HUB_URL=...`) and saves its API key; if offline it tries again at the next
@@ -219,6 +222,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - Phase 2a: checkout and cash sales
 
 ### Added
+- **Connect with email (app)**: in Shop settings, an owner whose shop has no Hub key taps
+  *Connect with email*, enters their email and the 6-digit code it receives. The Hub creates the
+  shop's account, key and trial, and the key is saved by itself. English and Swahili.
 - Database schema v3: `sales`, `sale_lines`, `payments`. Sale lines and payments are append-only (triggers refuse
   UPDATE/DELETE); a mistake is fixed by cancelling the sale. Existing v1/v2 databases upgrade automatically.
 - **Sell** screen: scan or search to add items (scanning the same item again adds 1), tap a line to change the
@@ -272,6 +278,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [0.2.0] - 2026-12-14 - Phase 1 (tester build `test-v0.2.0-b1`)
 
 ### Added
+- **Connect with email (app)**: in Shop settings, an owner whose shop has no Hub key taps
+  *Connect with email*, enters their email and the 6-digit code it receives. The Hub creates the
+  shop's account, key and trial, and the key is saved by itself. English and Swahili.
 - `Money` (integer cents) and `Quantity` (thousandths) types with exact parsing/formatting.
 - Drift database v1: tax classes (default B = VAT 16 %), products, barcodes, append-only stock ledger
   (UPDATE/DELETE refused by triggers), users, per-user permissions, shop settings.
@@ -310,6 +319,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [0.1.0-alpha] - Phase 0
 
 ### Added
+- **Connect with email (app)**: in Shop settings, an owner whose shop has no Hub key taps
+  *Connect with email*, enters their email and the 6-digit code it receives. The Hub creates the
+  shop's account, key and trial, and the key is saved by itself. English and Swahili.
 - Repository layout, `.gitignore` covering secrets, Flutter, Android, iOS and Python.
 - Hub stub (`hub/`): FastAPI app factory with public `GET /healthz`, pytest tests, ruff lint,
   Dockerfile (Python 3.12, non-root user), docker-compose with Caddy for HTTPS.

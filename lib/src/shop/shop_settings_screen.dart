@@ -7,6 +7,7 @@ import '../auth/session.dart';
 import '../dev/demo_data_button.dart';
 import '../hub/auto_signup.dart';
 import '../hub/devices_card.dart';
+import '../hub/email_signup_screen.dart';
 import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
 import '../shifts/phone_shifts_card.dart';
@@ -56,6 +57,19 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// No key yet: the Hub emails the owner a code and creates the shop's account.
+  Future<void> _connectWithEmail() async {
+    final url = _hubUrl.text.trim().isEmpty ? kDefaultHubUrl : _hubUrl.text.trim();
+    final config = await Navigator.of(context)
+        .push<HubConfig>(MaterialPageRoute(builder: (_) => EmailSignUpScreen(hubUrl: url)));
+    if (config == null || !mounted) return;
+    // Already saved; show it here too, so Save keeps it.
+    setState(() {
+      _hubUrl.text = config.url;
+      _hubApiKey.text = config.apiKey;
+    });
   }
 
   Future<void> _testHub() async {
@@ -283,6 +297,18 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                   title: l10n.hubSectionLabel,
                   hint: l10n.hubSectionHint,
                   children: [
+                    if (ref.watch(hubConfigProvider).value == null) ...[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton.tonalIcon(
+                          key: const Key('settings-hub-email'),
+                          onPressed: _connectWithEmail,
+                          icon: const Icon(Icons.mark_email_read_outlined),
+                          label: Text(l10n.hubEmailConnect),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextField(
                       key: const Key('settings-hub-url'),
                       controller: _hubUrl,
