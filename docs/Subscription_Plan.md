@@ -39,7 +39,13 @@ admin dashboard before launch.
 ## Build order
 1. **Hub: subscriptions + licences** (this PR): plans, billing settings, subscriptions, payment
    ledger, signed licences, admin CLI to view/extend. Existing shops get a trial on upgrade.
-2. **Hub: self-service shop sign-up** + trial start (needs a decision on email vs SMS codes).
+2. **Hub: self-service shop sign-up** + trial start. Built:
+   - Open sign-up for testing: `POST /v1/signup`, on with `HUB_OPEN_SIGNUP=1`. The app uses it automatically.
+   - Email-code sign-up for launch: `POST /v1/signup/start` emails a 6-digit code, then
+     `POST /v1/signup/verify` creates the shop. On with `HUB_EMAIL_SIGNUP=1` and an email backend.
+   - Limits: each code lasts 15 minutes and allows 5 wrong tries. At most 3 codes per email
+     and 60 codes in total per hour. Only a hash of each code is stored.
+   - App screen for email sign-up: next.
 3. **App: licence check**, reminders/banners, grace, read-only mode, "Add a till computer".
 4. **Admin dashboard v1** (HTMX + Tailwind; **4a built**: login + TOTP, overview, shops, shop page
    with extend/suspend/resume, audit. **4b next**: payments, logs, plans/prices/trial settings): overview, shops, subscriptions, payments, devices,
@@ -57,3 +63,6 @@ admin dashboard before launch.
   VERIFY AGAINST OFFICIAL DOCS: KRA VAT on digital services, eTIMS.
 - Terms of service and refund policy; ODPC registration (you hold many shops' data).
 - Card payments: a provider (e.g. Pesapal, Flutterwave, Paystack); fees to check.
+- Email sending for sign-up codes: an SMTP provider (`HUB_EMAIL_BACKEND=smtp` + `HUB_SMTP_*`).
+  Free tiers have daily limits. VERIFY AGAINST OFFICIAL DOCS: the chosen provider's SMTP
+  settings and sending limits. Owner emails are personal data, so mention them in the privacy policy.
