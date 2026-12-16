@@ -9,6 +9,7 @@ import '../core/errors.dart';
 import '../hub/device_link.dart';
 import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
+import '../push/push_client.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 
@@ -137,6 +138,10 @@ class _PhoneShiftsCardState extends ConsumerState<PhoneShiftsCard> {
       return const SizedBox.shrink();
     }
     if (_loadedFor != source) _start(source);
+    // A push about a new request: show it now instead of at the next 15 s check.
+    ref.listen(pushMessagesProvider, (_, next) {
+      if (next.value?['kind'] == 'shift_request') _load(source);
+    });
     final shifts = _shifts;
     if (widget.hideWhenEmpty && (shifts == null || shifts.isEmpty)) return const SizedBox.shrink();
 

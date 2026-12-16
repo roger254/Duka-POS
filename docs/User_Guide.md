@@ -123,7 +123,12 @@ shows for the owner or someone allowed to manage staff, once the Hub is set up.
 
 Away from the till? Log in on **your own linked phone** as the owner or a manager: the same **Phone shifts**
 card is on its Dashboard. Each Approve, Decline or End shift asks for **your PIN**. After 5 wrong PINs, wait
-15 minutes. (Push notifications for new requests come later.)
+15 minutes.
+
+**Notifications (Android):** the first time the owner or a manager logs in on their Android phone, it asks to
+allow notifications — say **Allow**. From then on a **Shift request** notification arrives whenever a staff phone
+asks to start a shift, even while your phone is locked. Tap it, log in, and open the **Dashboard** to Approve or
+Decline. If a cashier logs in on that phone, it stops getting these notifications until you log in again.
 
 To stop a lost or old device: **Shop settings → Linked devices → Revoke**.
 

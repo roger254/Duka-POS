@@ -13,6 +13,7 @@ import 'home/home_screen.dart';
 import 'hub/device_link.dart';
 import 'hub/join_shop_screen.dart';
 import 'intro/intro_screen.dart';
+import 'push/push_client.dart';
 import 'sales/sell_screen.dart';
 import 'shop/branding_widgets.dart';
 import 'shop/setup_wizard.dart';
@@ -68,6 +69,8 @@ class AppGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Linked devices sync in the background (pull the shop's changes, push their own).
     ref.watch(autoSyncProvider);
+    // The owner's or a manager's phone registers for shift-request pushes (Android).
+    ref.watch(pushRegistrationProvider);
     // When someone locks the till, drop any screens opened on top of home
     // (e.g. Staff) so the next person starts from a clean home screen.
     ref.listen(sessionProvider, (previous, next) {

@@ -153,6 +153,17 @@ abstract interface class HubClient {
     required String approverUuid,
     required String pin,
   });
+
+  /// This device's push token, for the person logged in on it (the Hub only tells approvers).
+  Future<void> setPushToken(
+    DeviceLink link, {
+    required String userUuid,
+    required String token,
+    required String platform,
+  });
+
+  /// Stop push notifications to this device.
+  Future<void> clearPushToken(DeviceLink link);
 }
 
 class DioHubClient implements HubClient {
@@ -352,6 +363,28 @@ class DioHubClient implements HubClient {
     await _dio.post<Map<String, dynamic>>(
       '${link.hubUrl}/v1/device/shift-requests/$id/decide',
       data: {'decision': decision, 'approver_uuid': approverUuid, 'pin': pin},
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<void> setPushToken(
+    DeviceLink link, {
+    required String userUuid,
+    required String token,
+    required String platform,
+  }) => _call(() async {
+    await _dio.put<void>(
+      '${link.hubUrl}/v1/device/me/push-token',
+      data: {'user_uuid': userUuid, 'token': token, 'platform': platform},
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<void> clearPushToken(DeviceLink link) => _call(() async {
+    await _dio.delete<void>(
+      '${link.hubUrl}/v1/device/me/push-token',
       options: Options(headers: {'X-Device-Token': link.deviceToken}),
     );
   }, unauthorized: deviceRevokedMessage);

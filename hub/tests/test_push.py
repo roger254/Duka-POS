@@ -1,8 +1,15 @@
 """Phase 5 without Firebase: push tokens, who gets told, and deciding on a phone with a PIN."""
 
-import bcrypt
-import pytest
+import base64
+import json
 
+import bcrypt
+import httpx
+import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+from app import push as push_module
 from app import shifts as shifts_module
 from app.db import connect, migrate
 from tests.test_shifts import CASHIER, MANAGER, OWNER, STOREKEEPER, ask, status
@@ -21,8 +28,9 @@ class Recorder:
     def __init__(self):
         self.sent: list[tuple[str, dict]] = []
 
-    def send(self, token: str, data: dict[str, str]) -> None:
+    def send(self, token: str, data: dict[str, str]) -> bool:
         self.sent.append((token, data))
+        return token != "dead"
 
 
 @pytest.fixture
@@ -199,3 +207,79 @@ def test_wrong_pins_are_capped(shop, monkeypatch):
     assert decide_on_phone(shop, req["id"], "approve").status_code == 429
     # Another device guessing the same person's PIN is capped too.
     assert decide_on_phone(shop, req["id"], "approve", device="till").status_code == 429
+
+
+# ---------------------------------------------------------------- FCM sender (no network)
+
+
+def _service_account() -> tuple[dict, rsa.RSAPrivateKey]:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode()
+    return {"client_email": "hub@duka-test.iam.gserviceaccount.com", "private_key": pem}, key
+
+
+def test_fcm_sender_gets_a_token_once_and_sends_v1_messages():
+    account, key = _service_account()
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.url == push_module.GOOGLE_TOKEN_URL:
+            form = dict(x.split("=", 1) for x in request.content.decode().split("&"))
+            assert form["grant_type"] == "urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
+            header, claims, signature = form["assertion"].split(".")
+            pad = lambda s: s + "=" * (-len(s) % 4)  # noqa: E731
+            body = json.loads(base64.urlsafe_b64decode(pad(claims)))
+            assert body["iss"] == account["client_email"]
+            assert body["scope"] == push_module.FCM_SCOPE
+            assert body["exp"] - body["iat"] == 3600
+            key.public_key().verify(
+                base64.urlsafe_b64decode(pad(signature)),
+                f"{header}.{claims}".encode(),
+                padding.PKCS1v15(),
+                hashes.SHA256(),
+            )
+            return httpx.Response(200, json={"access_token": "at-1", "expires_in": 3600})
+        assert request.headers["Authorization"] == "Bearer at-1"
+        assert str(request.url).endswith("/v1/projects/duka-test/messages:send")
+        msg = json.loads(request.content)["message"]
+        if msg["token"] == "gone":
+            return httpx.Response(404, json={"error": {"status": "NOT_FOUND"}})
+        assert msg["data"]["kind"] == "shift_request"
+        assert msg["notification"]["title"] == "Shift request"
+        assert msg["android"] == {"priority": "high"}
+        return httpx.Response(200, json={"name": "projects/duka-test/messages/1"})
+
+    sender = push_module.FcmPushSender(
+        "duka-test", account, http=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    data = {"kind": "shift_request", "request_id": "1", "user_name": "Brian", "device_name": "P"}
+    assert sender.send("tok-a", data) is True
+    assert sender.send("tok-b", data) is True
+    assert sender.send("gone", data) is False
+    assert sum(1 for c in calls if c.url == push_module.GOOGLE_TOKEN_URL) == 1, "token reused"
+
+
+def test_dead_tokens_are_deleted_after_sending(shop):
+    set_token(shop, "owner_phone", OWNER, "dead")
+    set_token(shop, "till", MANAGER, "alive", platform="windows")
+    ask(shop)
+    left = [r[0] for r in shop["conn"].execute("SELECT token FROM push_tokens ORDER BY token")]
+    assert left == ["alive"]
+
+
+def test_sender_from_settings_falls_back_to_logging(tmp_path):
+    assert isinstance(push_module.sender_from_settings("", ""), push_module.LogPushSender)
+    missing = str(tmp_path / "nope.json")
+    assert isinstance(push_module.sender_from_settings("p", missing), push_module.LogPushSender)
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json", encoding="utf-8")
+    assert isinstance(push_module.sender_from_settings("p", str(broken)), push_module.LogPushSender)
+    account, _ = _service_account()
+    good = tmp_path / "firebase-service-account.json"
+    good.write_text(json.dumps(account), encoding="utf-8")
+    assert isinstance(push_module.sender_from_settings("p", str(good)), push_module.FcmPushSender)

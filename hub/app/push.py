@@ -3,17 +3,25 @@
 Devices register a push token for the person logged in on them. When a phone asks to start a
 shift, the Hub tells every approver (owner, or someone with manageUsers) on another device.
 
-Sending goes through a PushSender. Until a Firebase project exists the Hub uses LogPushSender,
-which only logs that a push would have gone out (never the token). An FCM sender plugs in later
-without touching the callers.
+Sending goes through a PushSender: FcmPushSender when FCM_PROJECT_ID and
+FCM_SERVICE_ACCOUNT_FILE are set, otherwise LogPushSender, which only logs that a push would
+have gone out. Tokens and keys are never logged.
 """
 
+import base64
 import json
 import logging
 import sqlite3
+import threading
+import time
 from datetime import UTC, datetime
 from typing import Protocol
 
+import httpx
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+
+from app.db import connect
 from app.shifts import APPROVER_PERMISSION
 
 log = logging.getLogger("duka_hub.push")
@@ -29,14 +37,124 @@ class PushError(Exception):
 
 
 class PushSender(Protocol):
-    def send(self, token: str, data: dict[str, str]) -> None: ...
+    def send(self, token: str, data: dict[str, str]) -> bool:
+        """Sends one push. Returns False when the token is dead (the app was removed)."""
+        ...
 
 
 class LogPushSender:
     """No push provider yet: write a log line instead of sending."""
 
-    def send(self, token: str, data: dict[str, str]) -> None:
+    def send(self, token: str, data: dict[str, str]) -> bool:
         log.info("push not sent (no provider configured): kind=%s", data.get("kind"))
+        return True
+
+
+# Firebase Cloud Messaging HTTP v1 (checked against the Firebase docs on 2026-12-16).
+FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105 - a URL, not a secret
+
+
+def _b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+class FcmPushSender:
+    """Sends with a Firebase service account: signs a short JWT (RS256), swaps it for an
+    access token (reused until shortly before it expires), then calls messages:send."""
+
+    def __init__(self, project_id: str, service_account: dict, http: httpx.Client | None = None):
+        self._project = project_id
+        self._email = service_account["client_email"]
+        self._key = serialization.load_pem_private_key(
+            service_account["private_key"].encode(), password=None
+        )
+        self._http = http or httpx.Client(timeout=10)
+        self._token = ""
+        self._token_until = 0.0
+        self._lock = threading.Lock()
+
+    @classmethod
+    def from_file(cls, project_id: str, path: str) -> "FcmPushSender":
+        with open(path, encoding="utf-8") as f:
+            return cls(project_id, json.load(f))
+
+    def _access_token(self) -> str:
+        with self._lock:
+            now = time.time()
+            if self._token and now < self._token_until:
+                return self._token
+            header = _b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
+            claims = _b64(
+                json.dumps(
+                    {
+                        "iss": self._email,
+                        "scope": FCM_SCOPE,
+                        "aud": GOOGLE_TOKEN_URL,
+                        "iat": int(now),
+                        "exp": int(now) + 3600,
+                    }
+                ).encode()
+            )
+            signing_input = f"{header}.{claims}".encode()
+            signature = self._key.sign(signing_input, padding.PKCS1v15(), hashes.SHA256())
+            r = self._http.post(
+                GOOGLE_TOKEN_URL,
+                data={
+                    "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                    "assertion": f"{header}.{claims}.{_b64(signature)}",
+                },
+            )
+            r.raise_for_status()
+            body = r.json()
+            self._token = body["access_token"]
+            # Renew 5 minutes early so a token never expires mid-send.
+            self._token_until = now + int(body.get("expires_in", 3600)) - 300
+            return self._token
+
+    def send(self, token: str, data: dict[str, str]) -> bool:
+        message = {
+            "token": token,
+            "data": data,
+            "android": {"priority": "high"},
+        }
+        title, body = _notification_text(data)
+        if title:
+            message["notification"] = {"title": title, "body": body}
+        r = self._http.post(
+            f"https://fcm.googleapis.com/v1/projects/{self._project}/messages:send",
+            json={"message": message},
+            headers={"Authorization": f"Bearer {self._access_token()}"},
+        )
+        if r.status_code == 404 or (r.status_code == 400 and "registration" in r.text.lower()):
+            return False  # UNREGISTERED, or a malformed token: forget it
+        r.raise_for_status()
+        return True
+
+
+def _notification_text(data: dict[str, str]) -> tuple[str, str]:
+    """What the phone shows in its notification shade. English: the shade can't follow each
+    person's app language, and the card in the app (en/sw) has the details."""
+    if data.get("kind") == "shift_request":
+        return (
+            "Shift request",
+            f"{data.get('user_name', '')} wants to start selling on {data.get('device_name', '')}.",
+        )
+    return "", ""
+
+
+def sender_from_settings(project_id: str, service_account_file: str) -> PushSender:
+    """FCM when a project id and a readable key file are set, else log only (never crashes
+    the Hub over a missing or broken key)."""
+    if not (project_id and service_account_file):
+        return LogPushSender()
+    try:
+        sender = FcmPushSender.from_file(project_id, service_account_file)
+    except (OSError, ValueError, KeyError) as e:
+        log.error("push disabled: could not load the Firebase key file (%s)", type(e).__name__)
+        return LogPushSender()
+    log.info("push: Firebase Cloud Messaging on for project %s", project_id)
+    return sender
 
 
 def _now() -> str:
@@ -105,10 +223,23 @@ def shift_request_message(view: dict) -> dict[str, str]:
     }
 
 
-def send_all(sender: PushSender, tokens: list[str], data: dict[str, str]) -> None:
-    """Runs after the response: a failed push must never fail the shift request."""
+def send_all(
+    sender: PushSender, tokens: list[str], data: dict[str, str], db_path: str | None = None
+) -> None:
+    """Runs after the response: a failed push must never fail the shift request.
+
+    Dead tokens (app uninstalled) are deleted, using a fresh connection to [db_path].
+    """
+    dead = []
     for token in tokens:
         try:
-            sender.send(token, data)
+            if not sender.send(token, data):
+                dead.append(token)
         except Exception:  # noqa: BLE001 - one bad token must not stop the rest
-            log.exception("push failed: kind=%s", data.get("kind"))
+            log.warning("push failed: kind=%s", data.get("kind"), exc_info=False)
+    if dead and db_path:
+        conn = connect(db_path)
+        try:
+            conn.executemany("DELETE FROM push_tokens WHERE token = ?", [(t,) for t in dead])
+        finally:
+            conn.close()
