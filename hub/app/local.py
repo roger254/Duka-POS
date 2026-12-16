@@ -51,6 +51,13 @@ def load_env(env_file: Path = ENV_FILE) -> list[str]:
     db_path = os.environ.get("HUB_DB_PATH", "")
     if not db_path or db_path.startswith("/data/"):
         os.environ["HUB_DB_PATH"] = str(HUB_DIR / ".local" / "hub.sqlite3")
+    # A relative key path (e.g. .local/firebase-service-account.json) is relative to hub/.
+    # The Docker path /run/secrets/... doesn't exist on a PC: treat it as "no key".
+    fcm_file = os.environ.get("FCM_SERVICE_ACCOUNT_FILE", "")
+    if fcm_file.startswith("/run/secrets/"):
+        os.environ["FCM_SERVICE_ACCOUNT_FILE"] = ""
+    elif fcm_file and not Path(fcm_file).is_absolute():
+        os.environ["FCM_SERVICE_ACCOUNT_FILE"] = str(HUB_DIR / fcm_file)
     return names
 
 

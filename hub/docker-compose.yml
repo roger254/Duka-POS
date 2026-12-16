@@ -7,6 +7,7 @@ services:
     env_file: .env
     volumes:
       - hub-data:/data
+      - ./secrets:/run/secrets:ro   # Firebase service-account JSON (never in git)
     expose:
       - "8000"   # only reachable by Caddy inside the Docker network, not from the internet
 
