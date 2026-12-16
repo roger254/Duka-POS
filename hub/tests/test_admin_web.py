@@ -251,3 +251,69 @@ def test_create_admin_command(tmp_path, monkeypatch, capsys):
     assert admin.main(["create-admin", "two@example.com"]) == 2
     answers = iter([PASSWORD, "different password"])
     assert admin.main(["create-admin", "three@example.com"]) == 2
+
+
+# ------------------------------------------------------------------ payments, logs, settings
+
+
+def test_payments_page_lists_and_filters(hub):
+    billing.extend(
+        hub["conn"],
+        hub["shop_id"],
+        source="mpesa",
+        reference="RKH7KICX13",
+        amount_cents=150000,
+        plan_code="monthly",
+    )
+    billing.extend(
+        hub["conn"], hub["shop_id"], source="admin", reference="a-1", days=5, note="gift"
+    )
+    log_in(hub)
+    page = hub["client"].get("/admin/payments").text
+    assert "RKH7KICX13" in page and "a-1" in page
+    assert "KES 1,500.00" in page  # paid total excludes the free extension
+    mpesa_only = hub["client"].get("/admin/payments?source=mpesa").text
+    assert "RKH7KICX13" in mpesa_only and "a-1" not in mpesa_only
+
+
+def test_logs_page_shows_recent_hub_lines_and_audit(hub):
+    import logging
+
+    logging.getLogger("duka_hub.test").warning("disk almost full on purpose")
+    log_in(hub)
+    page = hub["client"].get("/admin/logs")
+    assert "disk almost full on purpose" in page.text
+    assert ">login<" in page.text  # the audit log shows this login (CSS capitalises it)
+    rows = hub["client"].get("/admin/logs?level=error&q=disk", headers={"HX-Request": "true"})
+    assert "disk almost full" not in rows.text and "<html" not in rows.text
+
+
+def test_settings_change_trial_and_plan_price(hub):
+    log_in(hub)
+    csrf = csrf_of(hub)
+    r = hub["client"].post(
+        "/admin/settings/billing",
+        data={"trial_days": "14", "grace_days": "3", "trial_max_devices": "2", "csrf": csrf},
+    )
+    assert r.status_code == 200 and "saved" in r.text
+    assert billing.setting(hub["conn"], "trial_days", 0) == 14
+    plan_id = hub["conn"].execute("SELECT id FROM plans WHERE code = 'monthly'").fetchone()[0]
+    data = {"name": "Monthly", "price": "1,500", "max_devices": "4", "active": "1", "csrf": csrf}
+    r = hub["client"].post(f"/admin/settings/plans/{plan_id}", data=data)
+    assert r.status_code == 200
+    row = (
+        hub["conn"]
+        .execute("SELECT price_cents, max_devices, active FROM plans WHERE id = ?", (plan_id,))
+        .fetchone()
+    )
+    assert tuple(row) == (150000, 4, 1)
+    bad = hub["client"].post(f"/admin/settings/plans/{plan_id}", data=data | {"price": "-5"})
+    assert bad.status_code == 400
+    assert (
+        hub["client"]
+        .post(f"/admin/settings/plans/{plan_id}", data=data | {"csrf": "x"})
+        .status_code
+        == 403
+    )
+    actions = [r[0] for r in hub["conn"].execute("SELECT action FROM admin_audit ORDER BY id")]
+    assert "billing_settings" in actions and "plan" in actions
