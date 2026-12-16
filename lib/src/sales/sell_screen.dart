@@ -14,6 +14,7 @@ import '../inventory/inventory_providers.dart';
 import '../inventory/inventory_service.dart';
 import '../inventory/inventory_widgets.dart';
 import '../inventory/product_visuals.dart';
+import '../shifts/shift_gate.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 import '../ui/shell_scope.dart';
@@ -163,7 +164,10 @@ class _SellScreenState extends ConsumerState<SellScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  // On a linked phone, cashiers sell only during a shift approved on the main till.
+  Widget build(BuildContext context) => ShiftGate(child: Builder(builder: _sell));
+
+  Widget _sell(BuildContext context) {
     final l10n = context.l10n;
     final cart = ref.watch(cartProvider);
     final text = _search.text.trim();

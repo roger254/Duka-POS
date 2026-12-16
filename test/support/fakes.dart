@@ -6,6 +6,7 @@ import 'package:duka_pos/src/hub/device_link.dart';
 import 'package:duka_pos/src/hub/hub_client.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
 import 'package:duka_pos/src/sales/receipt.dart';
+import 'package:duka_pos/src/shifts/shift_pass.dart';
 
 /// Records what would have been shared, instead of opening the system share sheet
 /// (which needs platform plugins that don't exist in `flutter test`).
@@ -61,6 +62,20 @@ class InMemoryHubConfigStore implements HubConfigStore {
 
   @override
   Future<void> clear() async => config = null;
+}
+
+class InMemoryShiftPassStore implements ShiftPassStore {
+  InMemoryShiftPassStore([this.pass]);
+  ShiftPass? pass;
+
+  @override
+  Future<ShiftPass?> load() async => pass;
+
+  @override
+  Future<void> save(ShiftPass value) async => pass = value;
+
+  @override
+  Future<void> clear() async => pass = null;
 }
 
 class InMemoryDeviceLinkStore implements DeviceLinkStore {
@@ -200,6 +215,26 @@ class FakeHubClient implements HubClient {
     final newer = hubRecords.values.where((r) => r.seq > since).toList()..sort((a, b) => a.seq.compareTo(b.seq));
     final page = newer.take(limit).toList();
     return (records: page, next: page.isEmpty ? since : page.last.seq, more: newer.length > limit);
+  }
+
+  /// Phone shifts: who asked, and what the Hub answers (tests change [shiftAnswer]).
+  final List<String> shiftRequests = [];
+  ShiftStatus? shiftAnswer;
+  DateTime hubClock = DateTime.utc(2026, 12, 16, 7);
+  int shiftChecks = 0;
+
+  @override
+  Future<ShiftStatus> requestShift(DeviceLink link, String userUuid) async {
+    if (error != null) throw error!;
+    shiftRequests.add(userUuid);
+    return shiftAnswer ?? (id: 7, status: 'pending', expiresAt: null, serverTime: hubClock);
+  }
+
+  @override
+  Future<ShiftStatus> getShift(DeviceLink link, int id) async {
+    if (error != null) throw error!;
+    shiftChecks++;
+    return shiftAnswer ?? (id: id, status: 'pending', expiresAt: null, serverTime: hubClock);
   }
 
   @override
