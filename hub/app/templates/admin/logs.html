@@ -1,0 +1,38 @@
+{% extends "admin/base.html" %}
+{% block title %}Logs · Duka POS Admin{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold tracking-tight">Logs</h1>
+<p class="mt-1 text-sm text-slate-500">Hub log lines since the last restart (full history: <code>docker compose logs hub</code>).</p>
+
+<form class="mt-6 flex flex-wrap gap-2" hx-get="/admin/logs" hx-target="#log-lines" hx-trigger="input changed delay:300ms from:input, change from:select" hx-push-url="true">
+  <input name="q" value="{{ q }}" type="search" placeholder="Filter text" class="w-64 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+  <select name="level" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+    {% for value, label in [("", "All levels"), ("warning", "Warnings and errors"), ("error", "Errors only")] %}
+      <option value="{{ value }}" {{ 'selected' if value == level }}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button type="button" hx-get="/admin/logs" hx-include="closest form" hx-target="#log-lines"
+          class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50">Refresh</button>
+</form>
+
+<div class="mt-4 overflow-hidden rounded-2xl bg-slate-950 font-mono text-xs text-slate-200 shadow-sm">
+  <div id="log-lines" class="max-h-[32rem] overflow-y-auto">
+    {% include "admin/_log_lines.html" %}
+  </div>
+</div>
+
+<section class="mt-8 rounded-2xl bg-white p-5 shadow-sm">
+  <h2 class="font-semibold">Admin audit log</h2>
+  <table class="mt-3 w-full text-left text-sm">
+    <thead class="text-xs uppercase tracking-wide text-slate-500"><tr><th class="py-2">When</th><th>Who</th><th>Action</th><th>Shop</th><th>Detail</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">
+    {% for a in audit %}
+      <tr><td class="py-2 whitespace-nowrap">{{ a.at | local }}</td><td>{{ a.email or "?" }}</td>
+          <td class="font-medium capitalize">{{ a.action | replace("_", " ") }}</td>
+          <td>{% if a.shop_id %}<a href="/admin/shops/{{ a.shop_id }}" class="hover:text-emerald-700">{{ a.shop_name }}</a>{% endif %}</td>
+          <td class="text-slate-500">{{ a.detail or "" }}</td></tr>
+    {% else %}<tr><td colspan="5" class="py-3 text-slate-500">Nothing yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

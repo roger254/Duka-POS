@@ -19,10 +19,11 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from app import admin_auth, billing
+from app import admin_auth, billing, logbuffer
 from app.config import Settings
 from app.db import connect
 from app.keys import Vault, same
+from app.ncba import amount_to_cents
 
 COOKIE = "duka_admin"
 STATUSES = ("trial", "active", "grace", "expired", "suspended", "not started")
@@ -70,6 +71,7 @@ async def security_headers(request: Request, call_next):
 
 def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
     router = APIRouter(prefix="/admin", include_in_schema=False)
+    logbuffer.install()
     secure_cookie = settings.public_url.startswith("https://")
 
     def db() -> Iterator[sqlite3.Connection]:
@@ -247,6 +249,129 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
         billing.set_suspended(conn, shop_id, action == "suspend")
         admin_auth.audit(conn, admin["admin_id"], action, shop_id=shop_id)
         return _subscription_card(request, conn, admin, shop_id)
+
+    # ------------------------------------------------------------ payments, logs
+
+    @router.get("/payments", response_class=HTMLResponse)
+    def payments(request: Request, conn: Db, admin: Admin, source: str = ""):
+        where, args = ("WHERE p.source = ?", (source,)) if source in billing.SOURCES else ("", ())
+        rows = conn.execute(
+            f"""SELECT p.*, s.name AS shop_name, pl.name AS plan_name
+                FROM subscription_payments p JOIN shops s ON s.id = p.shop_id
+                LEFT JOIN plans pl ON pl.id = p.plan_id {where}
+                ORDER BY p.id DESC LIMIT 500""",  # noqa: S608 - `where` is one of two constants
+            args,
+        ).fetchall()
+        total = sum(r["amount_cents"] for r in rows if r["source"] != "admin")
+        return page(
+            request,
+            "admin/payments.html",
+            admin,
+            payments=rows,
+            total=total,
+            source=source,
+            sources=billing.SOURCES,
+        )
+
+    @router.get("/logs", response_class=HTMLResponse)
+    def logs(request: Request, conn: Db, admin: Admin, level: str = "", q: str = ""):
+        audit = conn.execute(
+            """SELECT a.*, ad.email, s.name AS shop_name FROM admin_audit a
+               LEFT JOIN admins ad ON ad.id = a.admin_id LEFT JOIN shops s ON s.id = a.shop_id
+               ORDER BY a.id DESC LIMIT 100"""
+        ).fetchall()
+        lines = logbuffer.BUFFER.recent(level=level, text=q)
+        name = "admin/_log_lines.html" if request.headers.get("HX-Request") else "admin/logs.html"
+        return page(request, name, admin, lines=lines, audit=audit, level=level, q=q)
+
+    # ------------------------------------------------------------ settings
+
+    def _settings_page(request, conn, admin, status_code: int = 200, **extra):
+        plans = conn.execute("SELECT * FROM plans ORDER BY period, id").fetchall()
+        values = {
+            k: billing.setting(conn, k, d)
+            for k, d in (("trial_days", 30), ("grace_days", 7), ("trial_max_devices", 3))
+        }
+        return page(
+            request,
+            "admin/settings.html",
+            admin,
+            status_code,
+            plans=plans,
+            settings=values,
+            **extra,
+        )
+
+    @router.get("/settings", response_class=HTMLResponse)
+    def settings_page(request: Request, conn: Db, admin: Admin):
+        return _settings_page(request, conn, admin)
+
+    @router.post("/settings/billing", response_class=HTMLResponse)
+    def save_billing(
+        request: Request,
+        conn: Db,
+        admin: Admin,
+        trial_days: Annotated[int, Form(ge=0, le=365)],
+        grace_days: Annotated[int, Form(ge=0, le=60)],
+        trial_max_devices: Annotated[int, Form(ge=1, le=50)],
+        csrf: Annotated[str, Form()] = "",
+    ):
+        check_csrf(request, admin, csrf)
+        values = {
+            "trial_days": trial_days,
+            "grace_days": grace_days,
+            "trial_max_devices": trial_max_devices,
+        }
+        for key, value in values.items():
+            billing.set_setting(conn, key, value)
+        detail = ", ".join(f"{k}={v}" for k, v in values.items())
+        admin_auth.audit(conn, admin["admin_id"], "billing_settings", detail=detail)
+        return _settings_page(request, conn, admin, saved="Trial and grace settings saved.")
+
+    @router.post("/settings/plans/{plan_id}", response_class=HTMLResponse)
+    def save_plan(
+        request: Request,
+        conn: Db,
+        admin: Admin,
+        plan_id: int,
+        name: Annotated[str, Form(min_length=1, max_length=60)],
+        max_devices: Annotated[int, Form(ge=1, le=100)],
+        price: Annotated[str, Form(max_length=20)] = "",
+        play_product_id: Annotated[str, Form(max_length=100)] = "",
+        active: Annotated[str, Form()] = "",
+        csrf: Annotated[str, Form()] = "",
+    ):
+        check_csrf(request, admin, csrf)
+        if conn.execute("SELECT 1 FROM plans WHERE id = ?", (plan_id,)).fetchone() is None:
+            raise HTTPException(404, "Plan not found")
+        price_cents = None
+        if price.strip():
+            price_cents = amount_to_cents(price.replace(",", ""))
+            if price_cents is None:
+                return _settings_page(
+                    request, conn, admin, 400, error="Price must be a positive amount, e.g. 1500."
+                )
+        conn.execute(
+            """UPDATE plans SET name = ?, price_cents = ?, max_devices = ?, play_product_id = ?,
+                   active = ?, updated_at = ? WHERE id = ?""",
+            (
+                name.strip(),
+                price_cents,
+                max_devices,
+                play_product_id.strip() or None,
+                1 if active else 0,
+                billing.iso(billing.now_utc()),
+                plan_id,
+            ),
+        )
+        admin_auth.audit(
+            conn,
+            admin["admin_id"],
+            "plan",
+            detail=f"{name.strip()}: {_kes(price_cents)}, {max_devices} devices, "
+            f"{'active' if active else 'hidden'}",
+        )
+        return _settings_page(request, conn, admin, saved=f"Plan {name.strip()} saved.")
 
     return router
 
