@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Privacy policy page**: the Hub serves a public privacy policy at `/privacy` (for Google Play).
+  The contact email comes from `PRIVACY_CONTACT_EMAIL` in the Hub's `.env`.
+- **NCBA plan** (`docs/NCBA_Plan.md`): STK push + paybill push notifications, from NCBA's documents.
 - **Google Play release signing**: Android release builds are signed with the upload key named in
   `android/key.properties` (git-ignored, written by hand on the build PC). Without that file they fall
   back to the debug key with a Gradle warning. Steps are in `docs/Secrets.md`.

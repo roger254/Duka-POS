@@ -20,6 +20,8 @@ class Settings:
     # itself never goes in env vars or git). Empty file = pushes are only logged.
     fcm_project_id: str = ""
     fcm_service_account_file: str = ""
+    # Contact address shown on the public privacy policy page (/privacy). Kept out of git.
+    privacy_contact_email: str = ""
 
 
 def _real(value: str) -> str:
@@ -35,4 +37,5 @@ def load_settings() -> Settings:
         public_url=os.environ.get("HUB_PUBLIC_URL", "").rstrip("/"),
         fcm_project_id=_real(os.environ.get("FCM_PROJECT_ID", "")),
         fcm_service_account_file=_real(os.environ.get("FCM_SERVICE_ACCOUNT_FILE", "")),
+        privacy_contact_email=_real(os.environ.get("PRIVACY_CONTACT_EMAIL", "")),
     )
