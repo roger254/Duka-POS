@@ -7,6 +7,7 @@
 import 'package:drift/drift.dart';
 
 import '../auth/permission.dart';
+import '../core/uuid.dart';
 
 // Drift tables. Each class describes one SQLite table; `dart run build_runner build`
 // generates typed row classes (Product, TaxClass, ...) and query helpers into
@@ -16,6 +17,10 @@ import '../auth/permission.dart';
 // Money columns end in `Cents`, quantity columns end in `Milli` (see core/money.dart,
 // core/quantity.dart). Every check() becomes a SQL CHECK constraint, so bad data is
 // refused by the database itself, not just by the UI.
+//
+// v11 (multi-device sync): synced tables have a `uuid` column, the row's identity on every
+// device. New rows get one automatically (clientDefault). Rows from before v11 were
+// filled in by the migration. Unique indexes are created in database.dart.
 
 /// The shop's own details and branding. Exactly one row (id = 1) once setup is done;
 /// no row at all means "first start: show the setup wizard".
@@ -54,6 +59,11 @@ class ShopSettingsTable extends Table {
   /// Dashboard cards in order, comma-separated ids ("kpis,shortcuts,..."); null = default.
   TextColumn get dashboardLayout => text().withLength(max: 200).nullable()();
 
+  // v12: opening hours, "HH:mm" in Kenya time; null = not set. Phone shifts approved on
+  // the Hub end at closing time (multi-device Phase 4).
+  TextColumn get openTime => text().withLength(min: 5, max: 5).nullable()();
+  TextColumn get closeTime => text().withLength(min: 5, max: 5).nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -66,6 +76,7 @@ class TaxClasses extends Table {
   TextColumn get name => text().withLength(min: 1, max: 60)();
   IntColumn get rateBp => integer().check(rateBp.isBiggerOrEqualValue(0) & rateBp.isSmallerOrEqualValue(10000))();
   BoolColumn get active => boolean().withDefault(const Constant(true))();
+  TextColumn get uuid => text().nullable().clientDefault(newUuid)();
 }
 
 @DataClassName('Product')
@@ -97,6 +108,7 @@ class Products extends Table {
 
   /// v8: free-text group, e.g. "Lighting", "Cables". Optional; its colour comes from the name.
   TextColumn get category => text().withLength(min: 1, max: 40).nullable()();
+  TextColumn get uuid => text().nullable().clientDefault(newUuid)();
 }
 
 /// v8: one small photo per product (resized before saving). Kept out of the
@@ -146,6 +158,7 @@ class StockLedger extends Table {
   IntColumn get userId => integer().nullable().references(Users, #id)();
   TextColumn get note => text().withLength(max: 200).nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  TextColumn get uuid => text().nullable().clientDefault(newUuid)();
 }
 
 /// Screen colours a person can pick. Stored by name; never rename after release.
@@ -172,6 +185,7 @@ class Users extends Table {
   /// v8: stronger text and borders on this person's screens.
   BoolColumn get highContrast => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  TextColumn get uuid => text().nullable().clientDefault(newUuid)();
 }
 
 /// Which permissions each (non-owner) user has. Composite primary key = no duplicates.
@@ -219,6 +233,11 @@ class Sales extends Table {
   @ReferenceName('salesCancelled')
   IntColumn get cancelledBy => integer().nullable().references(Users, #id)();
   TextColumn get cancelReason => text().withLength(max: 200).nullable()();
+  TextColumn get uuid => text().nullable().clientDefault(newUuid)();
+
+  /// v11: receipt number with this device's prefix, e.g. "PH1-0042", once the device
+  /// syncs. Null = a sale from before linking (its number is its id).
+  TextColumn get receiptNumber => text().withLength(max: 24).nullable()();
 }
 
 /// The items on a sale. Name, price and tax are COPIED from the product at the
@@ -244,6 +263,7 @@ class SaleLines extends Table {
   /// even when the cost changes later (schema v7). Null = no cost price was set,
   /// or the sale was made before v7; such lines are left out of profit.
   IntColumn get unitCostCents => integer().nullable().check(unitCostCents.isBiggerOrEqualValue(0))();
+  TextColumn get uuid => text().nullable().clientDefault(newUuid)();
 }
 
 /// Money received for a sale. Never edited or deleted (database triggers refuse it).
@@ -262,5 +282,56 @@ class Payments extends Table {
 
   /// M-Pesa receipt code etc. (Phase 2b).
   TextColumn get reference => text().withLength(max: 40).nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  TextColumn get uuid => text().nullable().clientDefault(newUuid)();
+}
+
+// ------------------------------------------------------------ shift logs (schema v10)
+
+/// Login / logout events for staff attendance. Stored by name; never rename after release.
+enum ShiftEvent { login, logout }
+
+/// One staff login or logout event on this device.
+@DataClassName('ShiftLog')
+class ShiftLogs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get userId => integer().references(Users, #id)();
+  TextColumn get event => textEnum<ShiftEvent>()();
+  DateTimeColumn get occurredAt => dateTime().withDefault(currentDateAndTime)();
+
+  /// Device label once multi-device sync is connected (null = this device).
+  TextColumn get deviceLabel => text().withLength(max: 60).nullable()();
+  TextColumn get note => text().withLength(max: 120).nullable()();
+  TextColumn get uuid => text().nullable().clientDefault(newUuid)();
+}
+
+// ------------------------------------------------------------ sync (schema v11)
+
+/// Small key/value store for sync: `enabled` (this device syncs), `applying` (pulled
+/// rows are being written, so the triggers don't send them back), the pull cursor,
+/// this device's receipt prefix and next receipt number.
+@DataClassName('SyncStateEntry')
+class SyncState extends Table {
+  @override
+  String get tableName => 'sync_state';
+
+  TextColumn get key => text().withLength(min: 1, max: 40)();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {key};
+}
+
+/// Rows changed on this device and not yet pushed to the Hub. Filled by database
+/// triggers (database.dart) only while sync is enabled; emptied by the sync engine.
+/// [entity] is the Hub's name for the table, [rowId] the local id.
+@DataClassName('SyncOutboxEntry')
+class SyncOutbox extends Table {
+  @override
+  String get tableName => 'sync_outbox';
+
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get entity => text().withLength(min: 1, max: 40)();
+  IntColumn get rowId => integer()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }

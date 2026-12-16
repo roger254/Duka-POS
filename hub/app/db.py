@@ -70,6 +70,109 @@ MIGRATIONS: list[str] = [
         received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
     );
     """,
+    # v2 (multi-device Phase 2): registered devices and one-time join invites.
+    """
+    CREATE TABLE devices (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+        device_type TEXT NOT NULL CHECK (device_type IN ('till', 'phone')),
+        receipt_prefix TEXT NOT NULL,
+        -- SHA-256 of the device's token. The token is returned once on redeem and never stored.
+        token_hash TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        last_seen_at TEXT,
+        revoked_at TEXT
+    );
+    CREATE INDEX devices_shop_idx ON devices (shop_id, revoked_at);
+
+    CREATE TABLE invites (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+        staff_name TEXT NOT NULL CHECK (length(staff_name) BETWEEN 1 AND 60),
+        local_user_id INTEGER,
+        device_type TEXT NOT NULL CHECK (device_type IN ('till', 'phone')),
+        -- SHA-256 of the 6-digit invite code. Shown once to the owner, never stored plaintext.
+        -- Unique only among unused invites, so a code can be issued again once its
+        -- old invite is used or (expired and) purged.
+        code_hash TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used_at TEXT,
+        used_by_device_id INTEGER REFERENCES devices (id),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE INDEX invites_shop_idx ON invites (shop_id, expires_at);
+    CREATE UNIQUE INDEX invites_live_code_idx ON invites (code_hash) WHERE used_at IS NULL;
+
+    -- Failed invite redemptions, for rate limiting guesses at the 6-digit codes.
+    CREATE TABLE invite_attempts (
+        id INTEGER PRIMARY KEY,
+        client TEXT NOT NULL,
+        attempted_at TEXT NOT NULL
+    );
+    CREATE INDEX invite_attempts_time_idx ON invite_attempts (attempted_at, client);
+    """,
+    # v3 (multi-device Phase 3): sync records, and tills that registered themselves.
+    """
+    ALTER TABLE devices ADD COLUMN self_registered INTEGER NOT NULL DEFAULT 0;
+
+    -- Every synced row of every shop, as JSON. The Hub doesn't need the app's tables in v1.
+    -- seq goes up on every accepted insert or change. Devices pull "everything after seq X".
+    -- (No semicolons in these comments: _split() cuts the script at every one.)
+    CREATE TABLE sync_records (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+        entity TEXT NOT NULL,
+        uuid TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        device_id INTEGER REFERENCES devices (id),
+        received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE UNIQUE INDEX sync_records_key_idx ON sync_records (shop_id, entity, uuid);
+    CREATE UNIQUE INDEX sync_records_seq_idx ON sync_records (shop_id, seq);
+    """,
+    # v4 (multi-device Phase 4): a phone asks to start a shift, the owner's till decides.
+    """
+    -- People are known by the uuid they sync with (sync_records entity users).
+    -- expires_at is set on approval: the shop's closing time, else midnight.
+    CREATE TABLE shift_requests (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+        device_id INTEGER NOT NULL REFERENCES devices (id),
+        user_uuid TEXT NOT NULL,
+        user_name TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'declined', 'revoked')),
+        requested_at TEXT NOT NULL,
+        expires_at TEXT,
+        decided_by_user_uuid TEXT,
+        decided_at TEXT
+    );
+    CREATE INDEX shift_requests_shop_idx ON shift_requests (shop_id, status);
+    """,
+    # v5 (multi-device Phase 5): push tokens, and wrong PINs when deciding from a phone.
+    """
+    -- One push token per device, for the person logged in on it. Sending to it needs the
+    -- push provider's own credentials, so the token alone is not a secret worth hashing.
+    CREATE TABLE push_tokens (
+        device_id INTEGER PRIMARY KEY REFERENCES devices (id) ON DELETE CASCADE,
+        shop_id INTEGER NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+        user_uuid TEXT NOT NULL,
+        token TEXT NOT NULL CHECK (length(token) BETWEEN 1 AND 4096),
+        platform TEXT NOT NULL CHECK (platform IN ('android', 'ios', 'windows', 'web')),
+        updated_at TEXT NOT NULL
+    );
+    CREATE INDEX push_tokens_shop_idx ON push_tokens (shop_id);
+
+    -- Wrong PINs typed on a phone to approve a shift, for rate limiting guesses.
+    CREATE TABLE pin_attempts (
+        id INTEGER PRIMARY KEY,
+        device_id INTEGER NOT NULL,
+        user_uuid TEXT NOT NULL,
+        attempted_at TEXT NOT NULL
+    );
+    CREATE INDEX pin_attempts_time_idx ON pin_attempts (attempted_at);
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

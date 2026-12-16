@@ -15,6 +15,10 @@ extension L10nContext on BuildContext {
 /// Translated names for values stored in the database (enums, colours).
 /// The DB keeps the stable English *name*; only the screen text is translated.
 extension Labels on AppLocalizations {
+  /// "Sale TILL1-0042" once the sale has a device receipt number (linked devices),
+  /// else "Sale #42" (the local id, as before syncing).
+  String saleTitle(Sale s) => s.receiptNumber != null ? saleReceipt(s.receiptNumber!) : saleNumber(s.id);
+
   String permission(Permission p) => switch (p) {
     Permission.sell => permSell,
     Permission.cancelSales => permCancelSales,

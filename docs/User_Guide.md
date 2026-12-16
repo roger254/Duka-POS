@@ -99,6 +99,34 @@ Open **Staff** from the home screen.
 
 **Someone leaves:** tap their name, then **Deactivate**. They can no longer log in, but their past sales and stock records stay. You can **Reactivate** them later.
 
+**Shift logs & activity:** tap the **clock icon** at the top right of **Staff** to see who logged in and locked
+the till for **Today**, **Yesterday** or the **Last 7 days**, and filter by person. Tap any person's card to see
+their **recent sales** (with paid total and tap-to-open receipt) and **recent login/logout activity**.
+
+**Linking a phone or another till (needs the M-Pesa Hub set up in Shop settings):**
+1. On your till: **Staff**, tap the person, then **Link a device**. Choose **Phone** or **Till** and tap
+   **Get a code**. A QR code and a 6-digit code appear; they work once and expire after 15 minutes.
+2. On the new device: install Duka POS, open it and tap **Join an existing shop**. Scan the QR code, or type
+   the Hub address and the 6-digit code, give the device a name and tap **Join**.
+3. The new device shows **Linked to** your shop and copies the shop's products, staff and sales from the Hub
+   (your main till must have **Shop settings → Sync with the Hub** turned on). Then it shows the login screen.
+
+**Shifts on phones:** a cashier who opens **Sell** on a phone taps **Ask to start a shift**. The owner or a
+manager approves it on the main till; the phone can then sell until **closing time** (Shop settings →
+**Opening hours**; midnight if not set). The phone locks again at closing time, if the shift is ended from the
+main till, or if the phone's clock is changed. The owner and managers can sell on a phone without asking.
+
+To answer on the main till: a **Phone shifts** card appears at the top of the **Dashboard** while someone is
+waiting — tap **Approve** or **Decline**. Running phone shifts show "selling until 19:00" with **End shift**.
+The same card is always in **Shop settings** (below Linked devices). It refreshes every 15 seconds and only
+shows for the owner or someone allowed to manage staff, once the Hub is set up.
+
+Away from the till? Log in on **your own linked phone** as the owner or a manager: the same **Phone shifts**
+card is on its Dashboard. Each Approve, Decline or End shift asks for **your PIN**. After 5 wrong PINs, wait
+15 minutes. (Push notifications for new requests come later.)
+
+To stop a lost or old device: **Shop settings → Linked devices → Revoke**.
+
 **Rules that protect the shop:**
 - The owner always has every permission and cannot be deactivated.
 - Only the owner can change the owner's PIN.
@@ -119,6 +147,10 @@ Open **Shop settings** to change the shop name, theme colour or logo, then tap *
 
 **Receipt details** (all optional) are printed at the top and bottom of every receipt: **phone**, **location**,
 **KRA PIN** (looks like P051234567X), and a **message** for the bottom (e.g. *Karibu tena*).
+
+**Opening hours** (optional): when the shop opens and closes, in 24-hour time (e.g. **08:00** and **19:00**).
+Once phones are used for selling, a shift you approve for a phone ends at closing time (at midnight if no
+closing time is set).
 
 ---
 

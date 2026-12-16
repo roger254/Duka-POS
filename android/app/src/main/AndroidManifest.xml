@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The Hub (M-Pesa payments, joining a shop, sync). Without this, release builds can't go online. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="duka_pos"
         android:name="${applicationName}"

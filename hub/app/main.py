@@ -12,16 +12,20 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from app import push
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
+from app.devices import DeviceError, Devices
 from app.keys import Vault, token_hash
 from app.payments import CALLBACK_PATH, PaymentError, Payments
+from app.shifts import ShiftError, Shifts
+from app.sync import MAX_PULL, Sync, SyncError
 
 _SECRET_IN_PATH = re.compile(re.escape(CALLBACK_PATH) + r"/[^/?\s\"]+")
 
@@ -55,7 +59,51 @@ class StkPushIn(BaseModel):
     phone: str = Field(min_length=9, max_length=16)
 
 
-def create_app(settings: Settings | None = None, daraja: DarajaClient | None = None) -> FastAPI:
+class InviteIn(BaseModel):
+    staff_name: str = Field(min_length=1, max_length=60)
+    device_type: str = Field(pattern="^(till|phone)$")
+    local_user_id: int | None = None
+    ttl_minutes: int = Field(default=15, ge=1, le=60)
+
+
+class RedeemInviteIn(BaseModel):
+    code: str = Field(min_length=6, max_length=6)
+    device_name: str = Field(min_length=1, max_length=60)
+
+
+class SelfRegisterIn(BaseModel):
+    device_name: str = Field(min_length=1, max_length=60)
+
+
+class ShiftRequestIn(BaseModel):
+    user_uuid: str = Field(min_length=36, max_length=36)
+
+
+class ShiftDecisionIn(BaseModel):
+    decision: str = Field(pattern="^(approve|decline|revoke)$")
+    approver_uuid: str = Field(min_length=36, max_length=36)
+
+
+class DeviceShiftDecisionIn(ShiftDecisionIn):
+    pin: str = Field(pattern=r"^\d{4,6}$")
+
+
+class PushTokenIn(BaseModel):
+    user_uuid: str = Field(min_length=36, max_length=36)
+    token: str = Field(min_length=1, max_length=4096)
+    platform: str = Field(pattern="^(android|ios|windows|web)$")
+
+
+class SyncPushIn(BaseModel):
+    # Checked record by record in app.sync (entity, uuid, payload, size).
+    records: list = Field(max_length=500)
+
+
+def create_app(
+    settings: Settings | None = None,
+    daraja: DarajaClient | None = None,
+    push_sender: push.PushSender | None = None,
+) -> FastAPI:
     """App factory: tests pass their own Settings and a fake Daraja; production reads env vars."""
     settings = settings or load_settings()
     daraja = daraja or DarajaClient()
@@ -73,6 +121,8 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
         yield
 
     app = FastAPI(title="Duka POS Hub", version=settings.app_version, lifespan=lifespan)
+    # Swapped for an FCM sender once a Firebase project exists. Tests swap in a recorder.
+    app.state.push = push_sender or push.LogPushSender()
 
     def db() -> Iterator[sqlite3.Connection]:
         # One connection per request: sqlite3 connections must not be shared between
@@ -101,6 +151,32 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
     def payment_error(_: Request, e: PaymentError) -> JSONResponse:
         return JSONResponse({"detail": e.message}, status_code=e.status)
 
+    @app.exception_handler(DeviceError)
+    def device_error(_: Request, e: DeviceError) -> JSONResponse:
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+    @app.exception_handler(SyncError)
+    def sync_error(_: Request, e: SyncError) -> JSONResponse:
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+    @app.exception_handler(ShiftError)
+    def shift_error(_: Request, e: ShiftError) -> JSONResponse:
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+    @app.exception_handler(push.PushError)
+    def push_error(_: Request, e: push.PushError) -> JSONResponse:
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+    def current_device(conn: Db, x_device_token: Annotated[str | None, Header()] = None) -> dict:
+        if not x_device_token:
+            raise HTTPException(401, "Missing device token")
+        device = Devices(conn, settings.public_url).authenticate(x_device_token)
+        if device is None:
+            raise HTTPException(401, "Invalid or revoked device token")
+        return device
+
+    CurrentDevice = Annotated[dict, Depends(current_device)]
+
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok", "version": settings.app_version}
@@ -121,6 +197,111 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
     @app.get("/v1/payments/stk/{request_id}")
     def stk_status(request_id: int, conn: Db, shop: ShopId) -> dict:
         return Payments(conn, vault, daraja, settings.public_url).status(shop, request_id)
+
+    @app.post("/v1/invites", status_code=201)
+    def create_invite(body: InviteIn, conn: Db, shop: ShopId) -> dict:
+        return Devices(conn, settings.public_url).create_invite(
+            shop,
+            staff_name=body.staff_name,
+            device_type=body.device_type,
+            local_user_id=body.local_user_id,
+            ttl_minutes=body.ttl_minutes,
+        )
+
+    @app.post("/v1/invites/redeem", status_code=201)
+    def redeem_invite(body: RedeemInviteIn, conn: Db, request: Request) -> dict:
+        # Behind a reverse proxy every caller shares the proxy's address; the overall
+        # cap in Devices still limits guessing then.
+        client = request.client.host if request.client else "unknown"
+        return Devices(conn, settings.public_url).redeem_invite(
+            code=body.code, device_name=body.device_name, client=client
+        )
+
+    @app.get("/v1/devices")
+    def list_devices(conn: Db, shop: ShopId) -> dict:
+        return {"devices": Devices(conn, settings.public_url).list_devices(shop)}
+
+    @app.post("/v1/devices/{device_id}/revoke")
+    def revoke_device(device_id: int, conn: Db, shop: ShopId) -> dict:
+        return Devices(conn, settings.public_url).revoke_device(shop, device_id)
+
+    @app.get("/v1/device/me")
+    def device_me(device: CurrentDevice) -> dict:
+        return device
+
+    @app.post("/v1/devices/self", status_code=201)
+    def register_self(body: SelfRegisterIn, conn: Db, shop: ShopId) -> dict:
+        return Devices(conn, settings.public_url).register_self(shop, device_name=body.device_name)
+
+    # Sync: device token only (never the shop API key), so a revoked device stops at once.
+    @app.post("/v1/sync/push")
+    def sync_push(body: SyncPushIn, conn: Db, device: CurrentDevice) -> dict:
+        return Sync(conn).push(device["shop_id"], device["id"], body.records)
+
+    @app.get("/v1/sync/pull")
+    def sync_pull(conn: Db, device: CurrentDevice, since: int = 0, limit: int = MAX_PULL) -> dict:
+        return Sync(conn).pull(device["shop_id"], since, limit)
+
+    # Phone shifts: the phone asks and checks with its device token. Deciding needs the
+    # shop API key, which only the main till has, so a phone can never approve itself.
+    @app.post("/v1/shifts", status_code=201)
+    def shift_request(
+        body: ShiftRequestIn,
+        conn: Db,
+        device: CurrentDevice,
+        request: Request,
+        later: BackgroundTasks,
+    ) -> dict:
+        shifts = Shifts(conn)
+        view = shifts.request(device, body.user_uuid)
+        if shifts.created:
+            tokens = push.approver_tokens(
+                conn, device["shop_id"], skip_device=device["id"], skip_user=body.user_uuid
+            )
+            if tokens:
+                later.add_task(
+                    push.send_all,
+                    request.app.state.push,
+                    tokens,
+                    push.shift_request_message(view),
+                )
+        return view
+
+    @app.get("/v1/shifts/{request_id}")
+    def shift_status(request_id: int, conn: Db, device: CurrentDevice) -> dict:
+        return Shifts(conn).get_for_device(device, request_id)
+
+    @app.get("/v1/shift-requests")
+    def shift_list(conn: Db, shop: ShopId) -> dict:
+        return {"requests": Shifts(conn).live(shop)}
+
+    @app.post("/v1/shift-requests/{request_id}/decide")
+    def shift_decide(request_id: int, body: ShiftDecisionIn, conn: Db, shop: ShopId) -> dict:
+        return Shifts(conn).decide(shop, request_id, body.decision, body.approver_uuid)
+
+    # Phase 5: the owner or a manager decides on their own linked phone. The device token
+    # proves the phone belongs to the shop, the PIN proves who is deciding.
+    @app.get("/v1/device/shift-requests")
+    def device_shift_list(conn: Db, device: CurrentDevice) -> dict:
+        return {"requests": Shifts(conn).live(device["shop_id"])}
+
+    @app.post("/v1/device/shift-requests/{request_id}/decide")
+    def device_shift_decide(
+        request_id: int, body: DeviceShiftDecisionIn, conn: Db, device: CurrentDevice
+    ) -> dict:
+        return Shifts(conn).decide_on_device(
+            device, request_id, body.decision, body.approver_uuid, body.pin
+        )
+
+    # Push tokens for the person logged in on this device. Nothing is sent until a push
+    # provider (Firebase) is configured: LogPushSender only logs.
+    @app.put("/v1/device/me/push-token", status_code=204)
+    def push_token_set(body: PushTokenIn, conn: Db, device: CurrentDevice) -> None:
+        push.register_token(conn, device, body.user_uuid, body.token, body.platform)
+
+    @app.delete("/v1/device/me/push-token", status_code=204)
+    def push_token_clear(conn: Db, device: CurrentDevice) -> None:
+        push.clear_token(conn, device)
 
     @app.post(CALLBACK_PATH + "/{secret}")
     async def callback(secret: str, request: Request) -> dict:

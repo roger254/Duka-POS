@@ -10,11 +10,14 @@ import 'auth/session.dart';
 import 'backup/backup_screen.dart';
 import 'data/database.dart';
 import 'home/home_screen.dart';
+import 'hub/device_link.dart';
+import 'hub/join_shop_screen.dart';
 import 'intro/intro_screen.dart';
 import 'sales/sell_screen.dart';
 import 'shop/branding_widgets.dart';
 import 'shop/setup_wizard.dart';
 import 'shop/shop_settings_repository.dart';
+import 'sync/sync_engine.dart';
 import 'ui/theme_sweep.dart';
 
 /// Root widget: theme (from the shop's chosen colour), translations, and [AppGate].
@@ -63,6 +66,8 @@ class AppGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Linked devices sync in the background (pull the shop's changes, push their own).
+    ref.watch(autoSyncProvider);
     // When someone locks the till, drop any screens opened on top of home
     // (e.g. Staff) so the next person starts from a clean home screen.
     ref.listen(sessionProvider, (previous, next) {
@@ -97,7 +102,11 @@ class AppGate extends ConsumerWidget {
             ),
           ),
           data: (settings) {
-            if (settings == null) return const SetupWizard();
+            if (settings == null) {
+              // Joined a shop with a code; the shop's data hasn't arrived from the Hub yet.
+              final link = ref.watch(deviceLinkProvider).value;
+              return link != null ? LinkedDeviceScreen(link: link) : const SetupWizard();
+            }
             final session = ref.watch(sessionProvider);
             if (session != null) return HomeScreen(settings: settings);
             // The feature tour, once per app start (switch off in Shop settings).

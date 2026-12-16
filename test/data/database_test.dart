@@ -180,7 +180,7 @@ void main() {
     });
   });
 
-  const latest = 9;
+  const latest = 12;
 
   test('schemaVersion is $latest (bump it with a migration on every schema change)', () {
     expect(db.schemaVersion, latest);
@@ -190,6 +190,40 @@ void main() {
   /// by removing everything added after it, so a test can fake an older file.
   /// (The v1 users table is rebuilt by the v1 test itself.)
   Future<void> downgradeTo(AppDatabase d, int version) async {
+    if (version < 12) {
+      for (final c in ['open_time', 'close_time']) {
+        await d.customStatement('ALTER TABLE shop_settings DROP COLUMN $c');
+      }
+    }
+    if (version < 11) {
+      final objects = await d
+          .customSelect(
+            "SELECT type, name FROM sqlite_master WHERE (type = 'trigger' AND name LIKE 'sync\\_%' ESCAPE '\\') "
+            "OR (type = 'index' AND name LIKE '%\\_uuid\\_idx' ESCAPE '\\')",
+          )
+          .get();
+      for (final o in objects) {
+        await d.customStatement('DROP ${o.read<String>('type').toUpperCase()} ${o.read<String>('name')}');
+      }
+      await d.customStatement('DROP TABLE sync_outbox');
+      await d.customStatement('DROP TABLE sync_state');
+      for (final t in [
+        'tax_classes',
+        'products',
+        'stock_ledger',
+        'users',
+        'sales',
+        'sale_lines',
+        'payments',
+        'shift_logs',
+      ]) {
+        await d.customStatement('ALTER TABLE $t DROP COLUMN uuid');
+      }
+      await d.customStatement('ALTER TABLE sales DROP COLUMN receipt_number');
+    }
+    if (version < 10) {
+      await d.customStatement('DROP TABLE shift_logs');
+    }
     if (version < 9) {
       for (final c in ['brand_background', 'show_intro', 'dashboard_layout']) {
         await d.customStatement('ALTER TABLE shop_settings DROP COLUMN $c');
@@ -221,6 +255,163 @@ void main() {
       await d.customStatement('DROP TABLE sales');
     }
   }
+
+  final uuidPattern = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$');
+
+  test('a v11 database file is upgraded to v12: shop keeps its settings, no hours yet, still syncs', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 11);
+    await old.customStatement("INSERT INTO shop_settings (id, shop_name, phone) VALUES (1, 'Mama Duka', '0712')");
+    await old.customStatement("INSERT INTO sync_state (key, value) VALUES ('enabled', '1')");
+    await old.customStatement('PRAGMA user_version = 11');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final s = await upgraded.select(upgraded.shopSettingsTable).getSingle();
+    expect((s.shopName, s.phone, s.openTime, s.closeTime), ('Mama Duka', '0712', null, null));
+
+    // Setting the hours is a shop settings change, so it is queued for the Hub.
+    await upgraded
+        .update(upgraded.shopSettingsTable)
+        .write(const ShopSettingsTableCompanion(openTime: Value('08:00'), closeTime: Value('19:00')));
+    final queued = await upgraded.select(upgraded.syncOutbox).get();
+    expect(queued.map((e) => (e.entity, e.rowId)), [('shop_settings', 1)]);
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
+
+  test('a v10 database file is upgraded to v11: every row gets its own uuid, guards stay', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 10);
+    for (final sql in [
+      "INSERT INTO users (id, name, pin_hash, is_owner, active) VALUES (1, 'Amina', 'h', 1, 1)",
+      "INSERT INTO products (id, name, tax_class_id, sell_price_cents) VALUES (1, 'Bulb', 2, 15000)",
+      "INSERT INTO products (id, name, tax_class_id, sell_price_cents) VALUES (2, 'Cable', 2, 12000)",
+      "INSERT INTO stock_ledger (product_id, qty_delta_milli, reason) VALUES (1, 5000, 'stockIn')",
+      "INSERT INTO stock_ledger (product_id, qty_delta_milli, reason) VALUES (2, 3000, 'stockIn')",
+      "INSERT INTO sales (id, status, user_id, total_cents, vat_cents) VALUES (1, 'paid', 1, 15000, 2069)",
+      'INSERT INTO sale_lines (sale_id, product_id, product_name, unit, qty_milli, unit_price_cents, tax_code, '
+          "tax_rate_bp, line_total_cents, vat_cents) VALUES (1, 1, 'Bulb', 'pc', 1000, 15000, 'B', 1600, 15000, 2069)",
+      "INSERT INTO payments (sale_id, method, amount_cents) VALUES (1, 'cash', 15000)",
+      "INSERT INTO shift_logs (user_id, event) VALUES (1, 'login')",
+    ]) {
+      await old.customStatement(sql);
+    }
+    await old.customStatement('PRAGMA user_version = 10');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final seen = <String>{};
+    for (final t in [
+      'tax_classes',
+      'products',
+      'stock_ledger',
+      'users',
+      'sales',
+      'sale_lines',
+      'payments',
+      'shift_logs',
+    ]) {
+      final rows = await upgraded.customSelect('SELECT uuid FROM $t').get();
+      expect(rows, isNotEmpty, reason: t);
+      for (final r in rows) {
+        final u = r.read<String?>('uuid');
+        expect(u, matches(uuidPattern), reason: t);
+        expect(seen.add(u!), isTrue, reason: 'duplicate uuid in $t');
+      }
+    }
+    // The append-only guards are back after the fill-in.
+    await expectLater(upgraded.customStatement('UPDATE stock_ledger SET note = 1'), throwsA(isA<SqliteException>()));
+    await expectLater(upgraded.customStatement('UPDATE payments SET reference = 1'), throwsA(isA<SqliteException>()));
+    final sale = await upgraded.select(upgraded.sales).getSingle();
+    expect(sale.receiptNumber, isNull);
+    // Not linked: nothing queued for the Hub.
+    expect(await upgraded.select(upgraded.syncOutbox).get(), isEmpty);
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
+
+  group('sync (schema v11)', () {
+    Future<List<(String, int)>> outbox() async => [
+      for (final e in await (db.select(db.syncOutbox)..orderBy([(o) => OrderingTerm.asc(o.id)])).get())
+        (e.entity, e.rowId),
+    ];
+
+    Future<void> setFlag(String key) => db.into(db.syncState).insert(SyncStateCompanion.insert(key: key, value: '1'));
+
+    test('new rows get a uuid by themselves, never the same twice', () async {
+      final a = await addProduct(name: 'A');
+      final b = await addProduct(name: 'B');
+      final rows = await (db.select(db.products)..where((p) => p.id.isIn([a, b]))).get();
+      expect(rows.map((p) => p.uuid), everyElement(matches(uuidPattern)));
+      expect(rows.first.uuid, isNot(rows.last.uuid));
+      final taxes = await db.select(db.taxClasses).get();
+      expect(taxes.map((t) => t.uuid), everyElement(matches(uuidPattern)));
+    });
+
+    test('changes are queued only while sync is enabled, and never while applying', () async {
+      await addProduct(name: 'Before linking');
+      expect(await outbox(), isEmpty);
+
+      await setFlag('enabled');
+      final p = await addProduct(name: 'After linking');
+      await db.into(db.productBarcodes).insert(ProductBarcodesCompanion.insert(productId: p, barcode: '6001'));
+      await addLedger(p, 2000);
+      final userId = await db.into(db.users).insert(UsersCompanion.insert(name: 'Brian', pinHash: 'h'));
+      await db
+          .into(db.userPermissions)
+          .insert(UserPermissionsCompanion.insert(userId: userId, permission: Permission.sell));
+      await (db.update(
+        db.products,
+      )..where((x) => x.id.equals(p))).write(const ProductsCompanion(sellPriceCents: Value(9900)));
+      expect(await outbox(), [
+        ('products', p),
+        ('products', p), // the barcode queues its product
+        ('stock_ledger', 1),
+        ('users', userId),
+        ('users', userId), // the permission queues its person
+        ('products', p),
+      ]);
+
+      await db.delete(db.syncOutbox).go();
+      await setFlag('applying');
+      await addProduct(name: 'From the Hub');
+      expect(await outbox(), isEmpty);
+    });
+  });
+
+  test('a v9 database file is upgraded to v10: shift_logs table is created and usable', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 9);
+    await old.customStatement(
+      "INSERT INTO users (id, name, pin_hash, is_owner, active) VALUES (1, 'Amina', 'h', 1, 1)",
+    );
+    await old.customStatement('PRAGMA user_version = 9');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    await upgraded.into(upgraded.shiftLogs).insert(ShiftLogsCompanion.insert(userId: 1, event: ShiftEvent.login));
+    final rows = await upgraded.select(upgraded.shiftLogs).get();
+    expect(rows.length, 1);
+    expect((rows.single.userId, rows.single.event), (1, ShiftEvent.login));
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
 
   test('a v8 database file is upgraded to v9: shop keeps its name, tour on, default dashboard', () async {
     final dir = await Directory.systemTemp.createTemp('duka_migration');

@@ -1,0 +1,166 @@
+# Hosting the Hub on Oracle Cloud Always Free + DuckDNS
+
+For testing and the first shops, at no cost. Later move to a paid server (ideally in Nairobi) with
+your own domain; the same Docker setup works there.
+
+**Secrets rule:** passwords, keys and tokens go only where this guide says (the server's
+`hub/.env`, GitHub secrets, your password manager). Never paste them into chat, code or git.
+Things that are *not* secret and are fine to share: the server's public IP and the DuckDNS name.
+
+Several provider details below can change; each is marked VERIFY.
+
+---
+
+## 1. Accounts you need
+- **Oracle Cloud** (cloud.oracle.com/free): needs a card for identity checks; Always Free resources are
+  not charged. **Pick the home region carefully: it can't be changed later** and Always Free
+  resources only live there. Choose the closest region that offers Ampere A1.
+  VERIFY AGAINST OFFICIAL DOCS: Oracle Cloud Free Tier, Always Free Resources.
+- **DuckDNS** (duckdns.org): sign in with GitHub or Google. Free.
+- A **password manager** (Bitwarden, 1Password, KeePass) for the keys made below.
+
+## 2. Create the server (Oracle console)
+1. Compute → Instances → **Create instance**.
+2. Image: **Canonical Ubuntu 24.04**. Shape: **VM.Standard.A1.Flex (Ampere, ARM)**,
+   **1 OCPU, 6 GB memory**. That's within the Always Free allowance (reported in 2026 as
+   2 OCPUs / 12 GB in total; VERIFY on your tenancy's Limits page).
+3. Networking: keep "Assign a public IPv4 address" on.
+4. SSH key: on your Windows PC run
+   ```powershell
+   ssh-keygen -t ed25519 -f $HOME\.ssh\oracle_hub
+   ```
+   and upload `oracle_hub.pub`. Keep `oracle_hub` (the private key) on your PC only.
+5. Create. Note the **public IP** shown on the instance page.
+
+Our images (`python:3.12-slim`, `caddy:2`) have ARM versions, so nothing changes for Ampere.
+
+## 3. Open ports 80 and 443
+Caddy needs both to get the HTTPS certificate. Two places:
+1. **Oracle firewall:** instance → Subnet → Security List → *Add Ingress Rules*:
+   source `0.0.0.0/0`, TCP, destination port `80`; and again for `443`.
+2. **Ubuntu's own firewall** (Oracle's Ubuntu images ship rules that block everything except SSH;
+   VERIFY on your image). After logging in (step 5):
+   ```bash
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+   sudo netfilter-persistent save
+   ```
+
+## 4. DuckDNS name
+1. On duckdns.org add a subdomain, e.g. `dukapos-hub` → `dukapos-hub.duckdns.org`.
+2. Set its IP to the server's public IP and click *update ip*.
+3. The DuckDNS **token** on that page is a secret: only needed if the IP ever changes. Keep it in the
+   password manager.
+
+## 5. Prepare the server
+```powershell
+ssh -i $HOME\.ssh\oracle_hub ubuntu@<SERVER_IP>
+```
+Then on the server:
+```bash
+sudo apt update && sudo apt -y upgrade
+sudo apt install -y docker.io docker-compose-v2 git   # VERIFY package names on Ubuntu 24.04
+sudo adduser --disabled-password --gecos "" deploy
+sudo usermod -aG docker deploy
+sudo mkdir -p /opt/duka-pos && sudo chown deploy:deploy /opt/duka-pos
+sudo -iu deploy
+```
+
+## 6. Let the server read the private repo (read-only deploy key)
+As `deploy` on the server:
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/github_deploy -N ""
+cat ~/.ssh/github_deploy.pub
+printf 'Host github.com\n  IdentityFile ~/.ssh/github_deploy\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+```
+On GitHub: repo → Settings → **Deploy keys** → *Add deploy key*, paste the `.pub` line,
+**leave "Allow write access" off**. Then:
+```bash
+git clone git@github.com:roger254/Duka-POS.git /opt/duka-pos
+cd /opt/duka-pos && git checkout main
+```
+(Compare the GitHub host fingerprint ssh shows on first connect with
+docs.github.com → "GitHub's SSH key fingerprints".)
+
+## 7. Settings (`hub/.env`) and first start
+```bash
+cd /opt/duka-pos/hub
+cp .env.example .env && chmod 600 .env
+nano .env
+```
+Fill in:
+- `HUB_DOMAIN=dukapos-hub.duckdns.org`
+- `HUB_PUBLIC_URL=https://dukapos-hub.duckdns.org`
+- `HUB_DB_PATH=/data/hub.sqlite3`
+- `HUB_ENCRYPTION_KEY=`: leave for now; it is made in the next step.
+
+Build, make the encryption key, put it in `.env`, start:
+```bash
+docker compose build
+docker compose run --rm hub python -m app.admin new-encryption-key
+nano .env            # paste it after HUB_ENCRYPTION_KEY=
+docker compose up -d
+```
+**Save the encryption key in your password manager too.** If it is lost, every shop's M-Pesa keys
+must be entered again.
+
+Check from your PC: open `https://dukapos-hub.duckdns.org/healthz` and you should see `{"status":"ok",...}`.
+If not: `docker compose logs caddy` (certificate problems usually mean port 80/443 is still closed).
+
+## 8. Create the shop
+```bash
+docker compose exec hub python -m app.admin create-shop "Your Shop Name"
+```
+It prints the shop **API key once**. Put it straight into the app (Shop settings → M-Pesa Hub, with
+address `https://dukapos-hub.duckdns.org`) and your password manager.
+
+M-Pesa (sandbox first): put the `DARAJA_*` values in `.env`, then
+```bash
+docker compose up -d
+docker compose exec hub python -m app.admin set-daraja 1 --type paybill
+```
+then blank the `DARAJA_*` lines in `.env` and `docker compose up -d` again (the Hub keeps them
+encrypted in its database).
+
+## 9. Backups
+```bash
+chmod +x /opt/duka-pos/hub/deploy/backup.sh
+/opt/duka-pos/hub/deploy/backup.sh        # try it once
+crontab -e                                # add the line below
+30 2 * * * /opt/duka-pos/hub/deploy/backup.sh >> $HOME/hub-backups/backup.log 2>&1
+```
+That keeps 14 nightly copies **on the server**. Once a week copy the newest one to your PC (and
+keep it somewhere private: it holds shop data):
+```powershell
+scp -i $HOME\.ssh\oracle_hub ubuntu@<SERVER_IP>:/home/deploy/hub-backups/hub-*.sqlite3 .
+```
+(As `ubuntu`, you may need `sudo cp` the file to `/home/ubuntu` first.)
+
+## 10. One-click updates from GitHub (optional, later)
+The `deploy-hub` workflow (Actions tab → *Run workflow*) updates the server for you. Make a
+separate key for GitHub Actions on your PC:
+```powershell
+ssh-keygen -t ed25519 -f $HOME\.ssh\hub_actions -N '""'
+```
+Add `hub_actions.pub` to `/home/deploy/.ssh/authorized_keys` on the server, then set these
+**GitHub secrets** (repo → Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+|---|---|
+| `HUB_SSH_KEY` | contents of `hub_actions` (private key) |
+| `HUB_SSH_KNOWN_HOSTS` | output of `ssh-keyscan -t ed25519 <SERVER_IP>`: first check it matches `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` run on the server |
+| `HUB_SSH_HOST` | the server IP |
+| `HUB_SSH_USER` | `deploy` |
+| `HUB_DEPLOY_PATH` | `/opt/duka-pos` |
+| `HUB_URL` | `https://dukapos-hub.duckdns.org` |
+
+## 11. Things to know
+- **Idle reclaim:** Oracle may reclaim Always Free instances that sit idle for a long time
+  (VERIFY AGAINST OFFICIAL DOCS: Always Free Resources, "Idle Always Free compute instances"). Keep
+  the off-server backups; with them a new server is an hour's work.
+- **Public IP:** it stays while the instance exists. If you recreate the server, update DuckDNS.
+- **Data protection:** before real customers' data (names, M-Pesa phone numbers) goes on this
+  server, check registration with the ODPC and the rules on keeping data outside Kenya.
+  VERIFY AGAINST OFFICIAL DOCS: Data Protection Act 2019, ODPC registration regulations.
+- **Updates:** `sudo apt update && sudo apt -y upgrade` monthly; `docker compose up -d --build`
+  after pulling new Hub code (or use step 10).

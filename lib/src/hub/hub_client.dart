@@ -2,10 +2,53 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
+import 'device_link.dart';
 import 'hub_config.dart';
 
 /// Response from `GET /v1/shop`.
 typedef HubShopInfo = ({int shopId, String name, bool mpesaReady});
+
+/// Response from `POST /v1/invites`: a one-time code (shown once) and the QR text.
+typedef HubInvite = ({String code, DateTime expiresAt, String qrPayload, String deviceType});
+
+/// One row of `GET /v1/devices`.
+typedef HubDevice = ({
+  int id,
+  String name,
+  String deviceType,
+  String receiptPrefix,
+  DateTime? lastSeenAt,
+  DateTime? revokedAt,
+});
+
+DateTime? _time(Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
+
+/// One row sent to `POST /v1/sync/push`.
+typedef SyncRecord = ({String entity, String uuid, Map<String, Object?> payload});
+
+/// Response from `POST /v1/sync/push`.
+typedef SyncPushResult = ({int accepted, int ignored, int seq});
+
+/// One record from `GET /v1/sync/pull`; [deviceId] is the device that last sent it.
+typedef PulledRecord = ({String entity, String uuid, Map<String, Object?> payload, int seq, int? deviceId});
+
+/// A phone shift request (`POST /v1/shifts`, `GET /v1/shifts/{id}`). [status] is pending,
+/// approved, declined, revoked or expired; [serverTime] is the Hub's clock when it answered.
+typedef ShiftStatus = ({int id, String status, DateTime? expiresAt, DateTime serverTime});
+
+/// One row of `GET /v1/shift-requests` (main till): a pending request or a running phone shift.
+typedef ShiftRequest = ({
+  int id,
+  String status,
+  String userUuid,
+  String userName,
+  String deviceName,
+  DateTime requestedAt,
+  DateTime? expiresAt,
+});
+
+/// A page of `GET /v1/sync/pull`: [next] is the cursor for the following call.
+typedef SyncPullResult = ({List<PulledRecord> records, int next, bool more});
 
 enum StkPushStatus { pending, paid, failed, cancelled }
 
@@ -26,10 +69,7 @@ class StkStatus {
 
   factory StkStatus.fromJson(Map<String, dynamic> json) {
     final statusName = json['status'] as String? ?? 'pending';
-    final status = StkPushStatus.values.firstWhere(
-      (s) => s.name == statusName,
-      orElse: () => StkPushStatus.pending,
-    );
+    final status = StkPushStatus.values.firstWhere((s) => s.name == statusName, orElse: () => StkPushStatus.pending);
     return StkStatus(
       requestId: (json['request_id'] as num).toInt(),
       saleRef: json['sale_ref'] as String,
@@ -66,18 +106,66 @@ abstract interface class HubClient {
     required String phone,
   });
   Future<StkStatus> getStkStatus(HubConfig config, int requestId);
+
+  /// Owner/manager till: a one-time code for [staffName]'s new till or phone.
+  Future<HubInvite> createInvite(
+    HubConfig config, {
+    required String staffName,
+    required String deviceType,
+    int? localUserId,
+  });
+
+  /// New device: swaps an invite code for a device token. No API key needed.
+  Future<DeviceLink> redeemInvite(String hubUrl, {required String code, required String deviceName});
+
+  Future<List<HubDevice>> listDevices(HubConfig config);
+  Future<void> revokeDevice(HubConfig config, int deviceId);
+
+  /// The owner's till (it has the shop API key) gets its own device token for syncing.
+  Future<DeviceLink> registerSelf(HubConfig config, {required String deviceName});
+
+  /// Sends up to 500 changed rows. Repeats are harmless (the Hub keeps each uuid once).
+  Future<SyncPushResult> syncPush(DeviceLink link, List<SyncRecord> records);
+
+  /// Records the Hub has stored after [since] (oldest first), from every device.
+  Future<SyncPullResult> syncPull(DeviceLink link, {required int since, int limit = 500});
+
+  /// A phone asks to start a shift for [userUuid]; asking again returns the live request.
+  Future<ShiftStatus> requestShift(DeviceLink link, String userUuid);
+
+  /// The current state of this phone's shift request [id].
+  Future<ShiftStatus> getShift(DeviceLink link, int id);
+
+  /// Main till: phone shift requests waiting for an answer and shifts still running.
+  Future<List<ShiftRequest>> listShiftRequests(HubConfig config);
+
+  /// Main till: [decision] is approve, decline or revoke; [approverUuid] is the person deciding.
+  Future<void> decideShift(HubConfig config, int id, {required String decision, required String approverUuid});
+
+  /// The owner's or a manager's linked phone: the same list, with the device token.
+  Future<List<ShiftRequest>> listShiftRequestsOnDevice(DeviceLink link);
+
+  /// Deciding on a linked phone needs the approver's [pin]; the Hub checks it.
+  Future<void> decideShiftOnDevice(
+    DeviceLink link,
+    int id, {
+    required String decision,
+    required String approverUuid,
+    required String pin,
+  });
 }
 
 class DioHubClient implements HubClient {
   DioHubClient([Dio? dio])
-      : _dio = dio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 15),
-                receiveTimeout: const Duration(seconds: 30),
-                sendTimeout: const Duration(seconds: 15),
-              ),
-            );
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 30),
+              sendTimeout: const Duration(seconds: 15),
+            ),
+          );
 
   final Dio _dio;
 
@@ -85,17 +173,14 @@ class DioHubClient implements HubClient {
 
   @override
   Future<HubShopInfo> checkConnection(HubConfig config) => _call(() async {
-        final r = await _dio.get<Map<String, dynamic>>(
-          '${config.url}/v1/shop',
-          options: _auth(config),
-        );
-        final data = r.data!;
-        return (
-          shopId: (data['shop_id'] as num).toInt(),
-          name: data['name'] as String,
-          mpesaReady: data['mpesa_ready'] as bool,
-        );
-      });
+    final r = await _dio.get<Map<String, dynamic>>('${config.url}/v1/shop', options: _auth(config));
+    final data = r.data!;
+    return (
+      shopId: (data['shop_id'] as num).toInt(),
+      name: data['name'] as String,
+      mpesaReady: data['mpesa_ready'] as bool,
+    );
+  });
 
   @override
   Future<StkStatus> startStkPush(
@@ -103,42 +188,221 @@ class DioHubClient implements HubClient {
     required String saleRef,
     required int amount,
     required String phone,
-  }) =>
-      _call(() async {
-        final r = await _dio.post<Map<String, dynamic>>(
-          '${config.url}/v1/payments/stk',
-          data: {'sale_ref': saleRef, 'amount': amount, 'phone': phone},
-          options: _auth(config),
-        );
-        return StkStatus.fromJson(r.data!);
-      });
+  }) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '${config.url}/v1/payments/stk',
+      data: {'sale_ref': saleRef, 'amount': amount, 'phone': phone},
+      options: _auth(config),
+    );
+    return StkStatus.fromJson(r.data!);
+  });
 
   @override
   Future<StkStatus> getStkStatus(HubConfig config, int requestId) => _call(() async {
-        final r = await _dio.get<Map<String, dynamic>>(
-          '${config.url}/v1/payments/stk/$requestId',
+    final r = await _dio.get<Map<String, dynamic>>('${config.url}/v1/payments/stk/$requestId', options: _auth(config));
+    return StkStatus.fromJson(r.data!);
+  });
+
+  @override
+  Future<HubInvite> createInvite(
+    HubConfig config, {
+    required String staffName,
+    required String deviceType,
+    int? localUserId,
+  }) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '${config.url}/v1/invites',
+      data: {'staff_name': staffName, 'device_type': deviceType, 'local_user_id': localUserId},
+      options: _auth(config),
+    );
+    final d = r.data!;
+    return (
+      code: d['code'] as String,
+      expiresAt: _time(d['expires_at'])!,
+      qrPayload: d['qr_payload'] as String,
+      deviceType: d['device_type'] as String,
+    );
+  });
+
+  @override
+  Future<DeviceLink> redeemInvite(String hubUrl, {required String code, required String deviceName}) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '$hubUrl/v1/invites/redeem',
+      data: {'code': code, 'device_name': deviceName},
+    );
+    return DeviceLink.fromJson(r.data!, hubUrl: hubUrl);
+  });
+
+  @override
+  Future<List<HubDevice>> listDevices(HubConfig config) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>('${config.url}/v1/devices', options: _auth(config));
+    return [
+      for (final d in (r.data!['devices'] as List).cast<Map<String, dynamic>>())
+        (
+          id: (d['id'] as num).toInt(),
+          name: d['name'] as String,
+          deviceType: d['device_type'] as String,
+          receiptPrefix: d['receipt_prefix'] as String,
+          lastSeenAt: _time(d['last_seen_at']),
+          revokedAt: _time(d['revoked_at']),
+        ),
+    ];
+  });
+
+  @override
+  Future<void> revokeDevice(HubConfig config, int deviceId) => _call(() async {
+    await _dio.post<Map<String, dynamic>>('${config.url}/v1/devices/$deviceId/revoke', options: _auth(config));
+  });
+
+  @override
+  Future<DeviceLink> registerSelf(HubConfig config, {required String deviceName}) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '${config.url}/v1/devices/self',
+      data: {'device_name': deviceName},
+      options: _auth(config),
+    );
+    return DeviceLink.fromJson(r.data!, hubUrl: config.url);
+  });
+
+  @override
+  Future<SyncPushResult> syncPush(DeviceLink link, List<SyncRecord> records) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/sync/push',
+      data: {
+        'records': [
+          for (final x in records) {'entity': x.entity, 'uuid': x.uuid, 'payload': x.payload},
+        ],
+      },
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    final d = r.data!;
+    return (
+      accepted: (d['accepted'] as num).toInt(),
+      ignored: (d['ignored'] as num).toInt(),
+      seq: (d['seq'] as num).toInt(),
+    );
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<SyncPullResult> syncPull(DeviceLink link, {required int since, int limit = 500}) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/sync/pull',
+      queryParameters: {'since': since, 'limit': limit},
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    final d = r.data!;
+    return (
+      records: [
+        for (final x in (d['records'] as List).cast<Map<String, dynamic>>())
+          (
+            entity: x['entity'] as String,
+            uuid: x['uuid'] as String,
+            payload: (x['payload'] as Map).cast<String, Object?>(),
+            seq: (x['seq'] as num).toInt(),
+            deviceId: (x['device_id'] as num?)?.toInt(),
+          ),
+      ],
+      next: (d['next'] as num).toInt(),
+      more: d['more'] as bool,
+    );
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<ShiftStatus> requestShift(DeviceLink link, String userUuid) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/shifts',
+      data: {'user_uuid': userUuid},
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    return _shift(r.data!);
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<ShiftStatus> getShift(DeviceLink link, int id) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/shifts/$id',
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    return _shift(r.data!);
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<List<ShiftRequest>> listShiftRequests(HubConfig config) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>('${config.url}/v1/shift-requests', options: _auth(config));
+    return _requests(r.data!);
+  });
+
+  @override
+  Future<List<ShiftRequest>> listShiftRequestsOnDevice(DeviceLink link) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/device/shift-requests',
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    return _requests(r.data!);
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<void> decideShiftOnDevice(
+    DeviceLink link,
+    int id, {
+    required String decision,
+    required String approverUuid,
+    required String pin,
+  }) => _call(() async {
+    await _dio.post<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/device/shift-requests/$id/decide',
+      data: {'decision': decision, 'approver_uuid': approverUuid, 'pin': pin},
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+  }, unauthorized: deviceRevokedMessage);
+
+  static List<ShiftRequest> _requests(Map<String, dynamic> data) => [
+    for (final d in (data['requests'] as List).cast<Map<String, dynamic>>())
+      (
+        id: (d['id'] as num).toInt(),
+        status: d['status'] as String,
+        userUuid: d['user_uuid'] as String,
+        userName: d['user_name'] as String? ?? '',
+        deviceName: d['device_name'] as String? ?? '',
+        requestedAt: DateTime.parse(d['requested_at'] as String).toLocal(),
+        expiresAt: _time(d['expires_at']),
+      ),
+  ];
+
+  @override
+  Future<void> decideShift(HubConfig config, int id, {required String decision, required String approverUuid}) =>
+      _call(() async {
+        await _dio.post<Map<String, dynamic>>(
+          '${config.url}/v1/shift-requests/$id/decide',
+          data: {'decision': decision, 'approver_uuid': approverUuid},
           options: _auth(config),
         );
-        return StkStatus.fromJson(r.data!);
       });
 
-  Future<T> _call<T>(Future<T> Function() fn) async {
+  static ShiftStatus _shift(Map<String, dynamic> d) => (
+    id: (d['id'] as num).toInt(),
+    status: d['status'] as String,
+    expiresAt: d['expires_at'] == null ? null : DateTime.parse(d['expires_at'] as String),
+    serverTime: DateTime.parse(d['server_time'] as String),
+  );
+
+  /// What a 401 on a device-token call means.
+  static const deviceRevokedMessage =
+      'The Hub no longer accepts this device (it was revoked). Ask the owner for a new code.';
+
+  Future<T> _call<T>(
+    Future<T> Function() fn, {
+    String unauthorized = 'The Hub refused the API key. Check Hub settings.',
+  }) async {
     try {
       return await fn();
     } on DioException catch (e) {
       final status = e.response?.statusCode;
+      if (status == 401) throw UserInputException(unauthorized);
       final data = e.response?.data;
       if (data is Map && data['detail'] is String) {
         final detail = (data['detail'] as String).trim();
-        if (detail.isNotEmpty) {
-          if (status == 401) {
-            throw const UserInputException('The Hub refused the API key. Check Hub settings.');
-          }
-          throw UserInputException(detail);
-        }
-      }
-      if (status == 401) {
-        throw const UserInputException('The Hub refused the API key. Check Hub settings.');
+        if (detail.isNotEmpty) throw UserInputException(detail);
       }
       if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout ||
@@ -148,9 +412,7 @@ class DioHubClient implements HubClient {
       if (e.type == DioExceptionType.connectionError) {
         throw const UserInputException('Could not reach the Hub. Check the internet and Hub address.');
       }
-      throw UserInputException(
-        status != null ? 'Hub error (HTTP $status).' : 'Could not reach the Hub.',
-      );
+      throw UserInputException(status != null ? 'Hub error (HTTP $status).' : 'Could not reach the Hub.');
     }
   }
 }

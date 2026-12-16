@@ -11,6 +11,7 @@ import '../inventory/inventory_widgets.dart';
 import '../reports/report_service.dart';
 import '../reports/reports_screen.dart';
 import '../sales/sales_service.dart';
+import '../shifts/phone_shifts_card.dart';
 import '../shop/dashboard_layout_card.dart';
 import '../shop/shop_settings_repository.dart';
 import '../ui/common.dart';
@@ -68,6 +69,7 @@ class DashboardScreen extends ConsumerWidget {
               children: [
                 const WelcomeBanner(),
                 const SizedBox(height: 12),
+                const PhoneShiftsCard(hideWhenEmpty: true),
                 Wrap(
                   spacing: 12,
                   runSpacing: 12,
@@ -113,7 +115,7 @@ class DashboardScreen extends ConsumerWidget {
                 for (final s in sales.take(6))
                   ReportRow(
                     'dash-sale-${s.sale.id}',
-                    l10n.saleNumber(s.sale.id),
+                    l10n.saleTitle(s.sale),
                     Money.cents(s.sale.totalCents).format(),
                     detail: s.cashierName,
                     chip: switch (s.sale.status) {
@@ -133,12 +135,13 @@ class DashboardScreen extends ConsumerWidget {
             [] => empty(l10n.stockNothingLow),
             final low => Column(
               children: [
-                for (final p in low.take(6))
+                // Below zero first: those need a count, not just a reorder.
+                for (final p in [...low.where((v) => v.isNegative), ...low.where((v) => !v.isNegative)].take(6))
                   ReportRow(
                     'dash-low-${p.product.id}',
                     p.product.name,
-                    l10n.reportStockLeft(stockText(p)),
-                    icon: Icons.warning_amber_rounded,
+                    p.isNegative ? l10n.stockNegativeReconcile(stockText(p)) : l10n.reportStockLeft(stockText(p)),
+                    icon: p.isNegative ? Icons.report_problem_outlined : Icons.warning_amber_rounded,
                   ),
               ],
             ),

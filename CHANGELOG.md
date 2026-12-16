@@ -5,6 +5,81 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Approve phone shifts on your own phone** (Hub schema v5, no app schema change): the owner or a
+  manager logged in on their own linked phone sees the same *Phone shifts* card and decides there.
+  Each decision asks for their PIN, which the Hub checks against the synced PIN hash; 5 wrong PINs
+  per phone or per person block it for 15 minutes. New Hub endpoints:
+  `GET /v1/device/shift-requests`, `POST /v1/device/shift-requests/{id}/decide` (device token + PIN).
+  The Hub now needs `bcrypt` (5.1.0).
+- **Hub: push tokens, ready for Firebase** (Hub schema v5): `PUT`/`DELETE /v1/device/me/push-token`
+  stores one token per device for the person logged in. When a phone asks to start a shift, the
+  Hub picks the approvers' tokens and hands them to a push sender. Until a Firebase project is set
+  up the sender only writes a log line, so nothing is sent yet and the app does not register tokens.
+- **Approve phone shifts on the main till** (no schema change): a *Phone shifts* card on the
+  Dashboard (only while someone is waiting or a phone shift is running) and in Shop settings lists
+  phone shift requests with **Approve** / **Decline**, and running shifts with **End shift**. It
+  refreshes every 15 s, and shows only for the owner or staff who can manage staff, once the Hub
+  is set up. The decision is recorded on the Hub under the person logged in.
+- **Phones: sell only during an approved shift** (no schema change): on a phone that joined the
+  shop, a cashier opening Sell sees **Ask to start a shift**. The phone then waits (checking every
+  few seconds) until the owner or a manager approves it on the main till, and sells until closing
+  time. It locks again at closing time (even offline), when the shift is ended from the main till,
+  or if the phone's clock is set back. The owner and managers can sell on a phone without asking.
+- **Opening hours** (database schema v12): Shop settings › *Opening hours* takes the time the
+  shop opens and closes (24-hour Kenya time, e.g. 08:00 and 19:00). They sync to the Hub and to
+  linked devices; shifts approved for phones will end at closing time.
+- **Hub: phone shift requests** (Hub schema v4; nothing on screen yet): a phone can ask to start a
+  shift for the person logged in on it, and the main till can approve, decline or revoke it. A
+  shift ends at the shop's closing time (or midnight). Only the main till can decide, and only for
+  the owner or a manager. New endpoints: `POST /v1/shifts`, `GET /v1/shifts/{id}`,
+  `GET /v1/shift-requests`, `POST /v1/shift-requests/{id}/decide`.
+- **Receipt numbers per device and a below-zero stock flag** (no schema change):
+  - Once a till or phone syncs with the Hub, its sales are numbered with its own prefix, e.g.
+    `TILL1-0042` or `PH1-0007`, so two devices never print the same number. Sales lists, the
+    sale screen and the receipt show it. Tills that don't sync keep `Sale #42`.
+  - Products with stock below zero (more sold than recorded, e.g. two devices sold the last one
+    before syncing) show **Below zero** on Stock levels, with a filter and a "count it and adjust"
+    note on the product, and come first in the Dashboard's low-stock card and the home count.
+- **Phones fill up from the Hub** (no schema change): a phone that joins with a code now copies
+  the shop's details, VAT rates, staff (with their PINs and permissions), products, sales, stock
+  movements and shift logs from the Hub, then shows the login screen. Linked devices sync by
+  themselves every 2 minutes (receive first, then send); the waiting screen has **Sync now**.
+  - Sales only move forward (awaiting payment -> paid -> cancelled); stock movements, sale lines
+    and payments are never changed once there.
+  - For products, VAT rates, people and shop details the Hub's copy wins, except when this
+    device changed the same thing and hasn't sent it yet; then its change goes up and wins.
+  - A joined phone takes the shop's VAT rates instead of sending its own default set.
+  - If something arrives before what it belongs to (e.g. a payment before its sale), syncing
+    stops there and tries again next time; the error shows on the Sync card.
+  - Unlinking a device switches its syncing off.
+- **Sync this till to the Hub** (no schema change): Shop settings › *Sync with the Hub* (shown once the
+  Hub is set up). **Turn on sync** registers the till with the Hub, then sends every existing record
+  once; after that only changes go. **Sync now** sends what is waiting; the card shows how many
+  changes wait, the last sync time and the last error. A failed send loses nothing: it is retried
+  next time. Product photos, the shop logo and login picture stay on the till. Receiving other
+  devices' changes comes next.
+- **Getting ready to sync** (database schema v11; nothing to see on screen yet):
+  - Every product, sale, sale line, payment, stock movement, person, VAT rate and shift log gets a
+    unique ID that will be the same on every linked device. Existing data gets its IDs during the
+    upgrade.
+  - Sales can hold a receipt number with the device's prefix (e.g. `PH1-0042`); used once syncing starts.
+  - Once a device is linked and syncing is switched on, the database itself notes every change that
+    still has to go to the Hub (`sync_outbox`). Unlinked tills note nothing.
+  - Hub: `POST /v1/devices/self`, `POST /v1/sync/push`, `GET /v1/sync/pull` (Hub schema v3).
+- **Link devices to a shop** (no app schema change; Hub schema v2):
+  - **Staff → person → Link a device** makes a one-time 6-digit code and QR code on the Hub for a phone or
+    till, valid for 15 minutes, with a countdown and *New code* when it expires. Needs the Hub set up.
+  - **Join an existing shop** on the first-run screen: scan the QR (Android, iPhone, Mac) or type the Hub
+    address and code. The device token is kept in the OS secure store.
+  - A joined device shows *Linked to <shop>* until Hub sync (next phase) copies the shop's products and
+    staff to it. *Unlink this device* undoes it.
+  - **Shop settings → Linked devices** lists joined tills and phones with their receipt prefix and last seen
+    time; *Revoke* stops one working with the Hub straight away.
+  - Hub: wrong codes are limited (10 per address, 200 overall per 15 minutes); codes work once.
+- **Shift logs** (database schema v10: `shift_logs` table):
+  - Every staff login and lock/logout is recorded locally with the date and time.
+  - **Staff → Shift logs** (clock icon) shows who logged in and out for Today, Yesterday or the Last 7 days,
+    with a staff filter.
 - **Dashboard, tour and custom reports** (database schema v9: `shop_settings.brand_background`, `show_intro`,
   `dashboard_layout`):
   - **Dashboard** for owners and managers (their new start page): welcome banner, today's figures (takings,

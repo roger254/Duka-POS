@@ -8,6 +8,7 @@ import '../core/quantity.dart';
 import '../core/tax.dart';
 import '../data/database.dart';
 import '../inventory/inventory_service.dart';
+import '../sync/sync_engine.dart' show SyncKeys;
 
 /// One product line in the cart the cashier is building.
 ///
@@ -59,7 +60,10 @@ class Cart {
     return Cart([for (final l in lines) l.productId == productId ? l.copyWith(quantity: quantity) : l]);
   }
 
-  Cart remove(int productId) => Cart([for (final l in lines) if (l.productId != productId) l]);
+  Cart remove(int productId) => Cart([
+    for (final l in lines)
+      if (l.productId != productId) l,
+  ]);
 }
 
 /// A finished sale as lists and receipts show it.
@@ -135,35 +139,39 @@ class SalesService {
 
   Future<void> _insertSaleLines(int saleId, List<(Product, TaxClass, Quantity, Money, Money)> priced) async {
     for (final (product, tax, qty, lineTotal, lineVat) in priced) {
-      await _db.into(_db.saleLines).insert(
-        SaleLinesCompanion.insert(
-          saleId: saleId,
-          productId: product.id,
-          productName: product.name,
-          unit: product.unit,
-          qtyMilli: qty.milli,
-          unitPriceCents: product.sellPriceCents,
-          taxCode: tax.code,
-          taxRateBp: tax.rateBp,
-          lineTotalCents: lineTotal.cents,
-          vatCents: lineVat.cents,
-          unitCostCents: Value(product.costPriceCents),
-        ),
-      );
+      await _db
+          .into(_db.saleLines)
+          .insert(
+            SaleLinesCompanion.insert(
+              saleId: saleId,
+              productId: product.id,
+              productName: product.name,
+              unit: product.unit,
+              qtyMilli: qty.milli,
+              unitPriceCents: product.sellPriceCents,
+              taxCode: tax.code,
+              taxRateBp: tax.rateBp,
+              lineTotalCents: lineTotal.cents,
+              vatCents: lineVat.cents,
+              unitCostCents: Value(product.costPriceCents),
+            ),
+          );
     }
   }
 
   Future<void> _deductStock(int saleId, int userId, List<(int productId, int qtyMilli)> lines) async {
     for (final (productId, qtyMilli) in lines) {
-      await _db.into(_db.stockLedger).insert(
-        StockLedgerCompanion.insert(
-          productId: productId,
-          qtyDeltaMilli: -qtyMilli,
-          reason: LedgerReason.sale,
-          reference: Value(saleReference(saleId)),
-          userId: Value(userId),
-        ),
-      );
+      await _db
+          .into(_db.stockLedger)
+          .insert(
+            StockLedgerCompanion.insert(
+              productId: productId,
+              qtyDeltaMilli: -qtyMilli,
+              reason: LedgerReason.sale,
+              reference: Value(saleReference(saleId)),
+              userId: Value(userId),
+            ),
+          );
     }
   }
 
@@ -182,33 +190,52 @@ class SalesService {
       }
 
       final now = _now();
-      final saleId = await _db.into(_db.sales).insert(
-        SalesCompanion.insert(
-          status: SaleStatus.paid,
-          userId: actor.user.id,
-          totalCents: total.cents,
-          vatCents: vat.cents,
-          createdAt: Value(now),
-          paidAt: Value(now),
-        ),
-      );
+      final saleId = await _db
+          .into(_db.sales)
+          .insert(
+            SalesCompanion.insert(
+              receiptNumber: Value(await _nextReceiptNumber()),
+              status: SaleStatus.paid,
+              userId: actor.user.id,
+              totalCents: total.cents,
+              vatCents: vat.cents,
+              createdAt: Value(now),
+              paidAt: Value(now),
+            ),
+          );
       await _insertSaleLines(saleId, priced);
       await _deductStock(saleId, actor.user.id, [for (final (p, _, qty, _, _) in priced) (p.id, qty.milli)]);
 
       // A zero total (free items only) records no payment: amounts must be > 0.
       if (total.cents > 0) {
-        await _db.into(_db.payments).insert(
-          PaymentsCompanion.insert(
-            saleId: saleId,
-            method: PaymentMethod.cash,
-            amountCents: total.cents,
-            tenderedCents: Value(tendered.cents),
-            changeCents: Value((tendered - total).cents),
-          ),
-        );
+        await _db
+            .into(_db.payments)
+            .insert(
+              PaymentsCompanion.insert(
+                saleId: saleId,
+                method: PaymentMethod.cash,
+                amountCents: total.cents,
+                tenderedCents: Value(tendered.cents),
+                changeCents: Value((tendered - total).cents),
+              ),
+            );
       }
       return saleId;
     });
+  }
+
+  /// Linked devices number receipts per device, "TILL1-0042" or "PH1-0007" (prefix from
+  /// the Hub, so two devices never print the same number). A till that isn't linked
+  /// returns null and keeps showing the sale id. Call inside the sale's transaction.
+  Future<String?> _nextReceiptNumber() async {
+    Future<String?> read(String key) async =>
+        (await (_db.select(_db.syncState)..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
+    final prefix = await read(SyncKeys.receiptPrefix);
+    if (prefix == null) return null;
+    final key = SyncKeys.receiptCounter(prefix);
+    final n = (int.tryParse(await read(key) ?? '') ?? 0) + 1;
+    await _db.into(_db.syncState).insertOnConflictUpdate(SyncStateCompanion.insert(key: key, value: '$n'));
+    return '$prefix-${n.toString().padLeft(4, '0')}';
   }
 
   /// Creates an unpaid sale (`awaitingPayment`) before sending an M-Pesa prompt.
@@ -229,15 +256,18 @@ class SalesService {
         throw const UserInputException('M-Pesa amount cannot exceed KES 250,000.');
       }
 
-      final saleId = await _db.into(_db.sales).insert(
-        SalesCompanion.insert(
-          status: SaleStatus.awaitingPayment,
-          userId: actor.user.id,
-          totalCents: total.cents,
-          vatCents: vat.cents,
-          createdAt: Value(_now()),
-        ),
-      );
+      final saleId = await _db
+          .into(_db.sales)
+          .insert(
+            SalesCompanion.insert(
+              receiptNumber: Value(await _nextReceiptNumber()),
+              status: SaleStatus.awaitingPayment,
+              userId: actor.user.id,
+              totalCents: total.cents,
+              vatCents: vat.cents,
+              createdAt: Value(_now()),
+            ),
+          );
       await _insertSaleLines(saleId, priced);
       return (saleId: saleId, shillings: shillings);
     });
@@ -246,8 +276,7 @@ class SalesService {
   /// Stores the Hub's STK request id on an awaiting-payment sale so status can
   /// be checked later even if the dialog closes.
   Future<void> setMpesaRequestId(int saleId, int requestId) async {
-    await (_db.update(_db.sales)
-          ..where((s) => s.id.equals(saleId) & s.status.equalsValue(SaleStatus.awaitingPayment)))
+    await (_db.update(_db.sales)..where((s) => s.id.equals(saleId) & s.status.equalsValue(SaleStatus.awaitingPayment)))
         .write(SalesCompanion(mpesaRequestId: Value(requestId)));
   }
 
@@ -275,14 +304,16 @@ class SalesService {
       final lines = await (_db.select(_db.saleLines)..where((l) => l.saleId.equals(saleId))).get();
       await _deductStock(saleId, actor.user.id, [for (final l in lines) (l.productId, l.qtyMilli)]);
       if (sale.totalCents > 0) {
-        await _db.into(_db.payments).insert(
-          PaymentsCompanion.insert(
-            saleId: saleId,
-            method: PaymentMethod.mpesa,
-            amountCents: sale.totalCents,
-            reference: Value(ref),
-          ),
-        );
+        await _db
+            .into(_db.payments)
+            .insert(
+              PaymentsCompanion.insert(
+                saleId: saleId,
+                method: PaymentMethod.mpesa,
+                amountCents: sale.totalCents,
+                reference: Value(ref),
+              ),
+            );
       }
     });
   }
@@ -338,16 +369,18 @@ class SalesService {
       if (wasPaid) {
         final lines = await (_db.select(_db.saleLines)..where((l) => l.saleId.equals(saleId))).get();
         for (final line in lines) {
-          await _db.into(_db.stockLedger).insert(
-            StockLedgerCompanion.insert(
-              productId: line.productId,
-              qtyDeltaMilli: line.qtyMilli,
-              reason: LedgerReason.saleCancelled,
-              reference: Value(saleReference(saleId)),
-              note: Value(why),
-              userId: Value(actor.user.id),
-            ),
-          );
+          await _db
+              .into(_db.stockLedger)
+              .insert(
+                StockLedgerCompanion.insert(
+                  productId: line.productId,
+                  qtyDeltaMilli: line.qtyMilli,
+                  reason: LedgerReason.saleCancelled,
+                  reference: Value(saleReference(saleId)),
+                  note: Value(why),
+                  userId: Value(actor.user.id),
+                ),
+              );
         }
       }
     });
@@ -357,19 +390,28 @@ class SalesService {
   static bool canSee(Session actor, Sale sale) => actor.can(Permission.viewAllSales) || sale.userId == actor.user.id;
 
   /// Sales made between [from] (inclusive) and [to] (exclusive), newest first,
-  /// limited to the ones [actor] may see.
-  Stream<List<SaleSummary>> watchSales(Session actor, {required DateTime from, required DateTime to}) {
+  /// limited to the ones [actor] may see. Optionally filter by [userId] and [limit].
+  Stream<List<SaleSummary>> watchSales(
+    Session actor, {
+    required DateTime from,
+    required DateTime to,
+    int? userId,
+    int? limit,
+  }) {
     final s = _db.sales;
     final lineCount = _db.saleLines.id.count();
     final ownOnly = actor.can(Permission.viewAllSales) ? const Constant(true) : s.userId.equals(actor.user.id);
-    final query = _db.select(s).join([
-      innerJoin(_db.users, _db.users.id.equalsExp(s.userId)),
-      leftOuterJoin(_db.saleLines, _db.saleLines.saleId.equalsExp(s.id), useColumns: false),
-    ])
-      ..addColumns([lineCount])
-      ..where(s.createdAt.isBiggerOrEqualValue(from) & s.createdAt.isSmallerThanValue(to) & ownOnly)
-      ..groupBy([s.id])
-      ..orderBy([OrderingTerm.desc(s.id)]);
+    final byUser = userId == null ? const Constant(true) : s.userId.equals(userId);
+    final query =
+        _db.select(s).join([
+            innerJoin(_db.users, _db.users.id.equalsExp(s.userId)),
+            leftOuterJoin(_db.saleLines, _db.saleLines.saleId.equalsExp(s.id), useColumns: false),
+          ])
+          ..addColumns([lineCount])
+          ..where(s.createdAt.isBiggerOrEqualValue(from) & s.createdAt.isSmallerThanValue(to) & ownOnly & byUser)
+          ..groupBy([s.id])
+          ..orderBy([OrderingTerm.desc(s.id)]);
+    if (limit != null) query.limit(limit);
     return query.watch().map(
       (rows) => [
         for (final r in rows)
@@ -384,10 +426,11 @@ class SalesService {
     final query = _db.select(_db.sales)..where((s) => s.id.equals(saleId));
     return query.watchSingleOrNull().asyncMap((sale) async {
       if (sale == null || !canSee(actor, sale)) return null;
-      final lines = await (_db.select(_db.saleLines)
-            ..where((l) => l.saleId.equals(saleId))
-            ..orderBy([(l) => OrderingTerm.asc(l.id)]))
-          .get();
+      final lines =
+          await (_db.select(_db.saleLines)
+                ..where((l) => l.saleId.equals(saleId))
+                ..orderBy([(l) => OrderingTerm.asc(l.id)]))
+              .get();
       final payments = await (_db.select(_db.payments)..where((p) => p.saleId.equals(saleId))).get();
       return SaleView(
         sale: sale,
@@ -410,9 +453,7 @@ class SalesService {
   Future<(Product, TaxClass)> _sellable(int productId) async {
     final row = await (_db.select(_db.products).join([
       innerJoin(_db.taxClasses, _db.taxClasses.id.equalsExp(_db.products.taxClassId)),
-    ])
-          ..where(_db.products.id.equals(productId)))
-        .getSingleOrNull();
+    ])..where(_db.products.id.equals(productId))).getSingleOrNull();
     if (row == null) throw const UserInputException('A product in the cart no longer exists.');
     final product = row.readTable(_db.products);
     if (!product.active) throw UserInputException('${product.name} is deactivated and cannot be sold.');

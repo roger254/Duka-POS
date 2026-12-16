@@ -1,11 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
 import '../dev/demo_data_button.dart';
+import '../hub/devices_card.dart';
 import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
+import '../shifts/phone_shifts_card.dart';
+import '../sync/sync_card.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 import '../ui/shell_scope.dart';
@@ -28,6 +32,8 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
   final _location = TextEditingController();
   final _kraPin = TextEditingController();
   final _footer = TextEditingController();
+  final _openTime = TextEditingController();
+  final _closeTime = TextEditingController();
   final _hubUrl = TextEditingController();
   final _hubApiKey = TextEditingController();
   int? _colour;
@@ -45,7 +51,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _phone, _location, _kraPin, _footer, _hubUrl, _hubApiKey]) {
+    for (final c in [_name, _phone, _location, _kraPin, _footer, _openTime, _closeTime, _hubUrl, _hubApiKey]) {
       c.dispose();
     }
     super.dispose();
@@ -95,6 +101,8 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
             brandBackground: _backgroundChanged ? _background : null,
             removeBrandBackground: _backgroundChanged && _background == null,
             showIntro: _showIntro,
+            openTime: _openTime.text,
+            closeTime: _closeTime.text,
           );
       if (nextHub == null) {
         await ref.read(hubConfigProvider.notifier).clear();
@@ -115,6 +123,15 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
     }
   }
 
+  /// 24-hour time box. Digits and ":" only, 5 at most, so a stray barcode scan can't fill it.
+  Widget _timeField(String key, TextEditingController controller, String label) => TextField(
+    key: Key(key),
+    controller: controller,
+    keyboardType: TextInputType.datetime,
+    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9:]')), LengthLimitingTextInputFormatter(5)],
+    decoration: InputDecoration(labelText: label, hintText: '19:00', counterText: ''),
+  );
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(shopSettingsProvider).value;
@@ -131,6 +148,8 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
       _location.text = settings.location ?? '';
       _kraPin.text = settings.kraPin ?? '';
       _footer.text = settings.receiptFooter ?? '';
+      _openTime.text = settings.openTime ?? '';
+      _closeTime.text = settings.closeTime ?? '';
     }
     final hubAsync = ref.watch(hubConfigProvider);
     if (!_hubLoaded && !hubAsync.isLoading) {
@@ -240,6 +259,21 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
+                SectionCard(
+                  icon: Icons.schedule_outlined,
+                  title: l10n.settingsHoursSection,
+                  hint: l10n.settingsHoursHint,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: _timeField('settings-open-time', _openTime, l10n.settingsOpenTime)),
+                        const SizedBox(width: 16),
+                        Expanded(child: _timeField('settings-close-time', _closeTime, l10n.settingsCloseTime)),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
                 const VatRatesCard(),
                 const SizedBox(height: 16),
                 SectionCard(
@@ -282,6 +316,9 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                     ],
                   ],
                 ),
+                const DevicesCard(),
+                const PhoneShiftsCard(),
+                const SyncCard(),
                 const SizedBox(height: 24),
                 FilledButton(
                   key: const Key('settings-save'),
