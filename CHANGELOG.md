@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Hub: phone shift requests** (Hub schema v4; nothing on screen yet): a phone can ask to start a
+  shift for the person logged in on it, and the main till can approve, decline or revoke it. A
+  shift ends at the shop's closing time (or midnight). Only the main till can decide, and only for
+  the owner or a manager. New endpoints: `POST /v1/shifts`, `GET /v1/shifts/{id}`,
+  `GET /v1/shift-requests`, `POST /v1/shift-requests/{id}/decide`.
 - **Receipt numbers per device and a below-zero stock flag** (no schema change):
   - Once a till or phone syncs with the Hub, its sales are numbered with its own prefix, e.g.
     `TILL1-0042` or `PH1-0007`, so two devices never print the same number. Sales lists, the

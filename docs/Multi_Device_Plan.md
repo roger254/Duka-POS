@@ -112,6 +112,19 @@ filter, `SalesService._nextReceiptNumber` with `receipt_counter:<prefix>` in syn
 - Signed/stored local shift pass with server-time offset guard so closing-time lock works even if the phone goes offline.
 - Owner/manager sees pending requests in a Dashboard card (Approve / Decline) and can revoke active phone shifts.
 
+**Design note (as built):** people are identified by their synced `uuid` (`user_uuid`,
+`decided_by_user_uuid`) instead of local ids. A phone asks with its device token (`POST /v1/shifts`,
+`GET /v1/shifts/{id}`). Deciding (`GET /v1/shift-requests`, `POST /v1/shift-requests/{id}/decide`) needs
+the shop API key, which only the main till holds, so a phone can never approve itself. The Hub also checks
+the approver is the owner or has `manageUsers`, and that nobody approves their own shift. A pass ends at
+the synced `close_time` (Kenya time, UTC+3, no DST), or midnight if unset or past. Unanswered requests
+lapse after 1 hour. Every answer includes `server_time`. Approving from the owner's phone (with their PIN)
+waits for Phase 5.
+
+**Order of PRs:** (a) Hub shift requests + tests (Hub schema v4) → (b) app schema v12: opening and
+closing hours in Shop settings, synced → (c) phone Sell asks for approval and keeps a pass with a
+clock guard → (d) Dashboard card on the till: approve, decline, revoke.
+
 ### 5. Push notifications (FCM)
 - Free Firebase project (no paid publishing required).
 - Hub sends FCM data/notification payload to registered owner/manager device tokens when a phone requests access.

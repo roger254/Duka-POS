@@ -132,6 +132,24 @@ MIGRATIONS: list[str] = [
     CREATE UNIQUE INDEX sync_records_key_idx ON sync_records (shop_id, entity, uuid);
     CREATE UNIQUE INDEX sync_records_seq_idx ON sync_records (shop_id, seq);
     """,
+    # v4 (multi-device Phase 4): a phone asks to start a shift, the owner's till decides.
+    """
+    -- People are known by the uuid they sync with (sync_records entity users).
+    -- expires_at is set on approval: the shop's closing time, else midnight.
+    CREATE TABLE shift_requests (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+        device_id INTEGER NOT NULL REFERENCES devices (id),
+        user_uuid TEXT NOT NULL,
+        user_name TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'declined', 'revoked')),
+        requested_at TEXT NOT NULL,
+        expires_at TEXT,
+        decided_by_user_uuid TEXT,
+        decided_at TEXT
+    );
+    CREATE INDEX shift_requests_shop_idx ON shift_requests (shop_id, status);
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)
