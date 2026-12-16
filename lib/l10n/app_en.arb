@@ -159,7 +159,7 @@
   "joinSubmit": "Join",
   "linkedTitle": "Linked to {shop}",
   "@linkedTitle": { "placeholders": { "shop": { "type": "String" } } },
-  "linkedBody": "This device ({device}, receipts start with {prefix}) is linked for {staff}. The shop's products and staff will be copied here once syncing is switched on in a coming update.",
+  "linkedBody": "This device ({device}, receipts start with {prefix}) is linked for {staff}. The shop's products and staff are being copied here from the Hub. If nothing arrives, ask the owner to turn on sync on the main till (Shop settings), then tap Sync now.",
   "@linkedBody": { "placeholders": { "device": { "type": "String" }, "prefix": { "type": "String" }, "staff": { "type": "String" } } },
   "linkedUnlink": "Unlink this device",
   "linkedUnlinkConfirm": "Unlink this device? To join again you will need a new code from the owner or a manager.",

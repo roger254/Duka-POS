@@ -98,9 +98,11 @@ outbox instead:
 **Hub schema v3:** `sync_records` and `devices.self_registered`.
 
 **Order of PRs:** (a) Hub sync endpoints + tests (**done**: `hub/app/sync.py`, `POST /v1/devices/self`,
-`POST /v1/sync/push`, `GET /v1/sync/pull`, Hub schema v3, `hub/tests/test_sync.py`) → (b) app schema v11 + uuid backfill + upgrade test →
-(c) push/pull engine + Sync now + status → (d) applying pulled rows (a joined phone fills up) →
-(e) negative-stock flag + receipt prefixes.
+`POST /v1/sync/push`, `GET /v1/sync/pull`, Hub schema v3, `hub/tests/test_sync.py`) → (b) app schema v11 + uuid backfill + upgrade test (**done**, PR #37) →
+(c) push engine + Sync card (**done**, PR #38: `lib/src/sync/sync_engine.dart`) → (d) applying pulled rows, a joined phone fills up
+(**done**: `lib/src/sync/sync_apply.dart`; pull before push; unsent local LWW changes are kept; seeded VAT rates and
+same-name people are adopted by code/name; a missing parent stops the pull without moving the cursor; auto sync every
+2 min) → (e) negative-stock flag + receipt prefixes.
 
 ### 4. Phone shift approval + closing time
 - Shop settings: opening/closing hours (`open_time`, `close_time`, timezone default `Africa/Nairobi`).

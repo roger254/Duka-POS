@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
 import '../inventory/camera_scan.dart';
+import '../sync/sync_engine.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
 import 'device_link.dart';
@@ -66,6 +67,9 @@ class _JoinShopScreenState extends ConsumerState<JoinShopScreen> {
       final name = _deviceName.text.trim();
       if (name.isEmpty) throw UserInputException(l10n.joinDeviceNameLabel);
       final link = await ref.read(hubClientProvider).redeemInvite(url, code: code, deviceName: name);
+      // Sync on before the link is saved: saving starts the background sync that
+      // copies the shop's products and staff here.
+      await ref.read(syncEngineProvider).enable(receiptPrefix: link.receiptPrefix);
       await ref.read(deviceLinkProvider.notifier).link(link);
     });
     if (!mounted) return;
@@ -138,14 +142,31 @@ class _JoinShopScreenState extends ConsumerState<JoinShopScreen> {
   }
 }
 
-/// Shown on a device that joined a shop but has no shop data yet. Syncing the
-/// shop's products and staff down to it is the next phase (Hub sync v1).
-class LinkedDeviceScreen extends ConsumerWidget {
+/// Shown on a device that joined a shop until the shop's details, products and staff
+/// arrive from the Hub (background sync, or Sync now). Then the login screen takes over.
+class LinkedDeviceScreen extends ConsumerStatefulWidget {
   const LinkedDeviceScreen({super.key, required this.link});
 
   final DeviceLink link;
 
-  Future<void> _unlink(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<LinkedDeviceScreen> createState() => _LinkedDeviceScreenState();
+}
+
+class _LinkedDeviceScreenState extends ConsumerState<LinkedDeviceScreen> {
+  bool _busy = false;
+
+  Future<void> _syncNow() async {
+    setState(() => _busy = true);
+    await runGuarded(context, () async {
+      final engine = ref.read(syncEngineProvider);
+      await engine.enable(receiptPrefix: widget.link.receiptPrefix); // no-op when already on
+      await engine.syncNow(widget.link);
+    });
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _unlink() async {
     final l10n = context.l10n;
     final yes = await showDialog<bool>(
       context: context,
@@ -161,13 +182,17 @@ class LinkedDeviceScreen extends ConsumerWidget {
         ],
       ),
     );
-    if (yes == true) await ref.read(deviceLinkProvider.notifier).unlink();
+    if (yes != true) return;
+    await ref.read(syncEngineProvider).disable();
+    await ref.read(deviceLinkProvider.notifier).unlink();
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final link = widget.link;
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final error = ref.watch(syncStatusProvider).value?.lastError;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -191,10 +216,28 @@ class LinkedDeviceScreen extends ConsumerWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                   ),
+                  if (error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      error,
+                      key: const Key('linked-sync-error'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                  ],
                   const SizedBox(height: 32),
+                  FilledButton.icon(
+                    key: const Key('linked-sync-now'),
+                    onPressed: _busy ? null : _syncNow,
+                    icon: _busy
+                        ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.sync),
+                    label: Text(l10n.syncNow),
+                  ),
+                  const SizedBox(height: 12),
                   OutlinedButton.icon(
                     key: const Key('linked-unlink'),
-                    onPressed: () => _unlink(context, ref),
+                    onPressed: _unlink,
                     icon: const Icon(Icons.link_off),
                     label: Text(l10n.linkedUnlink),
                   ),
