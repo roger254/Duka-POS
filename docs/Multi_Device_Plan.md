@@ -150,8 +150,17 @@ checked with bcrypt against the synced `pin_hash`; 5 wrong PINs per device or pe
 15 minutes block it. In the app, `PhoneShiftsCard` uses the device token on a linked phone and asks
 for the PIN on each decision.
 
-**Still needs Firebase (user to create the free project):** `google-services.json` /
-`GoogleService-Info.plist`, the `firebase_messaging` client registering its token with
-`PUT /v1/device/me/push-token`, an FCM HTTP v1 sender on the Hub using a service-account key from
-an environment variable (never git), and notification actions. VERIFY AGAINST OFFICIAL DOCS:
-Firebase Cloud Messaging HTTP v1 API, firebase_messaging on pub.dev.
+**FCM (as built, Firebase project `duka-pos-74b7f`):** Hub `FcmPushSender` signs an RS256 JWT with
+the service account, swaps it at `https://oauth2.googleapis.com/token` (scope
+`firebase.messaging`), reuses the access token until 5 min before expiry, and calls
+`POST /v1/projects/{id}/messages:send` with `token`, string `data`, a notification and
+`android.priority = high`; a 404 (or a 400 about the registration) drops the token. Settings:
+`FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_FILE` (a path; Docker mounts `hub/secrets/` at
+`/run/secrets`). The app's `lib/src/push/push_client.dart` starts Firebase on Android only,
+registers the token when an approver logs in (kept on lock, cleared when a non-approver logs in),
+and pings the Phone shifts card on pushes. `google-services.json` is git-ignored and the Gradle
+plugin only warns without it, so CI and other PCs build without push.
+
+**Not done:** Approve/Decline buttons inside the notification (deciding needs the PIN, so the
+notification opens the app instead), iPhone (paid Apple account), and CI release builds with
+`google-services.json` from a secret (`<GOOGLE_SERVICES_JSON_BASE64>`).

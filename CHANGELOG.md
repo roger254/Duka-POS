@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Push notifications for shift requests (Android)**: when a staff phone asks to start a
+  shift, the owner's and managers' Android phones get a "Shift request" notification, and an open
+  Phone shifts card shows it at once. A phone registers for this when the owner or a manager logs
+  in on it; locking keeps it; a cashier logging in removes it. The Hub sends through Firebase Cloud
+  Messaging (HTTP v1) when `FCM_PROJECT_ID` and `FCM_SERVICE_ACCOUNT_FILE` are set, and only logs
+  otherwise. Dead tokens are dropped. New app packages: `firebase_core` 5.3.0, `firebase_messaging`
+  17.2.0, plus the Google services Gradle plugin 4.6.0. `google-services.json` and the Hub's
+  service-account key are kept out of git; builds without them simply have no push. iPhone needs a
+  paid Apple account (later); the Windows till has no Firebase push and keeps its 15 s check.
 - **Approve phone shifts on your own phone** (Hub schema v5, no app schema change): the owner or a
   manager logged in on their own linked phone sees the same *Phone shifts* card and decides there.
   Each decision asks for their PIN, which the Hub checks against the synced PIN hash; 5 wrong PINs
