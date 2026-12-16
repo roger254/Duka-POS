@@ -30,7 +30,17 @@ Several provider details below can change; each is marked VERIFY.
    ssh-keygen -t ed25519 -f $HOME\.ssh\oracle_hub
    ```
    and upload `oracle_hub.pub`. Keep `oracle_hub` (the private key) on your PC only.
-5. Create. Note the **public IP** shown on the instance page.
+5. Networking choices on the create page: *Create new virtual cloud network*, *Create new public
+   subnet* (CIDR `10.0.0.0/24` is fine), private IPv4 *automatically assign*, **tick
+   "Automatically assign public IPv4 address"**, IPv6 off. The new network already routes
+   `0.0.0.0/0` to its Internet Gateway; don't add route rules.
+6. Create. Note the **public IP** shown on the instance page.
+
+**"Out of capacity for shape VM.Standard.A1.Flex"** is common on the free tier (no free Ampere
+servers left in that availability domain). Try another availability domain under *Placement*, clear
+any fault domain, or try again at quiet hours (early morning). Or use **VM.Standard.E2.1.Micro**
+(also Always Free, 1 GB RAM: add 2 GB swap before building, see step 5). Upgrading the account to
+Pay As You Go is said to help, but the account can then be charged: not without a budget alert.
 
 Our images (`python:3.12-slim`, `caddy:2`) have ARM versions, so nothing changes for Ampere.
 
@@ -65,6 +75,18 @@ sudo usermod -aG docker deploy
 sudo mkdir -p /opt/duka-pos && sudo chown deploy:deploy /opt/duka-pos
 sudo -iu deploy
 ```
+Only on the 1 GB E2.1.Micro shape (as `ubuntu`), add swap so the Docker build has room:
+```bash
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+**Who runs what.** `deploy` has **no password**, on purpose, so it can't `sudo` (a `[sudo] password
+for deploy` prompt just means "wrong user": press Ctrl+C).
+- As **`deploy`** (`sudo -iu deploy`): `git pull`, `docker compose ...`, editing `hub/.env`.
+- As **`ubuntu`** (type `exit` to get back): anything with `sudo` (packages, firewall, the Firebase key).
+- Never `sudo git ...` in `/opt/duka-pos`: it leaves root-owned files and later pulls fail.
 
 ## 6. Let the server read the private repo (read-only deploy key)
 As `deploy` on the server:
@@ -136,7 +158,38 @@ scp -i $HOME\.ssh\oracle_hub ubuntu@<SERVER_IP>:/home/deploy/hub-backups/hub-*.s
 ```
 (As `ubuntu`, you may need `sudo cp` the file to `/home/ubuntu` first.)
 
-## 10. One-click updates from GitHub (optional, later)
+## 10. Push notifications (Firebase)
+Needed for the "Shift request" notification on the owner's Android phone. The key is a secret:
+copy it with `scp`, never paste it anywhere.
+
+On your PC:
+```powershell
+scp -i $HOME\.ssh\oracle_hub "C:\path\to\your-firebase-key.json" ubuntu@<SERVER_IP>:/tmp/firebase-service-account.json
+```
+On the server as **`ubuntu`**. The Hub runs inside Docker as user id **10001**, so that user must
+own the key (otherwise the log says `push disabled ... (PermissionError)`):
+```bash
+sudo mkdir -p /opt/duka-pos/hub/secrets
+sudo mv /tmp/firebase-service-account.json /opt/duka-pos/hub/secrets/
+sudo chown -R 10001:10001 /opt/duka-pos/hub/secrets
+sudo chmod 700 /opt/duka-pos/hub/secrets
+sudo chmod 400 /opt/duka-pos/hub/secrets/firebase-service-account.json
+```
+Then as **`deploy`**, add to `hub/.env`:
+```
+FCM_PROJECT_ID=<FCM_PROJECT_ID>
+FCM_SERVICE_ACCOUNT_FILE=/run/secrets/firebase-service-account.json
+```
+and restart and check:
+```bash
+cd /opt/duka-pos/hub && docker compose up -d --force-recreate hub
+docker compose logs hub | grep -i push
+```
+Want: `push: Firebase Cloud Messaging on for project ...`. `push: off` means the two `.env` lines are
+missing; `push disabled: ...` names the problem (e.g. `PermissionError`, `FileNotFoundError`).
+Replacing the key later: same steps, as `ubuntu` (only user 10001 can read the folder).
+
+## 11. One-click updates from GitHub (optional, later)
 The `deploy-hub` workflow (Actions tab → *Run workflow*) updates the server for you. Make a
 separate key for GitHub Actions on your PC:
 ```powershell
@@ -154,7 +207,7 @@ Add `hub_actions.pub` to `/home/deploy/.ssh/authorized_keys` on the server, then
 | `HUB_DEPLOY_PATH` | `/opt/duka-pos` |
 | `HUB_URL` | `https://dukapos-hub.duckdns.org` |
 
-## 11. Things to know
+## 12. Things to know
 - **Idle reclaim:** Oracle may reclaim Always Free instances that sit idle for a long time
   (VERIFY AGAINST OFFICIAL DOCS: Always Free Resources, "Idle Always Free compute instances"). Keep
   the off-server backups; with them a new server is an hour's work.
@@ -162,5 +215,6 @@ Add `hub_actions.pub` to `/home/deploy/.ssh/authorized_keys` on the server, then
 - **Data protection:** before real customers' data (names, M-Pesa phone numbers) goes on this
   server, check registration with the ODPC and the rules on keeping data outside Kenya.
   VERIFY AGAINST OFFICIAL DOCS: Data Protection Act 2019, ODPC registration regulations.
-- **Updates:** `sudo apt update && sudo apt -y upgrade` monthly; `docker compose up -d --build`
-  after pulling new Hub code (or use step 10).
+- **Updates:** `sudo apt update && sudo apt -y upgrade` monthly (as `ubuntu`). New Hub code, as
+  `deploy`: `cd /opt/duka-pos && git pull && cd hub && docker compose up -d --build` (or use step
+  11). The Hub upgrades its database by itself on start.

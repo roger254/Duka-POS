@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Privacy policy page**: the Hub serves a public privacy policy at `/privacy` (for Google Play).
+  The contact email comes from `PRIVACY_CONTACT_EMAIL` in the Hub's `.env`.
+- **NCBA plan** (`docs/NCBA_Plan.md`): STK push + paybill push notifications, from NCBA's documents.
+- **Google Play release signing**: Android release builds are signed with the upload key named in
+  `android/key.properties` (git-ignored, written by hand on the build PC). Without that file they fall
+  back to the debug key with a Gradle warning. Steps are in `docs/Secrets.md`.
 - **Push notifications for shift requests (Android)**: when a staff phone asks to start a
   shift, the owner's and managers' Android phones get a "Shift request" notification, and an open
   Phone shifts card shows it at once. A phone registers for this when the owner or a manager logs
@@ -170,6 +176,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   cashiers and ~6 weeks of sales through the normal sale code. It cannot be removed, so only use it on a test till.
 
 ### Fixed
+- **Login on a shop with only the owner**: after locking, typing the owner PIN did nothing (the
+  pad just cleared), because the login used the "picked" person, and with one account nobody is
+  picked. Found on the first Google Play test build. Version 0.2.1+3.
+- Hub: its own log lines (e.g. `push: Firebase Cloud Messaging on`, `push: off`) now show in
+  `docker compose logs`; before, only errors did, so a working push setup looked silent.
+  `docs/Hosting_Oracle.md` gained the Firebase key steps (owner uid 10001), who runs what
+  (`deploy` vs `ubuntu`), and what to do about "out of capacity".
 - Receipts could not be viewed on a till with nowhere to share to (e.g. Windows): a **View receipt** button
   now shows the receipt on screen, after a sale and on the sale details screen.
 - Product editor tax/unit boxes no longer overflow on narrow windows.

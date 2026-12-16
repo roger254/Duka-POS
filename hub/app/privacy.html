@@ -1,0 +1,105 @@
+<!doctype html>
+<!--
+  Duka POS privacy policy, served by the Hub at GET /privacy (public, needed for Google Play).
+  $contact and $updated are filled in by app.main. Keep this file honest: when the app or Hub
+  starts collecting something new, or sends data to a new company, update this page first.
+  Not legal advice. VERIFY AGAINST OFFICIAL DOCS: Kenya Data Protection Act 2019 and the
+  ODPC registration guidance, and Google Play "User Data" policy.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duka POS privacy policy</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem;
+         line-height: 1.55; color: #1d1d1f; }
+  h1 { font-size: 1.6rem; } h2 { font-size: 1.15rem; margin-top: 1.8rem; }
+  li { margin: .25rem 0; } .muted { color: #666; }
+</style>
+</head>
+<body>
+<h1>Duka POS privacy policy</h1>
+<p class="muted">Last updated: $updated</p>
+
+<p>Duka POS is a point-of-sale app for shops in Kenya. This page explains what information the
+app and its server (the "Hub") handle, why, who else receives it, and your rights under the
+Kenya Data Protection Act, 2019.</p>
+
+<h2>Who is responsible</h2>
+<p>Each shop that uses Duka POS decides what it records about its staff and customers, so the
+shop is the data controller for that information. Duka POS (the developer) runs the Hub and the
+app for the shop, and handles that information only to provide the service to the shop.</p>
+
+<h2>Information kept on the device</h2>
+<ul>
+  <li>Shop details: name, logo, address, KRA PIN and tax settings that the owner enters.</li>
+  <li>Staff accounts: names, roles and permissions. Login PINs are stored only as one-way
+      hashes, never as the PIN itself.</li>
+  <li>Products, prices, stock movements, sales, refunds and shift records.</li>
+  <li>Payment records, including the customer phone number used for an M-Pesa payment and the
+      M-Pesa receipt number.</li>
+</ul>
+<p>This information stays in the app on the shop's devices unless the shop connects the app to
+a Hub.</p>
+
+<h2>Information on the Hub</h2>
+<p>When a shop connects to a Hub (to use M-Pesa prompts, several devices, or phone approvals),
+the Hub also holds:</p>
+<ul>
+  <li>Copies of the shop records listed above, so the shop's devices stay in step.</li>
+  <li>The names of the shop's linked devices.</li>
+  <li>M-Pesa payment requests and their results: phone number, amount, receipt number, and the
+      payer's name and phone number when Safaricom or the shop's bank reports them.</li>
+  <li>The shop's M-Pesa / bank API credentials, stored encrypted.</li>
+  <li>A notification token for owner and manager phones, used to send shift-request alerts.</li>
+  <li>Standard server logs (IP address, time, address requested), kept for security.</li>
+</ul>
+
+<h2>Who else receives information</h2>
+<ul>
+  <li><b>Safaricom (M-Pesa)</b> receives the customer phone number and amount when the shop
+      sends an M-Pesa payment prompt.</li>
+  <li><b>NCBA Bank</b>, only if the shop collects payments through an NCBA till or paybill,
+      sends the Hub the details of payments made to that shop.</li>
+  <li><b>Google Firebase Cloud Messaging</b> delivers shift-request alerts to owner and manager
+      phones. It receives the phone's notification token and the alert text (a staff name and a
+      device name).</li>
+  <li><b>Oracle Cloud</b> hosts the Hub server.</li>
+  <li>Receipts are shared (for example on WhatsApp) only when a staff member chooses to share
+      one.</li>
+</ul>
+<p>Duka POS does not sell information, show ads, or use analytics or advertising trackers.</p>
+
+<h2>How long it is kept</h2>
+<p>Records on a device stay until the shop deletes them or removes the app. Hub records are
+kept while the shop uses the service, and sales and payment records for as long as Kenyan tax
+law requires a business to keep them. A shop can ask for its Hub data to be deleted when it
+stops using the service; records that the law requires to be kept are deleted when that period
+ends.</p>
+
+<h2>How it is protected</h2>
+<ul>
+  <li>Connections between the app and the Hub are encrypted (HTTPS).</li>
+  <li>PINs, API keys and device keys are stored as one-way hashes. Payment credentials are
+      encrypted.</li>
+  <li>Each device has its own key, and the owner can revoke a lost device.</li>
+</ul>
+
+<h2>Your rights</h2>
+<p>Under the Kenya Data Protection Act, 2019 you may ask to see, correct or delete information
+about you, or object to how it is used. Customers and staff should first contact the shop they
+dealt with, because the shop controls those records. You can also contact Duka POS below. If
+you are not satisfied, you can complain to the Office of the Data Protection Commissioner
+(<a href="https://www.odpc.go.ke">www.odpc.go.ke</a>).</p>
+
+<h2>Children</h2>
+<p>Duka POS is a business tool for adults and is not meant for children.</p>
+
+<h2>Changes</h2>
+<p>When this policy changes, the new version is published on this page with a new date.</p>
+
+<h2>Contact</h2>
+<p>$contact</p>
+</body>
+</html>

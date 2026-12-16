@@ -1,19 +1,22 @@
 """Entry point of the Duka POS Hub (FastAPI).
 
-Public (no API key): GET /healthz, and the payment callback Safaricom calls
+Public (no API key): GET /healthz, GET /privacy, and the payment callback Safaricom calls
 (protected by a long secret in its URL instead). Everything else needs the shop's
 API key in the `X-Api-Key` header.
 """
 
+import html
 import logging
 import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
+from string import Template
 from typing import Annotated
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -51,6 +54,39 @@ def _hide_secrets_in_access_log() -> None:
     access = logging.getLogger("uvicorn.access")
     if not any(isinstance(f, HideCallbackSecret) for f in access.filters):
         access.addFilter(HideCallbackSecret())
+
+
+class _HubLogHandler(logging.StreamHandler):
+    """Marks the handler we add, so create_app() never adds a second one."""
+
+
+def _show_hub_logs() -> None:
+    """Our own INFO lines (e.g. "push: Firebase Cloud Messaging on") in `docker compose logs`.
+
+    Uvicorn only sets up its own loggers, and Python drops INFO from the rest, so without this
+    a working setup was silent and only failures showed.
+    """
+    hub = logging.getLogger("duka_hub")
+    hub.setLevel(logging.INFO)
+    if not any(isinstance(h, _HubLogHandler) for h in hub.handlers):
+        handler = _HubLogHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        hub.addHandler(handler)
+
+
+# Change this date whenever privacy.html changes.
+PRIVACY_UPDATED = "16 December 2026"
+
+
+def _privacy_page(contact_email: str) -> str:
+    """The policy page with the contact line filled in (escaped: it comes from .env)."""
+    if contact_email:
+        e = html.escape(contact_email, quote=True)
+        contact = f'Email <a href="mailto:{e}">{e}</a>.'
+    else:
+        contact = "Use the contact details on the Duka POS listing in Google Play."
+    page = Template((Path(__file__).parent / "privacy.html").read_text(encoding="utf-8"))
+    return page.safe_substitute(contact=contact, updated=PRIVACY_UPDATED)
 
 
 class StkPushIn(BaseModel):
@@ -109,6 +145,7 @@ def create_app(
     daraja = daraja or DarajaClient()
     vault = Vault(settings.encryption_key) if settings.encryption_key else None
     _hide_secrets_in_access_log()
+    _show_hub_logs()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -182,6 +219,13 @@ def create_app(
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok", "version": settings.app_version}
+
+    privacy_page = _privacy_page(settings.privacy_contact_email)
+
+    @app.get("/privacy", response_class=HTMLResponse)
+    def privacy() -> str:
+        """Public privacy policy (Google Play needs its URL)."""
+        return privacy_page
 
     @app.get("/v1/shop")
     def whoami(conn: Db, shop: ShopId) -> dict:

@@ -147,6 +147,7 @@ def sender_from_settings(project_id: str, service_account_file: str) -> PushSend
     """FCM when a project id and a readable key file are set, else log only (never crashes
     the Hub over a missing or broken key)."""
     if not (project_id and service_account_file):
+        log.info("push: off (FCM_PROJECT_ID or FCM_SERVICE_ACCOUNT_FILE not set), only logging")
         return LogPushSender()
     try:
         sender = FcmPushSender.from_file(project_id, service_account_file)
