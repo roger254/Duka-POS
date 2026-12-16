@@ -32,6 +32,10 @@ typedef SyncPushResult = ({int accepted, int ignored, int seq});
 /// One record from `GET /v1/sync/pull`; [deviceId] is the device that last sent it.
 typedef PulledRecord = ({String entity, String uuid, Map<String, Object?> payload, int seq, int? deviceId});
 
+/// A phone shift request (`POST /v1/shifts`, `GET /v1/shifts/{id}`). [status] is pending,
+/// approved, declined, revoked or expired; [serverTime] is the Hub's clock when it answered.
+typedef ShiftStatus = ({int id, String status, DateTime? expiresAt, DateTime serverTime});
+
 /// A page of `GET /v1/sync/pull`: [next] is the cursor for the following call.
 typedef SyncPullResult = ({List<PulledRecord> records, int next, bool more});
 
@@ -114,6 +118,12 @@ abstract interface class HubClient {
 
   /// Records the Hub has stored after [since] (oldest first), from every device.
   Future<SyncPullResult> syncPull(DeviceLink link, {required int since, int limit = 500});
+
+  /// A phone asks to start a shift for [userUuid]; asking again returns the live request.
+  Future<ShiftStatus> requestShift(DeviceLink link, String userUuid);
+
+  /// The current state of this phone's shift request [id].
+  Future<ShiftStatus> getShift(DeviceLink link, int id);
 }
 
 class DioHubClient implements HubClient {
@@ -267,6 +277,32 @@ class DioHubClient implements HubClient {
       more: d['more'] as bool,
     );
   }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<ShiftStatus> requestShift(DeviceLink link, String userUuid) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/shifts',
+      data: {'user_uuid': userUuid},
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    return _shift(r.data!);
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<ShiftStatus> getShift(DeviceLink link, int id) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/shifts/$id',
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    return _shift(r.data!);
+  }, unauthorized: deviceRevokedMessage);
+
+  static ShiftStatus _shift(Map<String, dynamic> d) => (
+    id: (d['id'] as num).toInt(),
+    status: d['status'] as String,
+    expiresAt: d['expires_at'] == null ? null : DateTime.parse(d['expires_at'] as String),
+    serverTime: DateTime.parse(d['server_time'] as String),
+  );
 
   /// What a 401 on a device-token call means.
   static const deviceRevokedMessage =
