@@ -115,6 +115,10 @@ abstract interface class HubClient {
     int? localUserId,
   });
 
+  /// New shop: the Hub creates it, its API key and its free trial (testing Hubs only,
+  /// `HUB_OPEN_SIGNUP=1`). No API key needed. Returns the new shop's [HubConfig].
+  Future<HubConfig> signUp(String hubUrl, {required String shopName, String? ownerName, String? ownerPhone});
+
   /// New device: swaps an invite code for a device token. No API key needed.
   Future<DeviceLink> redeemInvite(String hubUrl, {required String code, required String deviceName});
 
@@ -234,6 +238,20 @@ class DioHubClient implements HubClient {
       deviceType: d['device_type'] as String,
     );
   });
+
+  @override
+  Future<HubConfig> signUp(String hubUrl, {required String shopName, String? ownerName, String? ownerPhone}) =>
+      _call(() async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '$hubUrl/v1/signup',
+          data: {
+            'shop_name': shopName,
+            if (ownerName != null && ownerName.isNotEmpty) 'owner_name': ownerName,
+            if (ownerPhone != null && ownerPhone.isNotEmpty) 'owner_phone': ownerPhone,
+          },
+        );
+        return HubConfig(url: hubUrl, apiKey: r.data!['api_key'] as String);
+      });
 
   @override
   Future<DeviceLink> redeemInvite(String hubUrl, {required String code, required String deviceName}) => _call(() async {

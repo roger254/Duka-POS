@@ -10,6 +10,7 @@ import 'package:duka_pos/src/auth/permission.dart';
 import 'package:duka_pos/src/backup/backup_screen.dart';
 import 'package:duka_pos/src/data/database.dart';
 import 'package:duka_pos/src/data/database_provider.dart';
+import 'package:duka_pos/src/hub/auto_signup.dart';
 import 'package:duka_pos/src/hub/device_link.dart';
 import 'package:duka_pos/src/hub/hub_client.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
@@ -44,6 +45,7 @@ Widget buildTestApp(
   Directory? backupFolder,
   PushClient? push,
   bool skipIntro = true,
+  bool autoHubSignUp = false,
 }) {
   return ProviderScope(
     overrides: [
@@ -51,6 +53,8 @@ Widget buildTestApp(
       // Skip the feature tour (it has its own test).
       if (skipIntro) introDoneProvider.overrideWith(IntroAlreadyDone.new),
       pinHasherProvider.overrideWithValue(const FakePinHasher()),
+      // Off unless a test is about it, so other tests start with no Hub.
+      autoHubSignUpEnabledProvider.overrideWithValue(autoHubSignUp),
       appVersionProvider.overrideWithValue('9.9.9-test'),
       receiptSharerProvider.overrideWithValue(sharer ?? FakeReceiptSharer()),
       hubConfigStoreProvider.overrideWithValue(hubStore ?? InMemoryHubConfigStore()),
@@ -87,6 +91,7 @@ Future<void> pumpApp(
   PushClient? push,
   bool skipIntro = true,
   bool settle = true,
+  bool autoHubSignUp = false,
 }) async {
   // Narrower than kRailBreakpoint (840): phone layout, screens open on top with a back
   // button. Wide-window (sidebar) tests set their own size.
@@ -106,6 +111,7 @@ Future<void> pumpApp(
       backupFolder: backupFolder,
       push: push,
       skipIntro: skipIntro,
+      autoHubSignUp: autoHubSignUp,
     ),
   );
   // The welcome tour keeps moving, so it never "settles".
