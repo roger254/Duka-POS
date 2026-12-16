@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Automatic Hub set-up (testing)**: once the owner is logged in, a new shop signs itself up
+  on the default Hub (`https://dukapos-hub.duckdns.org`, change with
+  `--dart-define=DUKA_HUB_URL=...`) and saves its API key; if offline it tries again at the next
+  owner login. Joined staff devices and shops that already have Hub settings are left alone.
+  Shop settings shows the default Hub address. Turn off with `--dart-define=DUKA_AUTO_HUB_SIGNUP=false`.
 - **Admin dashboard v1 (Hub, `/admin`)**: login with email + password + authenticator code
   (TOTP, each code once, 5 wrong tries lock the email for 15 min), 30-minute idle sessions,
   CSRF checks and strict security headers. Pages: Overview (active / trial / grace / expired,

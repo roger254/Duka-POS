@@ -168,6 +168,18 @@ class FakeHubClient implements HubClient {
     );
   }
 
+  final List<({String hubUrl, String shopName, String? ownerName, String? ownerPhone})> signUps = [];
+
+  /// Thrown by [signUp] only (e.g. offline), so other calls still work.
+  Object? signUpError;
+
+  @override
+  Future<HubConfig> signUp(String hubUrl, {required String shopName, String? ownerName, String? ownerPhone}) async {
+    if (signUpError != null) throw signUpError!;
+    signUps.add((hubUrl: hubUrl, shopName: shopName, ownerName: ownerName, ownerPhone: ownerPhone));
+    return HubConfig(url: hubUrl, apiKey: 'signup-key-${signUps.length}');
+  }
+
   @override
   Future<DeviceLink> redeemInvite(String hubUrl, {required String code, required String deviceName}) async {
     if (error != null) throw error!;

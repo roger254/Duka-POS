@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
 import '../dev/demo_data_button.dart';
+import '../hub/auto_signup.dart';
 import '../hub/devices_card.dart';
 import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
@@ -82,7 +83,8 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
     final ok = await runGuarded(context, () async {
       final rawUrl = _hubUrl.text.trim();
       final rawKey = _hubApiKey.text.trim();
-      final HubConfig? nextHub = (rawUrl.isEmpty && rawKey.isEmpty)
+      // The pre-filled default address alone (no key) means "no Hub yet".
+      final HubConfig? nextHub = (rawKey.isEmpty && (rawUrl.isEmpty || rawUrl == kDefaultHubUrl))
           ? null
           : HubConfig.parse(rawUrl: rawUrl, rawApiKey: rawKey);
 
@@ -155,7 +157,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
     if (!_hubLoaded && !hubAsync.isLoading) {
       _hubLoaded = true;
       final hub = hubAsync.value;
-      _hubUrl.text = hub?.url ?? '';
+      _hubUrl.text = hub?.url ?? kDefaultHubUrl;
       _hubApiKey.text = hub?.apiKey ?? '';
     }
 
