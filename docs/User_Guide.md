@@ -108,8 +108,13 @@ their **recent sales** (with paid total and tap-to-open receipt) and **recent lo
    **Get a code**. A QR code and a 6-digit code appear; they work once and expire after 15 minutes.
 2. On the new device: install Duka POS, open it and tap **Join an existing shop**. Scan the QR code, or type
    the Hub address and the 6-digit code, give the device a name and tap **Join**.
-3. The new device shows **Linked to** your shop. *For now it stops there: copying products and staff to it
-   comes with syncing in a later update.*
+3. The new device shows **Linked to** your shop and copies the shop's products, staff and sales from the Hub
+   (your main till must have **Shop settings → Sync with the Hub** turned on). Then it shows the login screen.
+
+**Shifts on phones:** a cashier who opens **Sell** on a phone taps **Ask to start a shift**. The owner or a
+manager approves it on the main till; the phone can then sell until **closing time** (Shop settings →
+**Opening hours**; midnight if not set). The phone locks again at closing time, if the shift is ended from the
+main till, or if the phone's clock is changed. The owner and managers can sell on a phone without asking.
 
 To stop a lost or old device: **Shop settings → Linked devices → Revoke**.
 

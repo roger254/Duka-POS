@@ -121,6 +121,13 @@ the synced `close_time` (Kenya time, UTC+3, no DST), or midnight if unset or pas
 lapse after 1 hour. Every answer includes `server_time`. Approving from the owner's phone (with their PIN)
 waits for Phase 5.
 
+**Phone side (step c, as built):** `lib/src/shifts/` - `ShiftGate` wraps Sell on a linked phone; the
+`ShiftPass` (secure storage) keeps request id, user uuid, status, `expires_at`, the Hub-minus-phone
+clock offset and the latest phone time seen. Expiry is judged on Hub time; a clock set back more than
+2 minutes stops the pass until the Hub answers again. Waiting requests are checked every 5 s, approved
+shifts every 30 s (offline: local check only). Owner and managers (`manageUsers`) are not gated: they
+are the approvers and the Hub refuses self-approval.
+
 **Order of PRs:** (a) Hub shift requests + tests (Hub schema v4) → (b) app schema v12: opening and
 closing hours in Shop settings, synced → (c) phone Sell asks for approval and keeps a pass with a
 clock guard → (d) Dashboard card on the till: approve, decline, revoke.
