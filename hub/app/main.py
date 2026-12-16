@@ -121,8 +121,10 @@ def create_app(
         yield
 
     app = FastAPI(title="Duka POS Hub", version=settings.app_version, lifespan=lifespan)
-    # Swapped for an FCM sender once a Firebase project exists. Tests swap in a recorder.
-    app.state.push = push_sender or push.LogPushSender()
+    # FCM when configured, else log only. Tests swap in a recorder.
+    app.state.push = push_sender or push.sender_from_settings(
+        settings.fcm_project_id, settings.fcm_service_account_file
+    )
 
     def db() -> Iterator[sqlite3.Connection]:
         # One connection per request: sqlite3 connections must not be shared between
@@ -264,6 +266,7 @@ def create_app(
                     request.app.state.push,
                     tokens,
                     push.shift_request_message(view),
+                    settings.db_path,
                 )
         return view
 

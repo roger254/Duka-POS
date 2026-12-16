@@ -16,6 +16,15 @@ class Settings:
     encryption_key: str = ""
     # The address Safaricom can reach, e.g. https://xyz.trycloudflare.com (no trailing /).
     public_url: str = ""
+    # Firebase Cloud Messaging. The key is a PATH to the service-account JSON file (the JSON
+    # itself never goes in env vars or git). Empty file = pushes are only logged.
+    fcm_project_id: str = ""
+    fcm_service_account_file: str = ""
+
+
+def _real(value: str) -> str:
+    """Placeholders copied from .env.example (like <FCM_PROJECT_ID>) count as unset."""
+    return "" if value.startswith("<") else value
 
 
 def load_settings() -> Settings:
@@ -24,4 +33,6 @@ def load_settings() -> Settings:
         db_path=os.environ.get("HUB_DB_PATH", "/data/hub.sqlite3"),
         encryption_key=os.environ.get("HUB_ENCRYPTION_KEY", ""),
         public_url=os.environ.get("HUB_PUBLIC_URL", "").rstrip("/"),
+        fcm_project_id=_real(os.environ.get("FCM_PROJECT_ID", "")),
+        fcm_service_account_file=_real(os.environ.get("FCM_SERVICE_ACCOUNT_FILE", "")),
     )
