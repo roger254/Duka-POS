@@ -237,6 +237,39 @@ class FakeHubClient implements HubClient {
     return shiftAnswer ?? (id: id, status: 'pending', expiresAt: null, serverTime: hubClock);
   }
 
+  /// Main till: live phone shifts, and each decision sent (id, decision, approver uuid).
+  List<ShiftRequest> liveShifts = [];
+  final List<(int, String, String)> shiftDecisions = [];
+  int shiftListCalls = 0;
+
+  @override
+  Future<List<ShiftRequest>> listShiftRequests(HubConfig config) async {
+    if (error != null) throw error!;
+    shiftListCalls++;
+    return liveShifts;
+  }
+
+  @override
+  Future<void> decideShift(HubConfig config, int id, {required String decision, required String approverUuid}) async {
+    if (error != null) throw error!;
+    shiftDecisions.add((id, decision, approverUuid));
+    liveShifts = [
+      for (final s in liveShifts)
+        if (s.id != id)
+          s
+        else if (decision == 'approve')
+          (
+            id: s.id,
+            status: 'approved',
+            userUuid: s.userUuid,
+            userName: s.userName,
+            deviceName: s.deviceName,
+            requestedAt: s.requestedAt,
+            expiresAt: DateTime(2026, 12, 16, 19),
+          ),
+    ];
+  }
+
   @override
   Future<List<HubDevice>> listDevices(HubConfig config) async {
     if (error != null) throw error!;
