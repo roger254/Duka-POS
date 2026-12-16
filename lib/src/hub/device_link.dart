@@ -28,7 +28,8 @@ class DeviceLink {
     deviceType: json['device_type'] as String,
     receiptPrefix: json['receipt_prefix'] as String,
     shopName: json['shop_name'] as String,
-    staffName: json['staff_name'] as String,
+    // The owner's own till (POST /v1/devices/self) isn't linked for a staff member.
+    staffName: json['staff_name'] as String? ?? '',
     localUserId: (json['local_user_id'] as num?)?.toInt(),
   );
 

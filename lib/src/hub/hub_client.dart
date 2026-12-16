@@ -23,6 +23,12 @@ typedef HubDevice = ({
 
 DateTime? _time(Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
 
+/// One row sent to `POST /v1/sync/push`.
+typedef SyncRecord = ({String entity, String uuid, Map<String, Object?> payload});
+
+/// Response from `POST /v1/sync/push`.
+typedef SyncPushResult = ({int accepted, int ignored, int seq});
+
 enum StkPushStatus { pending, paid, failed, cancelled }
 
 /// Response from `POST /v1/payments/stk` and `GET /v1/payments/stk/{request_id}`.
@@ -93,6 +99,12 @@ abstract interface class HubClient {
 
   Future<List<HubDevice>> listDevices(HubConfig config);
   Future<void> revokeDevice(HubConfig config, int deviceId);
+
+  /// The owner's till (it has the shop API key) gets its own device token for syncing.
+  Future<DeviceLink> registerSelf(HubConfig config, {required String deviceName});
+
+  /// Sends up to 500 changed rows. Repeats are harmless (the Hub keeps each uuid once).
+  Future<SyncPushResult> syncPush(DeviceLink link, List<SyncRecord> records);
 }
 
 class DioHubClient implements HubClient {
@@ -194,23 +206,52 @@ class DioHubClient implements HubClient {
     await _dio.post<Map<String, dynamic>>('${config.url}/v1/devices/$deviceId/revoke', options: _auth(config));
   });
 
-  Future<T> _call<T>(Future<T> Function() fn) async {
+  @override
+  Future<DeviceLink> registerSelf(HubConfig config, {required String deviceName}) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '${config.url}/v1/devices/self',
+      data: {'device_name': deviceName},
+      options: _auth(config),
+    );
+    return DeviceLink.fromJson(r.data!, hubUrl: config.url);
+  });
+
+  @override
+  Future<SyncPushResult> syncPush(DeviceLink link, List<SyncRecord> records) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/sync/push',
+      data: {
+        'records': [
+          for (final x in records) {'entity': x.entity, 'uuid': x.uuid, 'payload': x.payload},
+        ],
+      },
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    final d = r.data!;
+    return (
+      accepted: (d['accepted'] as num).toInt(),
+      ignored: (d['ignored'] as num).toInt(),
+      seq: (d['seq'] as num).toInt(),
+    );
+  }, unauthorized: deviceRevokedMessage);
+
+  /// What a 401 on a device-token call means.
+  static const deviceRevokedMessage =
+      'The Hub no longer accepts this device (it was revoked). Ask the owner for a new code.';
+
+  Future<T> _call<T>(
+    Future<T> Function() fn, {
+    String unauthorized = 'The Hub refused the API key. Check Hub settings.',
+  }) async {
     try {
       return await fn();
     } on DioException catch (e) {
       final status = e.response?.statusCode;
+      if (status == 401) throw UserInputException(unauthorized);
       final data = e.response?.data;
       if (data is Map && data['detail'] is String) {
         final detail = (data['detail'] as String).trim();
-        if (detail.isNotEmpty) {
-          if (status == 401) {
-            throw const UserInputException('The Hub refused the API key. Check Hub settings.');
-          }
-          throw UserInputException(detail);
-        }
-      }
-      if (status == 401) {
-        throw const UserInputException('The Hub refused the API key. Check Hub settings.');
+        if (detail.isNotEmpty) throw UserInputException(detail);
       }
       if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout ||
