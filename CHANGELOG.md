@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **App sign-up on the Hub (testing)**: `POST /v1/signup` creates a shop, its API key and
+  its free trial in one step. Off unless `HUB_OPEN_SIGNUP=1`; at most 30 per hour. Shops now
+  keep the owner's name, email and phone, and the dashboard shows whether a shop signed up in
+  the app or was made by the admin (Hub migration v9).
 - **Admin dashboard v1 (Hub, `/admin`)**: login with email + password + authenticator code
   (TOTP, each code once, 5 wrong tries lock the email for 15 min), 30-minute idle sessions,
   CSRF checks and strict security headers. Pages: Overview (active / trial / grace / expired,

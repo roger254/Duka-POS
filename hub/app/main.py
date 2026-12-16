@@ -1,6 +1,7 @@
 """Entry point of the Duka POS Hub (FastAPI).
 
-Public (no API key): GET /healthz, GET /privacy, and the payment callback Safaricom calls
+Public (no API key): GET /healthz, GET /privacy, POST /v1/signup (only when HUB_OPEN_SIGNUP=1),
+and the payment callbacks Safaricom and NCBA call
 (protected by a long secret in its URL instead). Everything else needs the shop's
 API key in the `X-Api-Key` header.
 """
@@ -21,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import admin_web, billing, push
+from app import admin_web, billing, push, signup
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -126,6 +127,13 @@ class ShiftDecisionIn(BaseModel):
 
 class DeviceShiftDecisionIn(ShiftDecisionIn):
     pin: str = Field(pattern=r"^\d{4,6}$")
+
+
+class SignupIn(BaseModel):
+    shop_name: str = Field(min_length=1, max_length=80)
+    owner_name: str | None = Field(default=None, max_length=80)
+    owner_email: str | None = Field(default=None, max_length=254)
+    owner_phone: str | None = Field(default=None, max_length=20)
 
 
 class PushTokenIn(BaseModel):
@@ -297,6 +305,18 @@ def create_app(
             raise HTTPException(503, "Licences are not set up on this Hub")
         state = billing.status(conn, shop)
         return state | {"token": signer.sign(state)}
+
+    @app.post("/v1/signup", status_code=201)
+    def signup_shop(body: SignupIn, conn: Db) -> dict:
+        """A new owner's app creates its shop and gets the API key (shown once)."""
+        if not settings.open_signup:
+            raise HTTPException(403, "Sign-up is closed on this Hub")
+        if vault is None:
+            raise HTTPException(503, "Payments are not set up on this Hub")
+        try:
+            return signup.sign_up(conn, vault, **body.model_dump())
+        except signup.SignupError as e:
+            raise HTTPException(e.status, e.message) from e
 
     @app.get("/v1/licence")
     def till_licence(conn: Db, shop: ShopId) -> dict:
