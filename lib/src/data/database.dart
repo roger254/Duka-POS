@@ -61,8 +61,9 @@ class AppDatabase extends _$AppDatabase {
   ///   9  shop_settings.brand_background, show_intro, dashboard_layout (login look, dashboard)
   ///  10  shift_logs table (staff login/logout tracking)
   ///  11  uuid on synced tables, sales.receipt_number, sync_state + sync_outbox, sync triggers
+  ///  12  shop_settings.open_time, close_time (phone shifts end at closing time)
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   /// Default tax class for new products. Shops are VAT-registered by default (16%).
   static const String defaultTaxCode = 'B';
@@ -86,7 +87,7 @@ class AppDatabase extends _$AppDatabase {
     // Runs once when an older database file is opened by a newer app.
     // Steps run in order, so a v1 file upgrading straight to v10 gets 2, 3, ... 10.
     onUpgrade: (m, from, to) async {
-      if (from < 1 || to > 11) {
+      if (from < 1 || to > 12) {
         throw UnsupportedError('No migration path from schema $from to $to');
       }
       if (from < 2) {
@@ -159,6 +160,12 @@ class AppDatabase extends _$AppDatabase {
           if (guarded) await _createNoUpdateGuard(table);
         }
         await _createSyncExtras();
+      }
+      if (from < 12) {
+        // The sync triggers on shop_settings name no columns, so they need no change.
+        final s = shopSettingsTable;
+        await m.addColumn(s, s.openTime);
+        await m.addColumn(s, s.closeTime);
       }
     },
     beforeOpen: (details) async {

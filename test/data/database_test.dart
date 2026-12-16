@@ -180,7 +180,7 @@ void main() {
     });
   });
 
-  const latest = 11;
+  const latest = 12;
 
   test('schemaVersion is $latest (bump it with a migration on every schema change)', () {
     expect(db.schemaVersion, latest);
@@ -190,6 +190,11 @@ void main() {
   /// by removing everything added after it, so a test can fake an older file.
   /// (The v1 users table is rebuilt by the v1 test itself.)
   Future<void> downgradeTo(AppDatabase d, int version) async {
+    if (version < 12) {
+      for (final c in ['open_time', 'close_time']) {
+        await d.customStatement('ALTER TABLE shop_settings DROP COLUMN $c');
+      }
+    }
     if (version < 11) {
       final objects = await d
           .customSelect(
@@ -252,6 +257,33 @@ void main() {
   }
 
   final uuidPattern = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$');
+
+  test('a v11 database file is upgraded to v12: shop keeps its settings, no hours yet, still syncs', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 11);
+    await old.customStatement("INSERT INTO shop_settings (id, shop_name, phone) VALUES (1, 'Mama Duka', '0712')");
+    await old.customStatement("INSERT INTO sync_state (key, value) VALUES ('enabled', '1')");
+    await old.customStatement('PRAGMA user_version = 11');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final s = await upgraded.select(upgraded.shopSettingsTable).getSingle();
+    expect((s.shopName, s.phone, s.openTime, s.closeTime), ('Mama Duka', '0712', null, null));
+
+    // Setting the hours is a shop settings change, so it is queued for the Hub.
+    await upgraded
+        .update(upgraded.shopSettingsTable)
+        .write(const ShopSettingsTableCompanion(openTime: Value('08:00'), closeTime: Value('19:00')));
+    final queued = await upgraded.select(upgraded.syncOutbox).get();
+    expect(queued.map((e) => (e.entity, e.rowId)), [('shop_settings', 1)]);
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
 
   test('a v10 database file is upgraded to v11: every row gets its own uuid, guards stay', () async {
     final dir = await Directory.systemTemp.createTemp('duka_migration');
