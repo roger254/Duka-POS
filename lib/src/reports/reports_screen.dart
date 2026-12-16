@@ -366,7 +366,7 @@ class _ReportBody extends ConsumerWidget {
               for (final s in sales.take(6))
                 ReportRow(
                   'report-sale-${s.sale.id}',
-                  l10n.saleNumber(s.sale.id),
+                  l10n.saleTitle(s.sale),
                   Money.cents(s.sale.totalCents).format(),
                   detail: time(s.sale.createdAt.toLocal()),
                   chip: switch (s.sale.status) {

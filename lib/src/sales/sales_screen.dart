@@ -151,7 +151,7 @@ class _SaleTile extends StatelessWidget {
         color: cancelled ? scheme.error : null,
         muted: cancelled,
       ),
-      title: Text(l10n.saleNumber(sale.id)),
+      title: Text(l10n.saleTitle(sale)),
       subtitle: Text(l10n.saleListLine(time, summary.cashierName, summary.lineCount)),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -181,7 +181,12 @@ class SaleDetailScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final session = ref.watch(sessionProvider)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.saleNumber(saleId))),
+      appBar: AppBar(
+        title: Text(switch (ref.watch(saleProvider(saleId)).value) {
+          final view? => l10n.saleTitle(view.sale),
+          null => l10n.saleNumber(saleId),
+        }),
+      ),
       body: ref
           .watch(saleProvider(saleId))
           .when(

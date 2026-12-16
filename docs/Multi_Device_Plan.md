@@ -102,7 +102,8 @@ outbox instead:
 (c) push engine + Sync card (**done**, PR #38: `lib/src/sync/sync_engine.dart`) → (d) applying pulled rows, a joined phone fills up
 (**done**: `lib/src/sync/sync_apply.dart`; pull before push; unsent local LWW changes are kept; seeded VAT rates and
 same-name people are adopted by code/name; a missing parent stops the pull without moving the cursor; auto sync every
-2 min) → (e) negative-stock flag + receipt prefixes.
+2 min) → (e) negative-stock flag + receipt prefixes (**done**: `ProductView.isNegative`, Stock levels "Below zero"
+filter, `SalesService._nextReceiptNumber` with `receipt_counter:<prefix>` in sync_state, kept across unlinking).
 
 ### 4. Phone shift approval + closing time
 - Shop settings: opening/closing hours (`open_time`, `close_time`, timezone default `Africa/Nairobi`).

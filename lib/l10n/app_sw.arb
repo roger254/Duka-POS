@@ -304,6 +304,10 @@
 
   "stockLowStock": "Stoo ndogo",
   "stockLowStockCount": "Stoo ndogo ({count})",
+  "stockNegative": "Chini ya sifuri",
+  "stockNegativeCount": "Chini ya sifuri – hesabu na urekebishe ({count})",
+  "stockNegativeHint": "Kilichouzwa ni zaidi ya kilichorekodiwa kwenye stoo (kwa mfano vifaa viwili viliuza cha mwisho kabla ya kusawazisha). Hesabu na utumie Rekebisha stoo.",
+  "stockNegativeReconcile": "{qty} – hesabu na urekebishe",
   "stockNothingLow": "Hakuna stoo iliyopungua.",
   "stockNoProducts": "Hakuna bidhaa zilizopatikana.",
   "stockWarnAt": "Onya ikifika {level}",
@@ -362,6 +366,7 @@
   "salesNextDay": "Siku inayofuata",
   "salesDaySummary": "{count, plural, =1{Mauzo 1} other{Mauzo {count}}} · {total}",
   "saleNumber": "Mauzo #{id}",
+  "saleReceipt": "Mauzo {number}",
   "saleListLine": "{time} · {cashier} · {count, plural, =1{bidhaa 1} other{bidhaa {count}}}",
   "saleCancelledBadge": "Yamefutwa",
   "saleServedBy": "Amehudumia {name}",

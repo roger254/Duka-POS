@@ -24,6 +24,10 @@ abstract final class SyncKeys {
   /// Hub `seq` of the last record applied here.
   static const pullSeq = 'pull_seq';
   static const receiptPrefix = 'receipt_prefix';
+
+  /// Last receipt number used with a prefix: `receipt_counter:TILL1` = `42`. Kept when
+  /// sync is switched off, so a prefix used again never repeats a number.
+  static String receiptCounter(String prefix) => 'receipt_counter:$prefix';
   static const lastSyncAt = 'last_sync_at';
   static const lastError = 'last_error';
 }
@@ -92,8 +96,9 @@ class SyncEngine {
   });
 
   /// Switches sync off and forgets what was waiting (used when a device is unlinked).
+  /// Receipt counters stay.
   Future<void> disable() => _db.transaction(() async {
-    await _db.delete(_db.syncState).go();
+    await (_db.delete(_db.syncState)..where((s) => s.key.like('receipt_counter:%').not())).go();
     await _db.delete(_db.syncOutbox).go();
   });
 
