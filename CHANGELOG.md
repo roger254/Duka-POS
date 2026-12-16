@@ -5,12 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Approve phone shifts on the main till** (no schema change): a *Phone shifts* card on the
+  Dashboard (only while someone is waiting or a phone shift is running) and in Shop settings lists
+  phone shift requests with **Approve** / **Decline**, and running shifts with **End shift**. It
+  refreshes every 15 s, and shows only for the owner or staff who can manage staff, once the Hub
+  is set up. The decision is recorded on the Hub under the person logged in.
 - **Phones: sell only during an approved shift** (no schema change): on a phone that joined the
   shop, a cashier opening Sell sees **Ask to start a shift**. The phone then waits (checking every
   few seconds) until the owner or a manager approves it on the main till, and sells until closing
   time. It locks again at closing time (even offline), when the shift is ended from the main till,
   or if the phone's clock is set back. The owner and managers can sell on a phone without asking.
-  Approving on the main till comes next.
 - **Opening hours** (database schema v12): Shop settings › *Opening hours* takes the time the
   shop opens and closes (24-hour Kenya time, e.g. 08:00 and 19:00). They sync to the Hub and to
   linked devices; shifts approved for phones will end at closing time.

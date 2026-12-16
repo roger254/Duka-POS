@@ -116,6 +116,11 @@ manager approves it on the main till; the phone can then sell until **closing ti
 **Opening hours**; midnight if not set). The phone locks again at closing time, if the shift is ended from the
 main till, or if the phone's clock is changed. The owner and managers can sell on a phone without asking.
 
+To answer on the main till: a **Phone shifts** card appears at the top of the **Dashboard** while someone is
+waiting — tap **Approve** or **Decline**. Running phone shifts show "selling until 19:00" with **End shift**.
+The same card is always in **Shop settings** (below Linked devices). It refreshes every 15 seconds and only
+shows for the owner or someone allowed to manage staff, once the Hub is set up.
+
 To stop a lost or old device: **Shop settings → Linked devices → Revoke**.
 
 **Rules that protect the shop:**

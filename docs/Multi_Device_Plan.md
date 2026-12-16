@@ -128,9 +128,11 @@ clock offset and the latest phone time seen. Expiry is judged on Hub time; a clo
 shifts every 30 s (offline: local check only). Owner and managers (`manageUsers`) are not gated: they
 are the approvers and the Hub refuses self-approval.
 
-**Order of PRs:** (a) Hub shift requests + tests (Hub schema v4) → (b) app schema v12: opening and
-closing hours in Shop settings, synced → (c) phone Sell asks for approval and keeps a pass with a
-clock guard → (d) Dashboard card on the till: approve, decline, revoke.
+**Order of PRs:** (a) Hub shift requests + tests (Hub schema v4, **done**, PR #41) → (b) app schema v12:
+opening and closing hours in Shop settings, synced (**done**, PR #42) → (c) phone Sell asks for approval
+and keeps a pass with a clock guard (**done**, PR #43) → (d) Dashboard card on the till: approve, decline,
+revoke (`lib/src/shifts/phone_shifts_card.dart`; on the Dashboard only while non-empty, always in Shop
+settings; polls every 15 s while on screen).
 
 ### 5. Push notifications (FCM)
 - Free Firebase project (no paid publishing required).
