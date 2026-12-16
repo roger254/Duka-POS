@@ -8,6 +8,7 @@ import 'package:duka_pos/src/core/quantity.dart';
 import 'package:duka_pos/src/data/database.dart';
 import 'package:duka_pos/src/inventory/inventory_service.dart';
 import 'package:duka_pos/src/sales/sales_service.dart';
+import 'package:duka_pos/src/sync/sync_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fakes.dart';
@@ -22,7 +23,10 @@ void main() {
   late ProductView cable; // KES 120 per metre, VAT B
 
   Future<Session> staff(String name, Set<Permission> perms) async {
-    final id = await StaffService(db, const FakePinHasher()).addStaff(owner, name: name, pin: '2468', permissions: perms);
+    final id = await StaffService(
+      db,
+      const FakePinHasher(),
+    ).addStaff(owner, name: name, pin: '2468', permissions: perms);
     final user = await (db.select(db.users)..where((u) => u.id.equals(id))).getSingle();
     return Session(user: user, permissions: perms);
   }
@@ -43,12 +47,10 @@ void main() {
     db = AppDatabase(NativeDatabase.memory());
     inv = InventoryService(db);
     sales = SalesService(db);
-    owner = await AuthService(db, const FakePinHasher()).completeSetup(
-      shopName: 'Test Duka',
-      themeSeedArgb: 0xFF1F6F43,
-      ownerName: 'Amina',
-      pin: '2580',
-    );
+    owner = await AuthService(
+      db,
+      const FakePinHasher(),
+    ).completeSetup(shopName: 'Test Duka', themeSeedArgb: 0xFF1F6F43, ownerName: 'Amina', pin: '2580');
     cashier = await staff('Brian', RolePreset.cashier.permissions);
     bulb = await product('Bulb 9W', 150, stock: 10);
     cable = await product('Cable 2.5mm', 120, unit: 'm', stock: 100);
@@ -91,7 +93,10 @@ void main() {
         ('Cable 2.5mm', 2500, 30000, 'B'),
       ]);
       final pay = view.payments.single;
-      expect((pay.method, pay.amountCents, pay.tenderedCents, pay.changeCents), (PaymentMethod.cash, 75000, 100000, 25000));
+      expect(
+        (pay.method, pay.amountCents, pay.tenderedCents, pay.changeCents),
+        (PaymentMethod.cash, 75000, 100000, 25000),
+      );
 
       expect(await onHand(bulb), Quantity.units(7));
       expect(await onHand(cable), Quantity.tryParse('97.5'));
@@ -155,7 +160,11 @@ void main() {
   group('cancelling', () {
     test('puts stock back and keeps the original lines', () async {
       final manager = await staff('Otieno', RolePreset.manager.permissions);
-      final id = await sales.checkoutCash(cashier, const Cart().add(bulb, Quantity.units(4)), tendered: Money.shillings(600));
+      final id = await sales.checkoutCash(
+        cashier,
+        const Cart().add(bulb, Quantity.units(4)),
+        tendered: Money.shillings(600),
+      );
       await sales.cancelSale(manager, id, reason: 'Customer changed mind');
 
       final view = (await sales.getSale(owner, id))!;
@@ -255,6 +264,41 @@ void main() {
       final started = await sales.startMpesaSale(cashier, const Cart().add(bulb, Quantity.units(3)));
       await sales.cancelSale(owner, started.saleId, reason: 'Timed out');
       expect(await onHand(bulb), Quantity.units(10));
+    });
+  });
+
+  group('receipt numbers and negative stock (multi-device)', () {
+    Future<String?> receiptOf(int saleId) async =>
+        (await (db.select(db.sales)..where((s) => s.id.equals(saleId))).getSingle()).receiptNumber;
+
+    test('a till that is not linked keeps plain sale ids', () async {
+      final id = await sales.checkoutCash(cashier, const Cart().add(bulb), tendered: Money.shillings(150));
+      expect(await receiptOf(id), isNull);
+    });
+
+    test('a linked device numbers receipts with its prefix, and never repeats after re-linking', () async {
+      final engine = SyncEngine(db, FakeHubClient());
+      await engine.enable(receiptPrefix: 'PH1');
+      final a = await sales.checkoutCash(cashier, const Cart().add(bulb), tendered: Money.shillings(150));
+      final b = await sales.startMpesaSale(cashier, const Cart().add(cable));
+      expect(await receiptOf(a), 'PH1-0001');
+      expect(await receiptOf(b.saleId), 'PH1-0002');
+
+      await engine.disable();
+      final c = await sales.checkoutCash(cashier, const Cart().add(bulb), tendered: Money.shillings(150));
+      expect(await receiptOf(c), isNull);
+      await engine.enable(receiptPrefix: 'PH1');
+      final d = await sales.checkoutCash(cashier, const Cart().add(bulb), tendered: Money.shillings(150));
+      expect(await receiptOf(d), 'PH1-0003');
+    });
+
+    test('selling past zero flags the product for a count', () async {
+      await sales.checkoutCash(cashier, const Cart().add(bulb, Quantity.units(11)), tendered: Money.shillings(1650));
+      final view = (await inv.getProduct(bulb.product.id))!;
+      expect(view.isNegative, isTrue);
+      expect(view.needsAttention, isTrue, reason: 'no reorder level set, still listed');
+      final attention = await inv.watchProducts(lowOnly: true).first;
+      expect(attention.map((v) => v.product.id), [bulb.product.id]);
     });
   });
 }

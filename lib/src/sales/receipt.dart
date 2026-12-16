@@ -13,6 +13,7 @@ import '../core/money.dart';
 import '../core/quantity.dart';
 import '../core/tax.dart';
 import '../data/database.dart';
+import '../ui/labels.dart';
 import 'sales_service.dart';
 
 /// One item row on the receipt.
@@ -91,7 +92,7 @@ Receipt buildReceipt({
       if (shop.phone != null) l10n.receiptPhone(shop.phone!),
       if (shop.kraPin != null) l10n.receiptKraPin(shop.kraPin!),
     ],
-    title: l10n.saleNumber(view.sale.id),
+    title: l10n.saleTitle(view.sale),
     meta: [when, l10n.saleServedBy(view.cashierName)],
     items: [
       for (final line in view.lines)

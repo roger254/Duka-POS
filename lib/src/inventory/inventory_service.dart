@@ -58,6 +58,13 @@ class ProductView {
 
   /// Low stock = a reorder level is set and stock has fallen to it (or below).
   bool get isLow => reorderLevel.isPositive && onHand <= reorderLevel;
+
+  /// Below zero: more was sold than recorded, e.g. two linked devices sold the last
+  /// one before syncing. Someone should count it and adjust.
+  bool get isNegative => onHand.isNegative;
+
+  /// Shown in the low-stock lists and counts: low, or below zero.
+  bool get needsAttention => isLow || isNegative;
 }
 
 /// Products, barcodes and the stock ledger.
@@ -137,7 +144,7 @@ class InventoryService {
     // re-read on each emission. Barcode edits always also update the product row.
     return query.watch().asyncMap((rows) async {
       final list = await _toViews(rows, onHand);
-      return lowOnly ? list.where((v) => v.isLow).toList() : list;
+      return lowOnly ? list.where((v) => v.needsAttention).toList() : list;
     });
   }
 

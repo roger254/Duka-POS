@@ -81,7 +81,7 @@ class StaffActivitySection extends ConsumerWidget {
                       ListTile(
                         key: Key('staff-sale-${s.sale.id}'),
                         dense: true,
-                        title: Text(l10n.saleNumber(s.sale.id)),
+                        title: Text(l10n.saleTitle(s.sale)),
                         subtitle: Text(
                           '${m.formatShortDate(s.sale.createdAt)} · '
                           '${m.formatTimeOfDay(TimeOfDay.fromDateTime(s.sale.createdAt))}',

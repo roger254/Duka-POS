@@ -356,6 +356,12 @@
   "stockLowStock": "Low stock",
   "stockLowStockCount": "Low stock ({count})",
   "@stockLowStockCount": { "placeholders": { "count": { "type": "int" } } },
+  "stockNegative": "Below zero",
+  "stockNegativeCount": "Below zero – count & adjust ({count})",
+  "@stockNegativeCount": { "placeholders": { "count": { "type": "int" } } },
+  "stockNegativeHint": "More was sold than was recorded in stock (for example two devices sold the last one before syncing). Count it and use Adjust stock.",
+  "stockNegativeReconcile": "{qty} – count & adjust",
+  "@stockNegativeReconcile": { "placeholders": { "qty": { "type": "String" } } },
   "stockNothingLow": "Nothing is low on stock.",
   "stockNoProducts": "No products found.",
   "stockWarnAt": "Warn at {level}",
@@ -428,6 +434,8 @@
   "@salesDaySummary": { "placeholders": { "count": { "type": "int" }, "total": { "type": "String" } } },
   "saleNumber": "Sale #{id}",
   "@saleNumber": { "placeholders": { "id": { "type": "int" } } },
+  "saleReceipt": "Sale {number}",
+  "@saleReceipt": { "placeholders": { "number": { "type": "String" } } },
   "saleListLine": "{time} · {cashier} · {count, plural, =1{1 item} other{{count} items}}",
   "@saleListLine": {
     "placeholders": { "time": { "type": "String" }, "cashier": { "type": "String" }, "count": { "type": "int" } }

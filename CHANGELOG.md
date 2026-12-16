@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Receipt numbers per device and a below-zero stock flag** (no schema change):
+  - Once a till or phone syncs with the Hub, its sales are numbered with its own prefix, e.g.
+    `TILL1-0042` or `PH1-0007`, so two devices never print the same number. Sales lists, the
+    sale screen and the receipt show it. Tills that don't sync keep `Sale #42`.
+  - Products with stock below zero (more sold than recorded, e.g. two devices sold the last one
+    before syncing) show **Below zero** on Stock levels, with a filter and a "count it and adjust"
+    note on the product, and come first in the Dashboard's low-stock card and the home count.
 - **Phones fill up from the Hub** (no schema change): a phone that joins with a code now copies
   the shop's details, VAT rates, staff (with their PINs and permissions), products, sales, stock
   movements and shift logs from the Hub, then shows the login screen. Linked devices sync by
