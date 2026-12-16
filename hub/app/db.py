@@ -173,6 +173,45 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX pin_attempts_time_idx ON pin_attempts (attempted_at);
     """,
+    # v6 (NCBA): payment notifications NCBA pushes for a shop's till or paybill.
+    """
+    -- What NCBA must send with every notification. The URL secret identifies the shop
+    -- (SHA-256 to recognise it, encrypted so the admin command can print the URL again).
+    -- The password is only checked, so it is hashed. The secret key is needed in plain
+    -- to check each notification's Hash, so it is encrypted.
+    CREATE TABLE ncba_configs (
+        shop_id INTEGER PRIMARY KEY REFERENCES shops (id) ON DELETE CASCADE,
+        url_secret_hash TEXT NOT NULL UNIQUE,
+        url_secret_enc TEXT NOT NULL,
+        ipn_username TEXT NOT NULL,
+        ipn_password_hash TEXT NOT NULL,
+        ipn_secret_enc TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+
+    -- Every payment a provider told us about, whether or not a till asked for it.
+    -- hash_ok = 0 means the Hash did not match (kept, flagged, until NCBA confirms the
+    -- formula for every payment type). Never holds the Username or Password sent.
+    CREATE TABLE received_payments (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id),
+        provider TEXT NOT NULL CHECK (provider IN ('ncba')),
+        trans_id TEXT NOT NULL CHECK (length(trans_id) BETWEEN 1 AND 40),
+        ft_ref TEXT,
+        trans_type TEXT,
+        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+        short_code TEXT,
+        bill_ref TEXT,
+        narrative TEXT,
+        phone TEXT,
+        payer_name TEXT,
+        trans_time TEXT,
+        hash_ok INTEGER NOT NULL CHECK (hash_ok IN (0, 1)),
+        received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        UNIQUE (provider, trans_id)
+    );
+    CREATE INDEX received_payments_shop_idx ON received_payments (shop_id, received_at);
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

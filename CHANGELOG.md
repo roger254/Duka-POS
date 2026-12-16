@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **NCBA payment notifications (Hub)**: NCBA can push every payment on a shop's till/paybill to
+  `/v1/payments/ncba/<secret>`. The Hub checks the URL secret, Username, Password and NCBA's Hash,
+  stores each payment once (amount in cents) in `received_payments`, and answers `ResultCode` "0"
+  or "1". `python -m app.admin ncba-ipn <shop>` prints the URL and credentials for NCBA's letter.
+  Hub database v6 (`ncba_configs`, `received_payments`).
 - **Privacy policy page**: the Hub serves a public privacy policy at `/privacy` (for Google Play).
   The contact email comes from `PRIVACY_CONTACT_EMAIL` in the Hub's `.env`.
 - **NCBA plan** (`docs/NCBA_Plan.md`): STK push + paybill push notifications, from NCBA's documents.

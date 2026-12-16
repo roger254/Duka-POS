@@ -5,11 +5,15 @@
     python -m app.admin set-daraja 1 --type paybill
     python -m app.admin set-daraja 1 --type till --party-b 5123456
     python -m app.admin rotate-callback-secret 1
+    python -m app.admin ncba-ipn 1
 
 set-daraja reads the secrets from environment variables (DARAJA_CONSUMER_KEY,
 DARAJA_CONSUMER_SECRET, DARAJA_PASSKEY, DARAJA_SHORTCODE, DARAJA_ENV) so they never
 appear on the command line or in shell history. The Hub's own settings (HUB_DB_PATH,
 HUB_ENCRYPTION_KEY) are read the same way.
+
+ncba-ipn makes new NCBA payment notification credentials (URL, Username, Password,
+Secret Key) and prints them ONCE, for the signed letter to NCBA. It needs HUB_PUBLIC_URL.
 """
 
 import argparse
@@ -19,6 +23,7 @@ import sys
 from app.config import load_settings
 from app.db import connect, migrate
 from app.keys import Vault, new_encryption_key
+from app.ncba import set_ipn_credentials
 from app.payments import create_shop, rotate_callback_secret, set_daraja
 
 
@@ -36,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
         "rotate-callback-secret", help="give a shop a new M-Pesa callback URL secret"
     )
     rot.add_argument("shop_id", type=int)
+    ipn = sub.add_parser("ncba-ipn", help="new NCBA payment notification credentials, printed once")
+    ipn.add_argument("shop_id", type=int)
     args = parser.parse_args(argv)
 
     if args.command == "new-encryption-key":
@@ -59,6 +66,23 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Shop {args.shop_id} not found.", file=sys.stderr)
                 return 2
             print(f"Callback secret rotated for shop {args.shop_id}.")
+            return 0
+
+        if args.command == "ncba-ipn":
+            if not settings.public_url.startswith("https://"):
+                print("HUB_PUBLIC_URL must be set to the Hub's https:// address", file=sys.stderr)
+                return 2
+            creds = set_ipn_credentials(conn, vault, args.shop_id, settings.public_url)
+            if creds is None:
+                print(f"Shop {args.shop_id} not found.", file=sys.stderr)
+                return 2
+            print(f"NCBA notification details for shop {args.shop_id} (shown ONCE).")
+            print("Copy them onto the signed letter to NCBA and into your password manager.")
+            print("Running this again replaces them (NCBA would need a new letter).")
+            print(f"Endpoint/URL: {creds['url']}")
+            print(f"Username:     {creds['username']}")
+            print(f"Password:     {creds['password']}")
+            print(f"Secret Key:   {creds['secret_key']}")
             return 0
 
         env = {
