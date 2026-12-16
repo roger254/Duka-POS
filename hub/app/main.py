@@ -12,11 +12,12 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from app import push
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -83,12 +84,26 @@ class ShiftDecisionIn(BaseModel):
     approver_uuid: str = Field(min_length=36, max_length=36)
 
 
+class DeviceShiftDecisionIn(ShiftDecisionIn):
+    pin: str = Field(pattern=r"^\d{4,6}$")
+
+
+class PushTokenIn(BaseModel):
+    user_uuid: str = Field(min_length=36, max_length=36)
+    token: str = Field(min_length=1, max_length=4096)
+    platform: str = Field(pattern="^(android|ios|windows|web)$")
+
+
 class SyncPushIn(BaseModel):
     # Checked record by record in app.sync (entity, uuid, payload, size).
     records: list = Field(max_length=500)
 
 
-def create_app(settings: Settings | None = None, daraja: DarajaClient | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    daraja: DarajaClient | None = None,
+    push_sender: push.PushSender | None = None,
+) -> FastAPI:
     """App factory: tests pass their own Settings and a fake Daraja; production reads env vars."""
     settings = settings or load_settings()
     daraja = daraja or DarajaClient()
@@ -106,6 +121,8 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
         yield
 
     app = FastAPI(title="Duka POS Hub", version=settings.app_version, lifespan=lifespan)
+    # Swapped for an FCM sender once a Firebase project exists. Tests swap in a recorder.
+    app.state.push = push_sender or push.LogPushSender()
 
     def db() -> Iterator[sqlite3.Connection]:
         # One connection per request: sqlite3 connections must not be shared between
@@ -144,6 +161,10 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
 
     @app.exception_handler(ShiftError)
     def shift_error(_: Request, e: ShiftError) -> JSONResponse:
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+    @app.exception_handler(push.PushError)
+    def push_error(_: Request, e: push.PushError) -> JSONResponse:
         return JSONResponse({"detail": e.message}, status_code=e.status)
 
     def current_device(conn: Db, x_device_token: Annotated[str | None, Header()] = None) -> dict:
@@ -224,8 +245,27 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
     # Phone shifts: the phone asks and checks with its device token. Deciding needs the
     # shop API key, which only the main till has, so a phone can never approve itself.
     @app.post("/v1/shifts", status_code=201)
-    def shift_request(body: ShiftRequestIn, conn: Db, device: CurrentDevice) -> dict:
-        return Shifts(conn).request(device, body.user_uuid)
+    def shift_request(
+        body: ShiftRequestIn,
+        conn: Db,
+        device: CurrentDevice,
+        request: Request,
+        later: BackgroundTasks,
+    ) -> dict:
+        shifts = Shifts(conn)
+        view = shifts.request(device, body.user_uuid)
+        if shifts.created:
+            tokens = push.approver_tokens(
+                conn, device["shop_id"], skip_device=device["id"], skip_user=body.user_uuid
+            )
+            if tokens:
+                later.add_task(
+                    push.send_all,
+                    request.app.state.push,
+                    tokens,
+                    push.shift_request_message(view),
+                )
+        return view
 
     @app.get("/v1/shifts/{request_id}")
     def shift_status(request_id: int, conn: Db, device: CurrentDevice) -> dict:
@@ -238,6 +278,30 @@ def create_app(settings: Settings | None = None, daraja: DarajaClient | None = N
     @app.post("/v1/shift-requests/{request_id}/decide")
     def shift_decide(request_id: int, body: ShiftDecisionIn, conn: Db, shop: ShopId) -> dict:
         return Shifts(conn).decide(shop, request_id, body.decision, body.approver_uuid)
+
+    # Phase 5: the owner or a manager decides on their own linked phone. The device token
+    # proves the phone belongs to the shop, the PIN proves who is deciding.
+    @app.get("/v1/device/shift-requests")
+    def device_shift_list(conn: Db, device: CurrentDevice) -> dict:
+        return {"requests": Shifts(conn).live(device["shop_id"])}
+
+    @app.post("/v1/device/shift-requests/{request_id}/decide")
+    def device_shift_decide(
+        request_id: int, body: DeviceShiftDecisionIn, conn: Db, device: CurrentDevice
+    ) -> dict:
+        return Shifts(conn).decide_on_device(
+            device, request_id, body.decision, body.approver_uuid, body.pin
+        )
+
+    # Push tokens for the person logged in on this device. Nothing is sent until a push
+    # provider (Firebase) is configured: LogPushSender only logs.
+    @app.put("/v1/device/me/push-token", status_code=204)
+    def push_token_set(body: PushTokenIn, conn: Db, device: CurrentDevice) -> None:
+        push.register_token(conn, device, body.user_uuid, body.token, body.platform)
+
+    @app.delete("/v1/device/me/push-token", status_code=204)
+    def push_token_clear(conn: Db, device: CurrentDevice) -> None:
+        push.clear_token(conn, device)
 
     @app.post(CALLBACK_PATH + "/{secret}")
     async def callback(secret: str, request: Request) -> dict:
