@@ -10,7 +10,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   the last week, and the days left in the 7-day grace. After the grace (or when suspended) the
   till is read-only: selling stops; products, stock, reports and backups still work. Turning the
   clock back can't add days. No licence (checks off, no Hub, or the Hub has no signing key)
-  never blocks selling. The Hub's public key is set with `--dart-define=DUKA_LICENCE_PUBLIC_KEY`.
+  never blocks selling. The live Hub's public key is built in; override it with
+  `--dart-define=DUKA_LICENCE_PUBLIC_KEY` (empty turns the checks off).
 - **Profit per row in custom reports**: grouped by product, category or day, each row shows its
   gross profit (sales excluding VAT minus the cost copied at sale time) where cost prices are known,
   and the CSV copy has a Profit column. Cashier and payment rows have no profit figure.

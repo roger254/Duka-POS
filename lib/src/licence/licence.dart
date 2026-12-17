@@ -11,9 +11,13 @@ import '../hub/hub_config.dart';
 import '../shifts/shift_pass.dart';
 
 /// The Hub's licence public key (base64 of the raw 32-byte Ed25519 key), printed by
-/// `python -m app.admin new-licence-key`. Set at build time with
-/// `--dart-define=DUKA_LICENCE_PUBLIC_KEY=...`. Empty = licence checks are off.
-const kLicencePublicKey = String.fromEnvironment('DUKA_LICENCE_PUBLIC_KEY');
+/// `python -m app.admin new-licence-key`. Public, so it is safe in the code. The default
+/// is the live Hub's key; override with `--dart-define=DUKA_LICENCE_PUBLIC_KEY=...`
+/// (an empty value turns licence checks off). If the Hub's signing key changes, change this too.
+const kLicencePublicKey = String.fromEnvironment(
+  'DUKA_LICENCE_PUBLIC_KEY',
+  defaultValue: 'kWuO9GCZqp8nceuoPh0jIkJJqMrMjxV2xkgEEeU2VHs=',
+);
 
 enum LicenceState { trial, active, grace, expired, suspended }
 
