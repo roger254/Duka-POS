@@ -35,13 +35,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
+        if: vars.CI_RUNNER == 'github'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: hub/requirements-dev.txt
-      - run: pip install -r requirements-dev.txt
-      - run: ruff check .
-      - run: pytest -v
+      - if: vars.CI_RUNNER == 'github'
+        run: pip install -r requirements-dev.txt && ruff check . && pytest -v
+      # The PC: its own Python, in a venv kept next to (not inside) the checkout.
+      - if: vars.CI_RUNNER != 'github'
+        run: |
+          $v = Join-Path $env:RUNNER_WORKSPACE '.hub-venv'
+          if (-not (Test-Path "$v\Scripts\python.exe")) { python -m venv $v }
+          & "$v\Scripts\python.exe" -m pip install -q -r requirements-dev.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$v\Scripts\ruff.exe" check .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$v\Scripts\python.exe" -m pytest -v -p no:cacheprovider
+          exit $LASTEXITCODE
 
   flutter:
     name: Flutter (build_runner + analyze + test)
@@ -52,10 +63,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
+        if: vars.CI_RUNNER == 'github'
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      # The PC: the Flutter SDK already installed there (same version as FLUTTER_VERSION).
+      - if: vars.CI_RUNNER != 'github'
+        run: Add-Content $env:GITHUB_PATH 'C:\tools\flutter\bin'
       - run: flutter pub get
       # NOTE: build_runner 2.17 removed --delete-conflicting-outputs (it prints a warning and ignores it).
       - run: dart run build_runner build
