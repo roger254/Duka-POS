@@ -11,7 +11,7 @@ Security:
 
 import sqlite3
 from collections.abc import Iterator
-from datetime import UTC, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -50,7 +50,12 @@ def _kes(cents: int | None) -> str:
     return "-" if cents is None else f"KES {cents / 100:,.2f}"
 
 
-templates.env.filters.update(local=_local, day=_day, kes=_kes)
+def _ymd(value: str | None) -> str:
+    """For <input type=date>: the Nairobi date as 2027-01-31."""
+    return (billing.parse(value) + NAIROBI).date().isoformat() if value else ""
+
+
+templates.env.filters.update(local=_local, day=_day, kes=_kes, ymd=_ymd)
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -241,6 +246,40 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
         )
         return _subscription_card(request, conn, admin, shop_id)
 
+    @router.post("/shops/{shop_id}/subscription", response_class=HTMLResponse)
+    def set_subscription(
+        request: Request,
+        conn: Db,
+        admin: Admin,
+        shop_id: int,
+        plan: Annotated[str, Form(max_length=40)],
+        paid_until: Annotated[date, Form()],
+        note: Annotated[str, Form(max_length=200)] = "",
+        csrf: Annotated[str, Form()] = "",
+    ):
+        """Sets the plan (or trial) and the last paid day (to 23:59:59 Nairobi time)."""
+        check_csrf(request, admin, csrf)
+        _shop_or_404(conn, shop_id)
+        end = datetime.combine(paid_until, time(23, 59, 59)) - NAIROBI
+        try:
+            billing.set_subscription(
+                conn,
+                shop_id,
+                plan_code=None if plan == "trial" else plan,
+                paid_until=end.replace(tzinfo=UTC),
+                note=note.strip() or None,
+            )
+        except billing.BillingError as e:
+            raise HTTPException(e.status, e.message) from e
+        admin_auth.audit(
+            conn,
+            admin["admin_id"],
+            "set_subscription",
+            shop_id=shop_id,
+            detail=f"{plan} until {paid_until.isoformat()} {note}".strip(),
+        )
+        return _subscription_card(request, conn, admin, shop_id)
+
     def go(request: Request, url: str) -> Response:
         if request.headers.get("HX-Request"):
             return Response(status_code=204, headers={"HX-Redirect": url})
@@ -341,10 +380,7 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
 
     def _settings_page(request, conn, admin, status_code: int = 200, **extra):
         plans = conn.execute("SELECT * FROM plans ORDER BY period, id").fetchall()
-        values = {
-            k: billing.setting(conn, k, d)
-            for k, d in (("trial_days", 30), ("grace_days", 7), ("trial_max_devices", 3))
-        }
+        values = {k: billing.setting(conn, k, d) for k, d in billing.SETTINGS.items()}
         return page(
             request,
             "admin/settings.html",
@@ -367,6 +403,7 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
         trial_days: Annotated[int, Form(ge=0, le=365)],
         grace_days: Annotated[int, Form(ge=0, le=60)],
         trial_max_devices: Annotated[int, Form(ge=1, le=50)],
+        trial_max_products: Annotated[int, Form(ge=1, le=100000)],
         csrf: Annotated[str, Form()] = "",
     ):
         check_csrf(request, admin, csrf)
@@ -374,6 +411,7 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
             "trial_days": trial_days,
             "grace_days": grace_days,
             "trial_max_devices": trial_max_devices,
+            "trial_max_products": trial_max_products,
         }
         for key, value in values.items():
             billing.set_setting(conn, key, value)
@@ -507,4 +545,9 @@ def _shop_detail(conn: sqlite3.Connection, shop_id: int) -> dict:
         "synced_count": synced[0],
         "synced_last": synced[1],
         "money_records": shop_admin.money_records(conn, shop_id),
+        "plans": conn.execute("SELECT code, name FROM plans ORDER BY period, id").fetchall(),
+        "rejected": conn.execute(
+            "SELECT reason, COUNT(*) AS n FROM sync_rejections WHERE shop_id = ? GROUP BY reason",
+            (shop_id,),
+        ).fetchall(),
     }

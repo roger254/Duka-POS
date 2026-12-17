@@ -16,6 +16,8 @@
       <input name="grace_days" type="number" min="0" max="60" value="{{ settings.grace_days }}" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
     <label class="block text-sm"><span class="text-slate-600">Devices during trial</span>
       <input name="trial_max_devices" type="number" min="1" max="50" value="{{ settings.trial_max_devices }}" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+    <label class="block text-sm"><span class="text-slate-600">Products during trial</span>
+      <input name="trial_max_products" type="number" min="1" max="100000" value="{{ settings.trial_max_products }}" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
     <button class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500">Save</button>
   </form>
 </section>

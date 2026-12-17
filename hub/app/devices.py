@@ -5,6 +5,7 @@ import secrets
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
+from app import billing
 from app.keys import token_hash
 
 _CODE_DIGITS = 6
@@ -56,6 +57,7 @@ class Devices:
         name = staff_name.strip()
         if not name or len(name) > 60:
             raise DeviceError(400, "staff_name must be 1-60 characters")
+        self.check_room(shop_id)  # say so now, not after the new device types the code
         ttl = max(1, min(ttl_minutes, 60))
         now = datetime.now(UTC)
         expires_at = _now_iso(now + timedelta(minutes=ttl))
@@ -185,6 +187,7 @@ class Devices:
         self_registered: bool = False,
     ) -> tuple[int, str, str]:
         """Inside a write transaction: adds a device. Returns (id, receipt prefix, raw token)."""
+        self.check_room(shop_id)
         count = self._conn.execute(
             "SELECT COUNT(*) FROM devices WHERE shop_id = ? AND device_type = ?",
             (shop_id, device_type),
@@ -208,6 +211,20 @@ class Devices:
             ),
         )
         return int(cur.lastrowid), receipt_prefix, raw_token
+
+    def check_room(self, shop_id: int) -> None:
+        """Refuses a new device when the shop already has as many as its trial or plan allows."""
+        sub = billing.status(self._conn, shop_id)
+        used = self._conn.execute(
+            "SELECT COUNT(*) FROM devices WHERE shop_id = ? AND revoked_at IS NULL", (shop_id,)
+        ).fetchone()[0]
+        if used >= sub["max_devices"]:
+            what = "the free trial" if sub["on_trial"] else "this plan"
+            raise DeviceError(
+                403,
+                f"{what.capitalize()} allows {sub['max_devices']} devices and this shop has "
+                f"{used}. Revoke a device you no longer use, or upgrade the subscription.",
+            )
 
     def register_self(self, shop_id: int, *, device_name: str) -> dict:
         """The owner's till (it has the shop API key) gets its own device token for syncing."""

@@ -5,11 +5,19 @@ Rows are stored as JSON per (shop, entity, uuid). Merge rules (docs/Multi_Device
   * sales: status only moves forward (awaiting_payment -> paid -> cancelled);
   * master data: last write wins, in order of arrival at the Hub (not device clocks).
 Every accepted insert or change gets the shop's next `seq`; pulls return rows after a seq.
+
+Subscription limits (docs/Hub_Required_Plan.md) are enforced here, where a patched app cannot
+skip them. Refused records are listed in the reply and kept in sync_rejections:
+  * product_limit: a new active product past the trial's product limit;
+  * read_only: a new sale made after the shop went read-only;
+  * sale_refused: a line, payment or stock movement of a refused sale.
 """
 
 import json
 import re
 import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime
 
 APPEND_ONLY = frozenset({"stock_ledger", "sale_lines", "payments", "shift_logs"})
 SALES = "sales"
@@ -19,6 +27,8 @@ LAST_WRITE_WINS = frozenset(
 ENTITIES = APPEND_ONLY | LAST_WRITE_WINS | {SALES}
 
 SALE_STATUS_RANK = {"awaiting_payment": 0, "paid": 1, "cancelled": 2}
+# Records that belong to a sale (payload field sale_uuid).
+SALE_CHILDREN = frozenset({"sale_lines", "payments", "stock_ledger"})
 
 MAX_BATCH = 500
 MAX_PULL = 500
@@ -59,27 +69,74 @@ def _check(record: object, index: int) -> tuple[str, str, dict, str]:
     return entity, uuid, payload, text
 
 
+@dataclass(frozen=True)
+class Limits:
+    """What the shop's subscription allows (from billing.status). None = no limit."""
+
+    max_products: int | None = None
+    # New sales made after this moment are refused (the shop is read-only from then).
+    sales_until: datetime | None = None
+
+
+def _when(value: object) -> datetime | None:
+    """An ISO time from a device ('2026-12-17T10:00:00.123Z'), or None if unreadable."""
+    if not isinstance(value, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def _active(payload: dict | None) -> bool:
+    return bool(payload and payload.get("active", True))
+
+
 class Sync:
     def __init__(self, conn: sqlite3.Connection):
         self._conn = conn
 
-    def push(self, shop_id: int, device_id: int, records: list) -> dict:
+    def push(
+        self, shop_id: int, device_id: int, records: list, limits: Limits | None = None
+    ) -> dict:
         if not isinstance(records, list) or len(records) > MAX_BATCH:
             raise SyncError(400, f"records must be a list of at most {MAX_BATCH}")
         checked = [_check(r, i) for i, r in enumerate(records)]  # all or nothing
+        limits = limits or Limits()
 
         accepted = ignored = 0
+        rejected: list[dict] = []
         self._conn.execute("BEGIN IMMEDIATE")  # one writer at a time: seq stays gap-free per batch
         try:
             seq = self._conn.execute(
                 "SELECT COALESCE(MAX(seq), 0) FROM sync_records WHERE shop_id = ?", (shop_id,)
             ).fetchone()[0]
+            active_products = self._active_products(shop_id)
             for entity, uuid, payload, text in checked:
                 existing = self._conn.execute(
                     "SELECT id, payload FROM sync_records "
                     "WHERE shop_id = ? AND entity = ? AND uuid = ?",
                     (shop_id, entity, uuid),
                 ).fetchone()
+                old = json.loads(existing["payload"]) if existing else None
+                reason = self._refusal(shop_id, entity, payload, old, limits, active_products)
+                if reason:
+                    self._conn.execute(
+                        "INSERT OR REPLACE INTO sync_rejections "
+                        "(shop_id, entity, uuid, reason, device_id) VALUES (?, ?, ?, ?, ?)",
+                        (shop_id, entity, uuid, reason, device_id),
+                    )
+                    rejected.append({"entity": entity, "uuid": uuid, "reason": reason})
+                    continue
+                if entity in ("products", SALES):
+                    # Allowed now (e.g. after paying): forget an earlier refusal.
+                    self._conn.execute(
+                        "DELETE FROM sync_rejections WHERE shop_id = ? AND entity = ? AND uuid = ?",
+                        (shop_id, entity, uuid),
+                    )
+                if entity == "products":
+                    active_products += int(_active(payload)) - int(_active(old) if old else 0)
                 if existing is None:
                     seq += 1
                     self._conn.execute(
@@ -111,7 +168,42 @@ class Sync:
             if self._conn.in_transaction:
                 self._conn.execute("ROLLBACK")
             raise
-        return {"accepted": accepted, "ignored": ignored, "seq": seq}
+        return {"accepted": accepted, "ignored": ignored, "seq": seq, "rejected": rejected}
+
+    def _active_products(self, shop_id: int) -> int:
+        return self._conn.execute(
+            "SELECT COUNT(*) FROM sync_records WHERE shop_id = ? AND entity = 'products' "
+            "AND COALESCE(json_extract(payload, '$.active'), 1) != 0",
+            (shop_id,),
+        ).fetchone()[0]
+
+    def _refusal(
+        self,
+        shop_id: int,
+        entity: str,
+        payload: dict,
+        old: dict | None,
+        limits: Limits,
+        active_products: int,
+    ) -> str | None:
+        """Why the subscription doesn't allow this record, or None."""
+        if entity == "products" and limits.max_products is not None:
+            newly_active = _active(payload) and not (old is not None and _active(old))
+            if newly_active and active_products >= limits.max_products:
+                return "product_limit"
+        if entity == SALES and old is None and limits.sales_until is not None:
+            # No readable time: treat it as made now.
+            made = _when(payload.get("created_at")) or datetime.now(UTC)
+            if made > limits.sales_until:
+                return "read_only"
+        if entity in SALE_CHILDREN and payload.get("sale_uuid"):
+            refused = self._conn.execute(
+                "SELECT 1 FROM sync_rejections WHERE shop_id = ? AND entity = 'sales' AND uuid = ?",
+                (shop_id, payload["sale_uuid"]),
+            ).fetchone()
+            if refused:
+                return "sale_refused"
+        return None
 
     @staticmethod
     def _replaces(entity: str, old: dict, new: dict, old_text: str, new_text: str) -> bool:

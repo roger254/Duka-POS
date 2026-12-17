@@ -11,6 +11,27 @@
     <div class="flex justify-between"><dt class="text-slate-500">Devices</dt><dd class="font-medium">{{ summary.devices }}{% if summary.max_devices %} of {{ summary.max_devices }}{% endif %}</dd></div>
   </dl>
 
+  {% if rejected %}
+    <div id="sync-refused" class="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+      Refused at sync:
+      {% for r in rejected %}{{ r.n }} {{ {"product_limit": "products over the trial limit", "read_only": "sales made while read-only", "sale_refused": "lines of refused sales"}.get(r.reason, r.reason) }}{{ ", " if not loop.last }}{% endfor %}
+    </div>
+  {% endif %}
+
+  <form id="set-subscription" class="mt-5 space-y-2 border-t border-slate-100 pt-4" hx-post="/admin/shops/{{ shop.id }}/subscription" hx-target="#subscription-card" hx-swap="outerHTML"
+        hx-confirm="Change the subscription of {{ shop.name }}?">
+    <div class="text-sm font-medium">Set plan and date</div>
+    <div class="flex gap-2">
+      <select name="plan" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+        <option value="trial" {{ "selected" if summary.status == "trial" or not summary.plan }}>Trial</option>
+        {% for p in plans %}<option value="{{ p.code }}" {{ "selected" if summary.plan == p.code }}>{{ p.name }}</option>{% endfor %}
+      </select>
+      <input name="paid_until" type="date" required value="{{ summary.paid_until | ymd }}" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm" aria-label="Paid until (last day)">
+    </div>
+    <input name="note" maxlength="200" placeholder="Reason (shown in the history)" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+    <button class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50">Save</button>
+  </form>
+
   <form class="mt-5 space-y-2 border-t border-slate-100 pt-4" hx-post="/admin/shops/{{ shop.id }}/extend" hx-target="#subscription-card" hx-swap="outerHTML">
     <div class="text-sm font-medium">Give free days</div>
     <div class="flex gap-2">
