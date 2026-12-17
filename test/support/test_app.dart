@@ -15,6 +15,7 @@ import 'package:duka_pos/src/hub/device_link.dart';
 import 'package:duka_pos/src/hub/hub_client.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
 import 'package:duka_pos/src/intro/intro_screen.dart';
+import 'package:duka_pos/src/licence/licence.dart';
 import 'package:duka_pos/src/push/push_client.dart';
 import 'package:duka_pos/src/sales/receipt.dart';
 import 'package:duka_pos/src/shifts/shift_pass.dart';
@@ -46,6 +47,8 @@ Widget buildTestApp(
   PushClient? push,
   bool skipIntro = true,
   bool autoHubSignUp = false,
+  LicenceStore? licenceStore,
+  String licenceKey = '',
 }) {
   return ProviderScope(
     overrides: [
@@ -55,6 +58,9 @@ Widget buildTestApp(
       pinHasherProvider.overrideWithValue(const FakePinHasher()),
       // Off unless a test is about it, so other tests start with no Hub.
       autoHubSignUpEnabledProvider.overrideWithValue(autoHubSignUp),
+      // Licence checks are off unless a test gives the Hub's public key.
+      licencePublicKeyProvider.overrideWithValue(licenceKey),
+      licenceStoreProvider.overrideWithValue(licenceStore ?? InMemoryLicenceStore()),
       appVersionProvider.overrideWithValue('9.9.9-test'),
       receiptSharerProvider.overrideWithValue(sharer ?? FakeReceiptSharer()),
       hubConfigStoreProvider.overrideWithValue(hubStore ?? InMemoryHubConfigStore()),
@@ -92,6 +98,8 @@ Future<void> pumpApp(
   bool skipIntro = true,
   bool settle = true,
   bool autoHubSignUp = false,
+  LicenceStore? licenceStore,
+  String licenceKey = '',
 }) async {
   // Narrower than kRailBreakpoint (840): phone layout, screens open on top with a back
   // button. Wide-window (sidebar) tests set their own size.
@@ -112,6 +120,8 @@ Future<void> pumpApp(
       push: push,
       skipIntro: skipIntro,
       autoHubSignUp: autoHubSignUp,
+      licenceStore: licenceStore,
+      licenceKey: licenceKey,
     ),
   );
   // The welcome tour keeps moving, so it never "settles".

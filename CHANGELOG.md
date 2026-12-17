@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Subscription licence in the app**: the till fetches the shop's signed licence from the Hub
+  and checks the Ed25519 signature offline. Home shows the trial days left, "ends in N days" in
+  the last week, and the days left in the 7-day grace. After the grace (or when suspended) the
+  till is read-only: selling stops; products, stock, reports and backups still work. Turning the
+  clock back can't add days. No licence (checks off, no Hub, or the Hub has no signing key)
+  never blocks selling. The Hub's public key is set with `--dart-define=DUKA_LICENCE_PUBLIC_KEY`.
 - **Profit per row in custom reports**: grouped by product, category or day, each row shows its
   gross profit (sales excluding VAT minus the cost copied at sale time) where cost prices are known,
   and the CSV copy has a Profit column. Cashier and payment rows have no profit figure.

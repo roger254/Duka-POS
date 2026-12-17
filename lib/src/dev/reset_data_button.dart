@@ -8,6 +8,7 @@ import '../backup/backup_screen.dart';
 import '../data/database_provider.dart';
 import '../hub/device_link.dart';
 import '../hub/hub_config.dart';
+import '../licence/licence.dart';
 import '../shifts/shift_pass.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
@@ -69,6 +70,7 @@ Future<void> wipeThisDevice(WidgetRef ref) async {
   await ref.read(hubConfigProvider.notifier).clear();
   await ref.read(deviceLinkProvider.notifier).unlink();
   await ref.read(shiftPassStoreProvider).clear();
+  await ref.read(licenceProvider.notifier).clear();
   final where = await ref.read(backupLocationProvider.future);
   await ref.read(appDatabaseProvider).close();
   for (final suffix in ['', '-wal', '-shm', '-journal']) {
