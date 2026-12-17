@@ -390,6 +390,16 @@ MIGRATIONS: list[str] = [
         expires_at TEXT NOT NULL
     );
     """,
+    # v13: subscription reminder emails, at most one of each kind per paid period.
+    """
+    CREATE TABLE subscription_reminders (
+        shop_id INTEGER NOT NULL REFERENCES shops(id),
+        paid_until TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        sent_at TEXT NOT NULL,
+        PRIMARY KEY (shop_id, paid_until, kind)
+    );
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

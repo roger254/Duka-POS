@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Subscription reminder emails (Hub)**:
+  - The Hub emails the shop owner 7 days and 1 day before the trial or subscription ends, when it
+    ends, and when the shop becomes read-only. Each email is sent once per period.
+  - The email links to the billing website when M-Pesa is set up; otherwise it points to the app.
+  - It checks every hour (`HUB_REMINDER_INTERVAL_MINUTES`, 0 = off) and needs an email backend.
 - **Billing website (Hub, `/pay`)**:
   - The owner signs in with a 6-digit code sent to the shop's owner email. Every address gets the
     same answer, so the page doesn't reveal who uses Duka POS.

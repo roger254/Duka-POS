@@ -7,12 +7,14 @@ and the payment callbacks Safaricom and NCBA call
 API key in the `X-Api-Key` header.
 """
 
+import asyncio
 import html
 import logging
 import re
 import sqlite3
 from collections.abc import Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from datetime import timedelta
 from pathlib import Path
 from string import Template
 from typing import Annotated
@@ -23,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import admin_web, billing, mailer, owner_web, push, signup
+from app import admin_web, billing, mailer, owner_web, push, reminders, signup
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -196,7 +198,25 @@ def create_app(
             migrate(conn)
         finally:
             conn.close()
+        task = None
+        if mail and settings.reminder_interval_minutes > 0:
+            # The billing website is only worth linking when shops can pay there.
+            pay_url = (
+                f"{settings.public_url}/pay" if settings.public_url and billing_account else ""
+            )
+            task = asyncio.create_task(
+                reminders.run_forever(
+                    settings.db_path,
+                    mail,
+                    pay_url=pay_url,
+                    every=timedelta(minutes=settings.reminder_interval_minutes),
+                )
+            )
         yield
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
     app = FastAPI(title="Duka POS Hub", version=settings.app_version, lifespan=lifespan)
     # FCM when configured, else log only. Tests swap in a recorder.
