@@ -1,4 +1,7 @@
-# CI: runs on every push and pull request. Cheap Linux runners only.
+# CI: runs on pull requests and on pushes to development (one run per change, not two).
+# Where it runs: the dev PC's self-hosted Windows runner (labels self-hosted, Windows, duka-pc;
+# free, no Actions minutes). Set the repository variable CI_RUNNER=github to use GitHub's
+# Linux runners instead. Jobs wait in the queue while the PC's runner is off.
 # Also callable from release.yml / deploy-hub.yml (workflow_call) so they can never skip the tests.
 #
 # Action versions = latest releases checked with `gh api repos/<owner>/<action>/releases/latest`
@@ -7,9 +10,9 @@ name: ci
 
 on:
   push:
-    # main and release already run CI inside test-build.yml / release.yml (no duplicate runs).
-    # Tags never trigger this workflow because only `branches-ignore` is listed.
-    branches-ignore: [main, release]
+    # Feature branches are checked by their pull request; main and release run CI inside
+    # test-build.yml / release.yml. Tags never trigger this workflow.
+    branches: [development]
   pull_request:
   workflow_call:
 
@@ -23,31 +26,51 @@ env:
 jobs:
   hub:
     name: Hub (pytest + ruff)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || 'duka-pc' }}
     defaults:
       run:
         working-directory: hub
+        # The PC has Windows PowerShell 5, not pwsh (the Windows default).
+        shell: ${{ vars.CI_RUNNER == 'github' && 'bash' || 'powershell' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
+        if: vars.CI_RUNNER == 'github'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: hub/requirements-dev.txt
-      - run: pip install -r requirements-dev.txt
-      - run: ruff check .
-      - run: pytest -v
+      - if: vars.CI_RUNNER == 'github'
+        run: pip install -r requirements-dev.txt && ruff check . && pytest -v
+      # The PC: its own Python, in a venv kept next to (not inside) the checkout.
+      - if: vars.CI_RUNNER != 'github'
+        run: |
+          $v = Join-Path $env:RUNNER_WORKSPACE '.hub-venv'
+          if (-not (Test-Path "$v\Scripts\python.exe")) { python -m venv $v }
+          & "$v\Scripts\python.exe" -m pip install -q -r requirements-dev.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$v\Scripts\ruff.exe" check .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$v\Scripts\python.exe" -m pytest -v -p no:cacheprovider
+          exit $LASTEXITCODE
 
   flutter:
     name: Flutter (build_runner + analyze + test)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || 'duka-pc' }}
+    defaults:
+      run:
+        shell: ${{ vars.CI_RUNNER == 'github' && 'bash' || 'powershell' }}
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
+        if: vars.CI_RUNNER == 'github'
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      # The PC: the Flutter SDK already installed there (same version as FLUTTER_VERSION).
+      - if: vars.CI_RUNNER != 'github'
+        run: Add-Content $env:GITHUB_PATH 'C:\tools\flutter\bin'
       - run: flutter pub get
       # NOTE: build_runner 2.17 removed --delete-conflicting-outputs (it prints a warning and ignores it).
       - run: dart run build_runner build

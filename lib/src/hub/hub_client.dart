@@ -27,7 +27,11 @@ DateTime? _time(Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : nu
 typedef SyncRecord = ({String entity, String uuid, Map<String, Object?> payload});
 
 /// Response from `POST /v1/sync/push`.
-typedef SyncPushResult = ({int accepted, int ignored, int seq});
+typedef SyncPushResult = ({int accepted, int ignored, int seq, List<SyncRejection> rejected});
+
+/// A record the Hub refused (subscription limits): [reason] is `product_limit`, `read_only`
+/// or `sale_refused`.
+typedef SyncRejection = ({String entity, String uuid, String reason});
 
 /// One record from `GET /v1/sync/pull`; [deviceId] is the device that last sent it.
 typedef PulledRecord = ({String entity, String uuid, Map<String, Object?> payload, int seq, int? deviceId});
@@ -422,6 +426,11 @@ class DioHubClient implements HubClient {
       accepted: (d['accepted'] as num).toInt(),
       ignored: (d['ignored'] as num).toInt(),
       seq: (d['seq'] as num).toInt(),
+      rejected: [
+        // Older Hubs don't send the list.
+        for (final x in (d['rejected'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>())
+          (entity: x['entity'] as String, uuid: x['uuid'] as String, reason: x['reason'] as String),
+      ],
     );
   }, unauthorized: deviceRevokedMessage);
 

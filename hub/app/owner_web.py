@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app import billing, owner_auth
+from app import billing, consolidation, owner_auth
 from app.admin_web import templates
 from app.config import Settings
 from app.db import connect
@@ -127,7 +127,12 @@ def owner_router(
     @router.get("/shops", response_class=HTMLResponse)
     def shops(request: Request, conn: Db, owner: Owner):
         rows = [
-            {"id": s["id"], "name": s["name"], "sub": billing.status(conn, s["id"])}
+            {
+                "id": s["id"],
+                "name": s["name"],
+                "sub": billing.status(conn, s["id"]),
+                "offline": consolidation.count_pending(conn, s["id"]),
+            }
             for s in owner_auth.shops_for(conn, owner["email"])
         ]
         plans = payable_plans(conn) if mpesa_ready else []
@@ -161,5 +166,32 @@ def owner_router(
             return page(request, "pay/_payment.html", owner, shop_id=shop_id, error=e.message)
         sub = billing.status(conn, shop_id) if payment["extended"] else None
         return page(request, "pay/_payment.html", owner, shop_id=shop_id, payment=payment, sub=sub)
+
+    # ------------------------------------------------------------ offline sales
+
+    @router.get("/shops/{shop_id}/offline", response_class=HTMLResponse)
+    def offline_sales(request: Request, shop_id: int, conn: Db, owner: Owner):
+        """Sales a till made offline, for the owner to check (docs/Hub_Required_Plan.md, C)."""
+        shop = own_shop(conn, owner, shop_id)
+        sales = consolidation.pending(conn, shop_id)
+        return page(request, "pay/offline.html", owner, shop=shop, sales=sales)
+
+    @router.post("/shops/{shop_id}/offline/accept")
+    def accept_offline(
+        request: Request,
+        shop_id: int,
+        conn: Db,
+        owner: Owner,
+        sale_uuid: Annotated[str, Form(max_length=40)] = "",
+        all: Annotated[bool, Form()] = False,  # noqa: A002 - the form field's name
+        csrf: Annotated[str, Form()] = "",
+    ):
+        check_csrf(request, owner, csrf)
+        own_shop(conn, owner, shop_id)
+        if all:
+            consolidation.accept(conn, shop_id, None)
+        elif sale_uuid:
+            consolidation.accept(conn, shop_id, [sale_uuid])
+        return RedirectResponse(f"/pay/shops/{shop_id}/offline", 303)
 
     return router

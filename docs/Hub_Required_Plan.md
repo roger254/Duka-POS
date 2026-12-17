@@ -34,12 +34,11 @@ updates for its data, which makes it useless for a real shop.
 - **A built** (#81): Hub limits, dashboard "Set plan and date", migration v14.
 - **B built** (#82): sign-up required in setup, Windows join-only, locked till without a licence,
   trial product limit in the app.
-- **C built**: offline sales list (migration v15), `GET /v1/offline-sales`,
+- **C built** (#83): offline sales list (migration v15), `GET /v1/offline-sales`,
   `POST /v1/offline-sales/accept`, the owner's "Offline sales to check" screen and home notice.
-- Still to do:
-  - The same offline-sales list on the owner's web page.
-  - Show the Hub's sync refusals (`rejected`) in the app's sync card.
-  - Existing test shops: owners connect them with "Connect with email" on the Sell screen.
+- **Extras built**: the offline-sales list on the owner's web page (`/pay/shops/{id}/offline`);
+  the sync card shows the Hub's refusals, and refused records are re-sent each sync.
+- Note: existing test shops: owners connect them with "Connect with email" on the Sell screen.
 
 ## Phases
 

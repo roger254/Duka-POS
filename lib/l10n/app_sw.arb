@@ -1,4 +1,4 @@
-﻿{
+{
   "@@locale": "sw",
   "appTitle": "Duka POS",
   "versionLabel": "Toleo {version}",
@@ -187,6 +187,8 @@
   "syncPending": "{count, plural, =1{Badiliko 1 linasubiri} other{Mabadiliko {count} yanasubiri}}",
   "syncLastAt": "ilisawazishwa {when}",
   "syncTillName": "Till kuu",
+  "syncRefusedProducts": "{count, plural, =1{Bidhaa mpya 1 haipo kwenye Hub: kikomo cha bidhaa cha majaribio kimefikiwa. Lipia usajili ili isawazishwe.} other{Bidhaa mpya {count} hazipo kwenye Hub: kikomo cha bidhaa cha majaribio kimefikiwa. Lipia usajili ili zisawazishwe.}}",
+  "syncRefusedSales": "{count, plural, =1{Mauzo 1 hayapo kwenye Hub: yalifanywa baada ya usajili kuisha. Fanya upya ili yasawazishwe.} other{Mauzo {count} hayapo kwenye Hub: yalifanywa baada ya usajili kuisha. Fanya upya ili yasawazishwe.}}",
   "tileDashboard": "Dashibodi",
   "dashKpis": "Leo kwa ufupi",
   "dashShortcuts": "Njia za mkato",

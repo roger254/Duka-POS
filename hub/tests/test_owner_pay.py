@@ -154,3 +154,52 @@ def test_sign_out_ends_the_session(site):
     csrf = sign_in(site)
     c.post("/pay/logout", data={"csrf": csrf})
     assert c.get("/pay/shops", follow_redirects=False).status_code == 303
+
+
+def _offline_sale(conn, shop_id, uuid, total=25000):
+    conn.execute(
+        "INSERT INTO sync_records (shop_id, entity, uuid, payload, seq) "
+        "VALUES (?, 'sales', ?, ?, (SELECT COUNT(*) + 1 FROM sync_records))",
+        (shop_id, uuid, f'{{"receipt_number": "R-{uuid}", "total_cents": {total}}}'),
+    )
+    conn.execute(
+        "INSERT INTO offline_sales (shop_id, sale_uuid, made_at, synced_at) "
+        "VALUES (?, ?, '2026-12-17T05:00:00Z', '2026-12-17T07:00:00Z')",
+        (shop_id, uuid),
+    )
+
+
+def test_owner_reviews_and_accepts_offline_sales(site):
+    c, conn, shop = site["client"], site["conn"], site["shop_id"]
+    _offline_sale(conn, shop, "s1")
+    _offline_sale(conn, shop, "s2")
+    _offline_sale(conn, shop, "s3")
+    csrf = sign_in(site)
+    assert "3 offline sales to check" in c.get("/pay/shops").text
+    page = c.get(f"/pay/shops/{shop}/offline").text
+    assert "R-s1" in page and "KES 250.00" in page
+    # CSRF is required.
+    r = c.post(f"/pay/shops/{shop}/offline/accept", data={"sale_uuid": "s1"})
+    assert r.status_code in (400, 403)
+    r = c.post(
+        f"/pay/shops/{shop}/offline/accept",
+        data={"sale_uuid": "s1", "csrf": csrf},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    page = c.get(f"/pay/shops/{shop}/offline").text
+    assert "R-s1" not in page and "R-s2" in page
+    c.post(f"/pay/shops/{shop}/offline/accept", data={"all": "true", "csrf": csrf})
+    assert 'id="offline-empty"' in c.get(f"/pay/shops/{shop}/offline").text
+    assert f'id="offline-{shop}"' not in c.get("/pay/shops").text
+
+
+def test_cannot_see_or_accept_another_owners_offline_sales(site):
+    c, conn, other = site["client"], site["conn"], site["other_id"]
+    _offline_sale(conn, other, "x1")
+    csrf = sign_in(site)
+    assert c.get(f"/pay/shops/{other}/offline").status_code == 404
+    r = c.post(f"/pay/shops/{other}/offline/accept", data={"all": "true", "csrf": csrf})
+    assert r.status_code == 404
+    left = conn.execute("SELECT COUNT(*) FROM offline_sales WHERE accepted_at IS NULL")
+    assert left.fetchone()[0] == 1
