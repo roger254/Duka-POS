@@ -84,7 +84,11 @@ typedef ProductTotal = ({int productId, String name, String unit, Quantity quant
 enum CustomGroup { product, category, cashier, payment, day }
 
 /// One line of a custom report. [quantity] and [unit] only for products.
-typedef CustomRow = ({String? label, String? unit, int sales, Quantity? quantity, Money total});
+///
+/// [profit] is the gross profit on the row's lines that carry a cost price, worked out as in
+/// [ProfitSummary]. It is null when none of them do, and always null for cashier and
+/// payment rows.
+typedef CustomRow = ({String? label, String? unit, int sales, Quantity? quantity, Money total, Money? profit});
 
 /// Everything on the Reports screen for one period.
 ///
@@ -375,16 +379,33 @@ class ReportService {
     final sales = l.saleId.count(distinct: true);
     final qty = l.qtyMilli.sum();
     final lineTotal = l.lineTotalCents.sum();
-    final linesQuery = _db.selectOnly(l).join([
+    JoinedSelectStatement<HasResultSet, dynamic> lines() => _db.selectOnly(l).join([
       innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false),
       innerJoin(pr, pr.id.equalsExp(l.productId), useColumns: false),
     ]);
+    final linesQuery = lines();
+    final costedNet = (l.lineTotalCents - l.vatCents).sum();
+    final costMilli = (l.unitCostCents * l.qtyMilli).sum();
+    // cost (cents per unit) × quantity (thousandths) ÷ 1000, rounded once per row.
+    int profitCents(TypedResult r) => (r.read(costedNet) ?? 0) - ((r.read(costMilli) ?? 0) / 1000).round();
+
+    /// Profit per [key] from the lines that have a cost price.
+    Future<Map<Object?, Money>> profitBy(Expression<Object> key) async {
+      final rows =
+          await (lines()
+                ..addColumns([key, costedNet, costMilli])
+                ..where(paid & l.unitCostCents.isNotNull())
+                ..groupBy([key]))
+              .get();
+      return {for (final r in rows) r.read(key): Money.cents(profitCents(r))};
+    }
 
     switch (group) {
       case CustomGroup.product:
+        final profits = await profitBy(pr.id);
         final rows =
             await (linesQuery
-                  ..addColumns([pr.name, pr.unit, sales, qty, lineTotal])
+                  ..addColumns([pr.id, pr.name, pr.unit, sales, qty, lineTotal])
                   ..where(paid)
                   ..groupBy([pr.id, pr.name, pr.unit])
                   ..orderBy([OrderingTerm.desc(lineTotal), OrderingTerm.asc(pr.name)]))
@@ -397,9 +418,11 @@ class ReportService {
               sales: r.read(sales) ?? 0,
               quantity: Quantity.milli(r.read(qty) ?? 0),
               total: Money.cents(r.read(lineTotal) ?? 0),
+              profit: profits[r.read(pr.id)],
             ),
         ];
       case CustomGroup.category:
+        final profits = await profitBy(pr.category);
         final rows =
             await (linesQuery
                   ..addColumns([pr.category, sales, lineTotal])
@@ -415,6 +438,7 @@ class ReportService {
               sales: r.read(sales) ?? 0,
               quantity: null,
               total: Money.cents(r.read(lineTotal) ?? 0),
+              profit: profits[r.read(pr.category)],
             ),
         ];
       case CustomGroup.cashier:
@@ -436,6 +460,7 @@ class ReportService {
               sales: r.read(count) ?? 0,
               quantity: null,
               total: Money.cents(r.read(total) ?? 0),
+              profit: null,
             ),
         ];
       case CustomGroup.payment:
@@ -457,6 +482,7 @@ class ReportService {
               sales: r.read(count) ?? 0,
               quantity: null,
               total: Money.cents(r.read(amount) ?? 0),
+              profit: null,
             ),
         ];
       case CustomGroup.day:
@@ -467,16 +493,45 @@ class ReportService {
                   ..where(paid))
                 .get();
         final perDay = <String, (int, int)>{};
+        String dayKey(DateTime utc) {
+          final at = utc.toLocal();
+          return '${at.year}-${at.month.toString().padLeft(2, '0')}-${at.day.toString().padLeft(2, '0')}';
+        }
+
         for (final r in rows) {
-          final at = r.read(s.createdAt)!.toLocal();
-          final key = '${at.year}-${at.month.toString().padLeft(2, '0')}-${at.day.toString().padLeft(2, '0')}';
+          final key = dayKey(r.read(s.createdAt)!);
           final (n, sum) = perDay[key] ?? (0, 0);
           perDay[key] = (n + 1, sum + r.read(s.totalCents)!);
+        }
+        // Profit per local day, from the costed lines (net and cost per line, summed in Dart
+        // because the day is local time; rounded once per day).
+        final lineNet = l.lineTotalCents - l.vatCents;
+        final lineCostMilli = l.unitCostCents * l.qtyMilli;
+        final costedLines =
+            await (_db.selectOnly(l).join([innerJoin(s, s.id.equalsExp(l.saleId), useColumns: false)])
+                  ..addColumns([s.createdAt, lineNet, lineCostMilli])
+                  ..where(paid & l.unitCostCents.isNotNull()))
+                .get();
+        final costPerDay = <String, (int, int)>{};
+        for (final r in costedLines) {
+          final key = dayKey(r.read(s.createdAt)!);
+          final (net, milli) = costPerDay[key] ?? (0, 0);
+          costPerDay[key] = (net + r.read(lineNet)!, milli + r.read(lineCostMilli)!);
         }
         final days = perDay.keys.toList()..sort();
         return [
           for (final d in days)
-            (label: d, unit: null, sales: perDay[d]!.$1, quantity: null, total: Money.cents(perDay[d]!.$2)),
+            (
+              label: d,
+              unit: null,
+              sales: perDay[d]!.$1,
+              quantity: null,
+              total: Money.cents(perDay[d]!.$2),
+              profit: switch (costPerDay[d]) {
+                null => null,
+                (final net, final milli) => Money.cents(net - (milli / 1000).round()),
+              },
+            ),
         ];
     }
   }
