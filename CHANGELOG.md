@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
+  every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
+  still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
+  sent, wrong code, new shop, and refused because a setting is off. Emails show as
+  `a***@domain`.
 - **Email-code sign-up (Hub)**: `POST /v1/signup/start` emails the owner a 6-digit code, and
   `POST /v1/signup/verify` creates the shop, its key and its trial, and marks the email as
   verified. Codes last 15 minutes and allow 5 wrong tries. At most 3 codes per email and 60 in
@@ -227,6 +232,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - Phase 2a: checkout and cash sales
 
 ### Added
+- **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
+  every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
+  still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
+  sent, wrong code, new shop, and refused because a setting is off. Emails show as
+  `a***@domain`.
 - Database schema v3: `sales`, `sale_lines`, `payments`. Sale lines and payments are append-only (triggers refuse
   UPDATE/DELETE); a mistake is fixed by cancelling the sale. Existing v1/v2 databases upgrade automatically.
 - **Sell** screen: scan or search to add items (scanning the same item again adds 1), tap a line to change the
@@ -280,6 +290,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [0.2.0] - 2026-12-14 - Phase 1 (tester build `test-v0.2.0-b1`)
 
 ### Added
+- **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
+  every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
+  still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
+  sent, wrong code, new shop, and refused because a setting is off. Emails show as
+  `a***@domain`.
 - `Money` (integer cents) and `Quantity` (thousandths) types with exact parsing/formatting.
 - Drift database v1: tax classes (default B = VAT 16 %), products, barcodes, append-only stock ledger
   (UPDATE/DELETE refused by triggers), users, per-user permissions, shop settings.
@@ -318,6 +333,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [0.1.0-alpha] - Phase 0
 
 ### Added
+- **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
+  every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
+  still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
+  sent, wrong code, new shop, and refused because a setting is off. Emails show as
+  `a***@domain`.
 - Repository layout, `.gitignore` covering secrets, Flutter, Android, iOS and Python.
 - Hub stub (`hub/`): FastAPI app factory with public `GET /healthz`, pytest tests, ruff lint,
   Dockerfile (Python 3.12, non-root user), docker-compose with Caddy for HTTPS.

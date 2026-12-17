@@ -1,9 +1,11 @@
 """The Hub's recent log lines, kept in memory for the dashboard's Logs page.
 
 `docker compose logs` stays the full record. This keeps the last 2,000 lines from the Hub's
-own loggers ("duka_hub.*") and uvicorn's error logger, so problems can be seen from the
-dashboard without SSH. Lost on restart. Our log lines never contain secrets (callback and
-notification secrets are masked; credentials are never logged).
+own loggers ("duka_hub.*"), uvicorn's error logger and the requests that failed (HTTP 400 and
+up, e.g. a refused sign-up), so problems can be seen from the dashboard without SSH.
+Successful requests are left out: devices syncing would push everything else out.
+Lost on restart. Our log lines never contain secrets (callback and notification secrets are
+masked; credentials are never logged; owner emails are shortened to a***@domain).
 """
 
 import logging
@@ -19,6 +21,8 @@ class RingHandler(logging.Handler):
         self.lines: deque[dict] = deque(maxlen=capacity)
 
     def emit(self, record: logging.LogRecord) -> None:
+        if record.name == "uvicorn.access" and not _failed_request(record):
+            return
         try:
             self.lines.append(
                 {
@@ -50,12 +54,20 @@ class RingHandler(logging.Handler):
         return out
 
 
+def _failed_request(record: logging.LogRecord) -> bool:
+    # uvicorn logs requests as '%s - "%s %s HTTP/%s" %d' with the status code last.
+    args = record.args
+    return (
+        isinstance(args, tuple) and len(args) == 5 and isinstance(args[4], int) and args[4] >= 400
+    )
+
+
 BUFFER = RingHandler()
 
 
 def install() -> None:
     """Attach once (create_app can run many times in tests)."""
-    for name in ("duka_hub", "uvicorn.error"):
+    for name in ("duka_hub", "uvicorn.error", "uvicorn.access"):
         logger = logging.getLogger(name)
         if BUFFER not in logger.handlers:
             logger.addHandler(BUFFER)
