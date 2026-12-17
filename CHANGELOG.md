@@ -5,6 +5,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Off-server Hub backups**: `hub/deploy/backup.sh` also sends each nightly copy to Backblaze
+  B2 through rclone's encrypted remote, so it's encrypted on the server before it leaves, and keeps
+  30 days there. The log warns while that isn't set up. Setup and restore steps are in
+  docs/Hosting_Oracle.md, step 9b.
+- **Subscription licence in the app**: the till fetches the shop's signed licence from the Hub
+  and checks the Ed25519 signature offline. Home shows the trial days left, "ends in N days" in
+  the last week, and the days left in the 7-day grace. After the grace (or when suspended) the
+  till is read-only: selling stops; products, stock, reports and backups still work. Turning the
+  clock back can't add days. No licence (checks off, no Hub, or the Hub has no signing key)
+  never blocks selling. The live Hub's public key is built in; override it with
+  `--dart-define=DUKA_LICENCE_PUBLIC_KEY` (empty turns the checks off).
+- **Profit per row in custom reports**: grouped by product, category or day, each row shows its
+  gross profit (sales excluding VAT minus the cost copied at sale time) where cost prices are known,
+  and the CSV copy has a Profit column. Cashier and payment rows have no profit figure.
+- **Delete all data (temporary, testing only)**: an owner-only button in Shop settings that wipes
+  this device (database, Hub connection, device link, shift pass) and returns to the setup wizard,
+  so testers don't need to uninstall. Backups are kept. Turn off with
+  `--dart-define=DUKA_TEST_TOOLS=false`; remove before launch.
+- **Close, reopen or delete a shop (dashboard)**:
+  - *Close* stops the shop's API key and unlinks its devices. Its records stay, and it can be reopened.
+  - *Delete* removes a test or duplicate shop and everything it synced, after you type its name.
+    It's refused for shops with payment records, which are kept for the accounts.
+  - Closed shops are marked in the Shops list. Every action goes in the audit log.
 - **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
   every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
   still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
@@ -232,11 +255,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - Phase 2a: checkout and cash sales
 
 ### Added
-- **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
-  every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
-  still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
-  sent, wrong code, new shop, and refused because a setting is off. Emails show as
-  `a***@domain`.
 - Database schema v3: `sales`, `sale_lines`, `payments`. Sale lines and payments are append-only (triggers refuse
   UPDATE/DELETE); a mistake is fixed by cancelling the sale. Existing v1/v2 databases upgrade automatically.
 - **Sell** screen: scan or search to add items (scanning the same item again adds 1), tap a line to change the
@@ -290,11 +308,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [0.2.0] - 2026-12-14 - Phase 1 (tester build `test-v0.2.0-b1`)
 
 ### Added
-- **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
-  every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
-  still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
-  sent, wrong code, new shop, and refused because a setting is off. Emails show as
-  `a***@domain`.
 - `Money` (integer cents) and `Quantity` (thousandths) types with exact parsing/formatting.
 - Drift database v1: tax classes (default B = VAT 16 %), products, barcodes, append-only stock ledger
   (UPDATE/DELETE refused by triggers), users, per-user permissions, shop settings.
@@ -333,11 +346,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [0.1.0-alpha] - Phase 0
 
 ### Added
-- **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
-  every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
-  still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
-  sent, wrong code, new shop, and refused because a setting is off. Emails show as
-  `a***@domain`.
 - Repository layout, `.gitignore` covering secrets, Flutter, Android, iOS and Python.
 - Hub stub (`hub/`): FastAPI app factory with public `GET /healthz`, pytest tests, ruff lint,
   Dockerfile (Python 3.12, non-root user), docker-compose with Caddy for HTTPS.

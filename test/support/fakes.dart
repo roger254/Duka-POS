@@ -7,6 +7,7 @@ import 'package:duka_pos/src/core/errors.dart';
 import 'package:duka_pos/src/hub/device_link.dart';
 import 'package:duka_pos/src/hub/hub_client.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
+import 'package:duka_pos/src/licence/licence.dart';
 import 'package:duka_pos/src/push/push_client.dart';
 import 'package:duka_pos/src/sales/receipt.dart';
 import 'package:duka_pos/src/shifts/shift_pass.dart';
@@ -67,6 +68,20 @@ class InMemoryHubConfigStore implements HubConfigStore {
   Future<void> clear() async => config = null;
 }
 
+class InMemoryLicenceStore implements LicenceStore {
+  InMemoryLicenceStore([this.token]);
+  String? token;
+
+  @override
+  Future<String?> load() async => token;
+
+  @override
+  Future<void> save(String token) async => this.token = token;
+
+  @override
+  Future<void> clear() async => token = null;
+}
+
 class InMemoryShiftPassStore implements ShiftPassStore {
   InMemoryShiftPassStore([this.pass]);
   ShiftPass? pass;
@@ -125,6 +140,20 @@ class FakeHubClient implements HubClient {
   StkStatus? lastStatus;
   Object? error;
   int nextRequestId = 10;
+
+  /// What `/v1/licence` returns; null = licences not set up on the Hub (503).
+  String? licenceToken;
+  int licenceCalls = 0;
+
+  @override
+  Future<String> getLicence(HubConfig config) async {
+    licenceCalls++;
+    if (error != null) throw error!;
+    return licenceToken ?? (throw const UserInputException('Licences are not set up on this Hub'));
+  }
+
+  @override
+  Future<String> getDeviceLicence(DeviceLink link) => getLicence(const HubConfig(url: '', apiKey: ''));
 
   @override
   Future<HubShopInfo> checkConnection(HubConfig config) async {
