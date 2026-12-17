@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Pay the subscription by M-Pesa (Hub)**: `GET /v1/billing/plans`, `POST /v1/billing/stk` and
+  `GET /v1/billing/stk/{id}` (shop API key) send an STK prompt for the plan's price to **Duka POS's
+  own** paybill or till (`HUB_BILLING_MPESA_*`). When Safaricom confirms the full amount, the
+  subscription is extended once (also when only the status check settles it). Short payments
+  and forged callbacks change nothing. Off until the account is set. Never used by the Play build.
 - **Off-server Hub backups**: `hub/deploy/backup.sh` also sends each nightly copy to Backblaze
   B2 through rclone's encrypted remote, so it's encrypted on the server before it leaves, and keeps
   30 days there. The log warns while that isn't set up. Setup and restore steps are in

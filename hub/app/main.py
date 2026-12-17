@@ -32,11 +32,19 @@ from app.keys import Vault, token_hash
 from app.ncba import IPN_PATH, NcbaIpn
 from app.payments import CALLBACK_PATH, PaymentError, Payments
 from app.shifts import ShiftError, Shifts
+from app.subscription_pay import (
+    BILLING_CALLBACK_PATH,
+    SubscriptionPay,
+    account_from_settings,
+    payable_plans,
+)
 from app.sync import MAX_PULL, Sync, SyncError
 
-# Both payment callback paths carry a shop secret: Safaricom's and NCBA's.
+# The payment callback paths carry a secret: Safaricom's, NCBA's and our own billing one.
 _SECRET_IN_PATH = re.compile(
-    "(" + re.escape(CALLBACK_PATH) + "|" + re.escape(IPN_PATH) + r")/[^/?\s\"]+"
+    "("
+    + "|".join(re.escape(p) for p in (CALLBACK_PATH, IPN_PATH, BILLING_CALLBACK_PATH))
+    + r")/[^/?\s\"]+"
 )
 
 
@@ -93,6 +101,11 @@ def _privacy_page(contact_email: str) -> str:
         contact = "Use the contact details on the Duka POS listing in Google Play."
     page = Template((Path(__file__).parent / "privacy.html").read_text(encoding="utf-8"))
     return page.safe_substitute(contact=contact, updated=PRIVACY_UPDATED)
+
+
+class SubscriptionPayIn(BaseModel):
+    plan: str = Field(min_length=1, max_length=40)
+    phone: str = Field(min_length=9, max_length=16)
 
 
 class StkPushIn(BaseModel):
@@ -171,6 +184,7 @@ def create_app(
     daraja = daraja or DarajaClient()
     vault = Vault(settings.encryption_key) if settings.encryption_key else None
     mail = mail or mailer.mailer_from_settings(settings)
+    billing_account = account_from_settings(settings)
     _hide_secrets_in_access_log()
     _show_hub_logs()
 
@@ -277,6 +291,46 @@ def create_app(
     @app.get("/v1/payments/stk/{request_id}")
     def stk_status(request_id: int, conn: Db, shop: ShopId) -> dict:
         return Payments(conn, vault, daraja, settings.public_url).status(shop, request_id)
+
+    # The shop pays Duka POS (website / desktop app; never the Play build).
+    def sub_pay(conn: sqlite3.Connection) -> SubscriptionPay:
+        return SubscriptionPay(
+            conn,
+            daraja,
+            billing_account,
+            public_url=settings.public_url,
+            callback_secret=settings.billing_callback_secret,
+        )
+
+    @app.get("/v1/billing/plans")
+    def billing_plans(conn: Db, shop: ShopId) -> dict:
+        return {"mpesa": billing_account is not None, "plans": payable_plans(conn)}
+
+    @app.post("/v1/billing/stk", status_code=201)
+    def billing_stk(body: SubscriptionPayIn, conn: Db, shop: ShopId) -> dict:
+        return sub_pay(conn).start(shop, plan_code=body.plan, phone=body.phone)
+
+    @app.get("/v1/billing/stk/{request_id}")
+    def billing_stk_status(request_id: int, conn: Db, shop: ShopId) -> dict:
+        return sub_pay(conn).status(shop, request_id)
+
+    @app.post(BILLING_CALLBACK_PATH + "/{secret}")
+    async def billing_callback(secret: str, request: Request) -> dict:
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+
+        def record() -> None:
+            conn = connect(settings.db_path)
+            try:
+                sub_pay(conn).callback(secret, body if isinstance(body, dict) else {})
+            finally:
+                conn.close()
+
+        await run_in_threadpool(record)
+        # VERIFY AGAINST OFFICIAL DOCS: Daraja callback acknowledgement format.
+        return {"ResultCode": 0, "ResultDesc": "Accepted"}
 
     @app.post("/v1/invites", status_code=201)
     def create_invite(body: InviteIn, conn: Db, shop: ShopId) -> dict:
