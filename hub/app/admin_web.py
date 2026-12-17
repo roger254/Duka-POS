@@ -26,6 +26,8 @@ from app.keys import Vault, same
 from app.ncba import amount_to_cents
 
 COOKIE = "duka_admin"
+# Ids of the lists that refresh themselves (logs.html, shops.html).
+AUTO_REFRESH = {"log-lines", "shop-rows"}
 STATUSES = ("trial", "active", "grace", "expired", "suspended", "not started")
 NAIROBI = timedelta(hours=3)  # East Africa Time, no daylight saving
 
@@ -84,7 +86,9 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
     Db = Annotated[sqlite3.Connection, Depends(db)]
 
     def current_admin(request: Request, conn: Db) -> dict:
-        admin = admin_auth.session(conn, request.cookies.get(COOKIE))
+        # htmx names the element that asked: the self-refreshing lists don't count as activity.
+        polling = request.headers.get("HX-Trigger") in AUTO_REFRESH
+        admin = admin_auth.session(conn, request.cookies.get(COOKIE), touch=not polling)
         if admin is None:
             headers = {"Location": "/admin/login"}
             if request.headers.get("HX-Request"):

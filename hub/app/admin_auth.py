@@ -178,8 +178,9 @@ def login(
     return token, csrf
 
 
-def session(conn: sqlite3.Connection, token: str | None) -> dict | None:
-    """The admin for a session cookie, or None. Keeps an active session alive."""
+def session(conn: sqlite3.Connection, token: str | None, *, touch: bool = True) -> dict | None:
+    """The admin for a session cookie, or None. Keeps an active session alive, except for
+    automatic page refreshes (touch=False), so an open tab still logs out when left alone."""
     if not token:
         return None
     row = conn.execute(
@@ -193,10 +194,11 @@ def session(conn: sqlite3.Connection, token: str | None) -> dict | None:
     if now >= parse(row["expires_at"]) or now - parse(row["last_seen_at"]) >= IDLE_TIMEOUT:
         conn.execute("DELETE FROM admin_sessions WHERE token_hash = ?", (row["token_hash"],))
         return None
-    conn.execute(
-        "UPDATE admin_sessions SET last_seen_at = ? WHERE token_hash = ?",
-        (iso(now), row["token_hash"]),
-    )
+    if touch:
+        conn.execute(
+            "UPDATE admin_sessions SET last_seen_at = ? WHERE token_hash = ?",
+            (iso(now), row["token_hash"]),
+        )
     return {"admin_id": row["admin_id"], "email": row["email"], "csrf": row["csrf"]}
 
 
