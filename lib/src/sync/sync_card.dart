@@ -97,6 +97,19 @@ class _SyncCardState extends ConsumerState<SyncCard> {
                   style: TextStyle(color: scheme.error),
                 ),
               ),
+            for (final (key, text) in [
+              if (status.refusedProducts > 0)
+                ('sync-refused-products', l10n.syncRefusedProducts(status.refusedProducts)),
+              if (status.refusedSales > 0) ('sync-refused-sales', l10n.syncRefusedSales(status.refusedSales)),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  text,
+                  key: Key(key),
+                  style: TextStyle(color: scheme.error),
+                ),
+              ),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,

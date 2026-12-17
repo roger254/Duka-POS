@@ -13,11 +13,10 @@ import 'hub_config.dart';
 /// `--dart-define=DUKA_HUB_URL=https://...`.
 const kDefaultHubUrl = String.fromEnvironment('DUKA_HUB_URL', defaultValue: 'https://dukapos-hub.duckdns.org');
 
-/// While testing, a new shop signs itself up on the Hub (shop, API key and trial).
-/// Turn off with `--dart-define=DUKA_AUTO_HUB_SIGNUP=false`.
-final autoHubSignUpEnabledProvider = Provider<bool>(
-  (ref) => const bool.fromEnvironment('DUKA_AUTO_HUB_SIGNUP', defaultValue: true),
-);
+/// Early testing only: a new shop signed itself up on the Hub (needs HUB_OPEN_SIGNUP).
+/// Off by default now that sign-up confirms the owner's email in the setup wizard.
+/// Turn on with `--dart-define=DUKA_AUTO_HUB_SIGNUP=true`.
+final autoHubSignUpEnabledProvider = Provider<bool>((ref) => const bool.fromEnvironment('DUKA_AUTO_HUB_SIGNUP'));
 
 /// When the owner is logged in on a till with no Hub settings (and not a joined staff
 /// device), signs the shop up on [kDefaultHubUrl] in the background and saves the key.

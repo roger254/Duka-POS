@@ -12,6 +12,7 @@ import '../core/money.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../data/database.dart';
 import '../hub/hub_status.dart';
+import '../hub/offline_sales_screen.dart';
 import '../inventory/inventory_widgets.dart';
 import '../inventory/products_screen.dart';
 import '../inventory/stock_in_screen.dart';
@@ -127,7 +128,9 @@ class _TodayStrip extends ConsumerWidget {
         ? ref.watch(productListProvider((search: '', includeInactive: false, lowOnly: true))).value?.length
         : null;
     final licence = licenceNotice(l10n, ref.watch(licenceViewProvider));
-    if (sales == null && low == null && licence == null) return const SizedBox.shrink();
+    // Owner only: sales tills made offline, waiting to be checked.
+    final offline = ref.watch(offlineSalesProvider).value?.count ?? 0;
+    if (sales == null && low == null && licence == null && offline == 0) return const SizedBox.shrink();
 
     final parts = <Widget>[
       if (licence != null)
@@ -137,6 +140,17 @@ class _TodayStrip extends ConsumerWidget {
           text: licence,
           colour: ref.watch(readOnlyProvider) ? scheme.error : scheme.tertiary,
           onTap: () => showMessage(context, l10n.licenceReadOnlyBody),
+        ),
+      if (offline > 0)
+        _StripChip(
+          key: const Key('offline-sales-notice'),
+          icon: Icons.cloud_sync_outlined,
+          text: l10n.offlineSalesNotice(offline),
+          colour: scheme.tertiary,
+          onTap: () async {
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OfflineSalesScreen()));
+            ref.invalidate(offlineSalesProvider);
+          },
         ),
       if (sales != null)
         _StripChip(

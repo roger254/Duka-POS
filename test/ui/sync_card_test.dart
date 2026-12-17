@@ -36,6 +36,34 @@ void main() {
     await closeApp(tester, db);
   });
 
+  testWidgets('the Sync card says which records the Hub refused', (tester) async {
+    final db = memoryDb();
+    final ids = (await tester.runAsync(() => seedShop(db)))!;
+    // The seeded shop has no products; which records are refused doesn't matter here.
+    final client = FakeHubClient()..refuse = (r) => r.entity == 'users' ? 'product_limit' : null;
+    await pumpApp(
+      tester,
+      db,
+      hubClient: client,
+      hubStore: InMemoryHubConfigStore(hub),
+      linkStore: InMemoryDeviceLinkStore(),
+    );
+    await loginAs(tester, ids.ownerId, '2580');
+    await tapKey(tester, 'tile-shop');
+    final turnOn = find.byKey(const Key('sync-turn-on'));
+    await tester.scrollUntilVisible(turnOn, 300, scrollable: find.byType(Scrollable).first);
+    await tapKey(tester, 'sync-turn-on');
+
+    expect(find.byKey(const Key('sync-refused-products')), findsOneWidget);
+    expect(find.textContaining('trial product limit'), findsOneWidget);
+    expect(find.byKey(const Key('sync-refused-sales')), findsNothing);
+
+    client.refuse = null;
+    await tapKey(tester, 'sync-now');
+    expect(find.byKey(const Key('sync-refused-products')), findsNothing);
+    await closeApp(tester, db);
+  });
+
   testWidgets('a phone that joins gets the shop from the Hub and a cashier can log in', (tester) async {
     final client = FakeHubClient();
     // The main till: a seeded shop, synced to the (fake) Hub.

@@ -112,11 +112,11 @@ def test_sync_needs_a_live_device_token_not_the_api_key(hub):
 def test_append_only_rows_are_kept_once(hub):
     entry = rec("stock_ledger", new_uuid(), product_uuid=new_uuid(), change="5")
     first = push(hub, "till", entry).json()
-    assert first == {"accepted": 1, "ignored": 0, "seq": 1}
+    assert first == {"accepted": 1, "ignored": 0, "seq": 1, "rejected": []}
     # A retry after a dropped connection, or another device sending a changed copy: ignored.
     changed = rec("stock_ledger", entry["uuid"], product_uuid=new_uuid(), change="99")
     again = push(hub, "phone", entry, changed).json()
-    assert again == {"accepted": 0, "ignored": 2, "seq": 1}
+    assert again == {"accepted": 0, "ignored": 2, "seq": 1, "rejected": []}
     assert pull(hub, "phone")["records"][0]["payload"]["change"] == "5"
 
 
@@ -149,7 +149,7 @@ def test_master_data_last_arrival_wins(hub):
     push(hub, "phone", rec("products", product, name="Bulb 9W", price_cents=16000))
     # Exactly the same copy again changes nothing (no new seq).
     same = push(hub, "phone", rec("products", product, name="Bulb 9W", price_cents=16000)).json()
-    assert same == {"accepted": 0, "ignored": 1, "seq": 2}
+    assert same == {"accepted": 0, "ignored": 1, "seq": 2, "rejected": []}
 
     rows = pull(hub, "till")["records"]
     assert [r["payload"]["price_cents"] for r in rows] == [16000]

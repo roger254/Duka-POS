@@ -12,6 +12,13 @@
         {% if shop.sub.on_trial %}Free trial until{% else %}Paid until{% endif %} <strong class="text-slate-800">{{ shop.sub.paid_until | day }}</strong>.
         {% if shop.sub.read_only %}The till is read-only until you pay.{% endif %}
       </p>
+      {% if shop.offline %}
+        <a id="offline-{{ shop.id }}" href="/pay/shops/{{ shop.id }}/offline"
+           class="mt-3 flex items-center justify-between rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 hover:bg-amber-100">
+          <span>{{ shop.offline }} offline sale{{ 's' if shop.offline != 1 }} to check</span>
+          <span aria-hidden="true">&rarr;</span>
+        </a>
+      {% endif %}
 
       {% if plans %}
         <form class="mt-5 space-y-4 border-t border-slate-100 pt-5"

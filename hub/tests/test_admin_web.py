@@ -196,12 +196,38 @@ def test_extend_from_the_shop_page_is_audited(hub):
     assert "launch offer" in hub["client"].get(f"/admin/shops/{shop}").text
 
 
+def test_set_plan_and_date_from_the_shop_page(hub):
+    log_in(hub)
+    shop = hub["shop_id"]
+    page = hub["client"].get(f"/admin/shops/{shop}").text
+    assert 'id="set-subscription"' in page and 'value="yearly"' in page
+    r = hub["client"].post(
+        f"/admin/shops/{shop}/subscription",
+        data={"plan": "yearly", "paid_until": "2027-06-30", "note": "pilot shop"},
+        headers={"HX-Request": "true", "X-CSRF-Token": csrf_of(hub)},
+    )
+    assert r.status_code == 200 and 'value="2027-06-30"' in r.text
+    st = billing.status(hub["conn"], shop)
+    # The last paid day runs to 23:59:59 Nairobi time (20:59:59 UTC).
+    assert st["plan"] == "yearly" and st["paid_until"] == "2027-06-30T20:59:59Z"
+    action = hub["conn"].execute("SELECT action FROM admin_audit WHERE shop_id = ?", (shop,))
+    assert action.fetchone()[0] == "set_subscription"
+    # Back to trial.
+    r = hub["client"].post(
+        f"/admin/shops/{shop}/subscription",
+        data={"plan": "trial", "paid_until": "2027-01-15"},
+        headers={"HX-Request": "true", "X-CSRF-Token": csrf_of(hub)},
+    )
+    assert billing.status(hub["conn"], shop)["on_trial"] is True
+
+
 def test_actions_without_csrf_change_nothing(hub):
     log_in(hub)
     shop = hub["shop_id"]
     before = billing.status(hub["conn"], shop)
     for path, data in (
         (f"/admin/shops/{shop}/extend", {"days": "10"}),
+        (f"/admin/shops/{shop}/subscription", {"plan": "yearly", "paid_until": "2027-06-30"}),
         (f"/admin/shops/{shop}/suspend", {}),
     ):
         assert hub["client"].post(path, data=data).status_code == 403
@@ -293,10 +319,17 @@ def test_settings_change_trial_and_plan_price(hub):
     csrf = csrf_of(hub)
     r = hub["client"].post(
         "/admin/settings/billing",
-        data={"trial_days": "14", "grace_days": "3", "trial_max_devices": "2", "csrf": csrf},
+        data={
+            "trial_days": "14",
+            "grace_days": "3",
+            "trial_max_devices": "2",
+            "trial_max_products": "50",
+            "csrf": csrf,
+        },
     )
     assert r.status_code == 200 and "saved" in r.text
     assert billing.setting(hub["conn"], "trial_days", 0) == 14
+    assert billing.setting(hub["conn"], "trial_max_products", 0) == 50
     plan_id = hub["conn"].execute("SELECT id FROM plans WHERE code = 'monthly'").fetchone()[0]
     data = {"name": "Monthly", "price": "1,500", "max_devices": "4", "active": "1", "csrf": csrf}
     r = hub["client"].post(f"/admin/settings/plans/{plan_id}", data=data)

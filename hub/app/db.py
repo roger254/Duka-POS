@@ -400,6 +400,33 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (shop_id, paid_until, kind)
     );
     """,
+    # v14: records the Hub refused at sync (over the trial product limit, or sales made after
+    # the shop went read-only). Lines and payments of a refused sale are refused too.
+    """
+    CREATE TABLE sync_rejections (
+        shop_id INTEGER NOT NULL REFERENCES shops(id),
+        entity TEXT NOT NULL,
+        uuid TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        device_id INTEGER,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        PRIMARY KEY (shop_id, entity, uuid)
+    );
+    """,
+    # v15: sales a till made offline (they reached the Hub long after they were made). The
+    # owner checks and accepts them (consolidation). They count in reports either way.
+    """
+    CREATE TABLE offline_sales (
+        shop_id INTEGER NOT NULL REFERENCES shops(id),
+        sale_uuid TEXT NOT NULL,
+        device_id INTEGER,
+        made_at TEXT NOT NULL,
+        synced_at TEXT NOT NULL,
+        accepted_at TEXT,
+        PRIMARY KEY (shop_id, sale_uuid)
+    );
+    CREATE INDEX offline_sales_pending ON offline_sales (shop_id, accepted_at);
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

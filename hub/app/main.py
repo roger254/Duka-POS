@@ -25,7 +25,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import admin_web, billing, mailer, owner_web, push, reminders, signup, site_web
+from app import (
+    admin_web,
+    billing,
+    consolidation,
+    mailer,
+    owner_web,
+    push,
+    reminders,
+    signup,
+    site_web,
+)
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -41,6 +51,7 @@ from app.subscription_pay import (
     payable_plans,
 )
 from app.sync import MAX_PULL, Sync, SyncError
+from app.sync import Limits as SyncLimits
 
 # The payment callback paths carry a secret: Safaricom's, NCBA's and our own billing one.
 _SECRET_IN_PATH = re.compile(
@@ -175,6 +186,12 @@ class SyncPushIn(BaseModel):
     records: list = Field(max_length=500)
 
 
+class AcceptOfflineIn(BaseModel):
+    # Either the sales the owner checked, or all: true for every pending one.
+    sale_uuids: list[Annotated[str, Field(max_length=40)]] = Field(default=[], max_length=500)
+    all: bool = False
+
+
 def create_app(
     settings: Settings | None = None,
     daraja: DarajaClient | None = None,
@@ -304,6 +321,8 @@ def create_app(
 
     @app.post("/v1/payments/stk", status_code=201)
     def stk_push(body: StkPushIn, conn: Db, shop: ShopId) -> dict:
+        if billing.status(conn, shop)["read_only"]:
+            raise HTTPException(402, "This shop's subscription has ended. Renew it to sell again.")
         return Payments(conn, vault, daraja, settings.public_url).start(
             shop, sale_ref=body.sale_ref, amount=body.amount, phone=body.phone
         )
@@ -453,7 +472,22 @@ def create_app(
     # Sync: device token only (never the shop API key), so a revoked device stops at once.
     @app.post("/v1/sync/push")
     def sync_push(body: SyncPushIn, conn: Db, device: CurrentDevice) -> dict:
-        return Sync(conn).push(device["shop_id"], device["id"], body.records)
+        return Sync(conn).push(
+            device["shop_id"], device["id"], body.records, _sync_limits(conn, device["shop_id"])
+        )
+
+    # Consolidation: the owner's device (shop key) checks sales a till made offline.
+    @app.get("/v1/offline-sales")
+    def offline_sales(conn: Db, shop: ShopId) -> dict:
+        sales = consolidation.pending(conn, shop)
+        return {"count": consolidation.count_pending(conn, shop), "sales": sales}
+
+    @app.post("/v1/offline-sales/accept")
+    def accept_offline_sales(body: AcceptOfflineIn, conn: Db, shop: ShopId) -> dict:
+        if not body.all and not body.sale_uuids:
+            raise HTTPException(400, "Give sale_uuids, or all: true")
+        done = consolidation.accept(conn, shop, None if body.all else body.sale_uuids)
+        return {"accepted": done, "count": consolidation.count_pending(conn, shop)}
 
     @app.get("/v1/sync/pull")
     def sync_pull(conn: Db, device: CurrentDevice, since: int = 0, limit: int = MAX_PULL) -> dict:
@@ -577,6 +611,20 @@ def create_app(
         site_web.site_router(settings, pay_ready=bool(mail) and billing_account is not None)
     )
     return app
+
+
+def _sync_limits(conn: sqlite3.Connection, shop_id: int) -> SyncLimits:
+    """What the shop's subscription lets its devices sync (docs/Hub_Required_Plan.md)."""
+    sub = billing.status(conn, shop_id)
+    if sub["status"] == "suspended":
+        # Sales made after the suspension are refused. updated_at is when it was suspended.
+        row = conn.execute(
+            "SELECT updated_at FROM subscriptions WHERE shop_id = ?", (shop_id,)
+        ).fetchone()
+        until = billing.parse(row["updated_at"]) if row and row["updated_at"] else None
+    else:
+        until = billing.parse(sub["grace_until"])
+    return SyncLimits(max_products=sub["max_products"], sales_until=until)
 
 
 def _app_from_env() -> FastAPI:

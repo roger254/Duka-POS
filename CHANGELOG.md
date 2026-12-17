@@ -5,6 +5,32 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- Owner website: each shop shows how many offline sales wait to be checked, with a page to accept them one by one or all at once.
+- Sync card: says how many new products or sales the Hub refused (trial product limit, or made after the subscription ended); they are sent again each sync until the Hub takes them.
+- **Consolidating offline sales** (docs/Hub_Required_Plan.md, phase C):
+  - When a till comes back online, the Hub lists any sale that arrived more than 10 minutes after
+    it was made. Those sales count in reports and stock straight away.
+  - The owner's phone shows "N offline sales to check" on home, opening a list with receipt, total,
+    till, cashier, and when the sale was made and synced. The owner accepts them one by one or all.
+  - Hub: `GET /v1/offline-sales` and `POST /v1/offline-sales/accept` (shop key), migration v15.
+- **The app needs a Duka POS account** (docs/Hub_Required_Plan.md, phase B):
+  - A new shop on a phone confirms the owner's email between the shop and owner steps. This creates
+    the Hub shop and its free trial.
+  - The Windows till can't start a shop. Its first screen only joins one with a code from the
+    owner's phone.
+  - Without a licence, Sell is locked. A shop with no Hub shows the owner "Connect with email"; a
+    connected device that hasn't fetched its licence shows "Try again".
+  - Trial shops stop at 100 active products (from the licence). Switching products off frees room.
+  - Automatic open sign-up (`DUKA_AUTO_HUB_SIGNUP`) is now off by default.
+- **Subscription limits enforced by the Hub** (docs/Hub_Required_Plan.md, phase A):
+  - Trial shops can sync up to 100 active products (dashboard setting). Linking a device past the
+    trial or plan limit is refused (the trial allows 3: the owner's phone plus 2 tills).
+  - Sales made after a shop went read-only are refused at sync, along with their lines and payments.
+    M-Pesa prompts stop too. Offline sales made while the shop could still sell get through.
+  - Refused records are listed in the sync reply and counted on the dashboard's shop page.
+  - The dashboard can set a shop's plan (or trial) and paid-until date. Each change goes into the
+    payment history.
+  - The licence now carries `max_products`.
 - **Public website (Hub)**:
   - New pages: home `/`, pricing `/pricing` (prices from the dashboard; plans without a price say
     "coming soon"), download `/download` (links from `HUB_SITE_PLAY_URL` / `HUB_SITE_WINDOWS_URL`)
