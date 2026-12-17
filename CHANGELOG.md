@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Consolidating offline sales** (docs/Hub_Required_Plan.md, phase C):
+  - When a till comes back online, the Hub lists any sale that arrived more than 10 minutes after
+    it was made. Those sales count in reports and stock straight away.
+  - The owner's phone shows "N offline sales to check" on home, opening a list with receipt, total,
+    till, cashier, and when the sale was made and synced. The owner accepts them one by one or all.
+  - Hub: `GET /v1/offline-sales` and `POST /v1/offline-sales/accept` (shop key), migration v15.
 - **The app needs a Duka POS account** (docs/Hub_Required_Plan.md, phase B):
   - A new shop on a phone confirms the owner's email between the shop and owner steps. This creates
     the Hub shop and its free trial.

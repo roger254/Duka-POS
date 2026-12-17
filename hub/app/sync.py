@@ -17,7 +17,7 @@ import json
 import re
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 APPEND_ONLY = frozenset({"stock_ledger", "sale_lines", "payments", "shift_logs"})
 SALES = "sales"
@@ -27,6 +27,8 @@ LAST_WRITE_WINS = frozenset(
 ENTITIES = APPEND_ONLY | LAST_WRITE_WINS | {SALES}
 
 SALE_STATUS_RANK = {"awaiting_payment": 0, "paid": 1, "cancelled": 2}
+# A sale reaching the Hub this long after it was made was made offline: the owner checks it.
+OFFLINE_AFTER = timedelta(minutes=10)
 # Records that belong to a sale (payload field sale_uuid).
 SALE_CHILDREN = frozenset({"sale_lines", "payments", "stock_ledger"})
 
@@ -89,6 +91,10 @@ def _when(value: object) -> datetime | None:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
+def _iso(dt: datetime) -> str:
+    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _active(payload: dict | None) -> bool:
     return bool(payload and payload.get("active", True))
 
@@ -147,6 +153,8 @@ class Sync:
                         (shop_id, entity, uuid, text, seq, device_id),
                     )
                     accepted += 1
+                    if entity == SALES:
+                        self._note_if_offline(shop_id, device_id, uuid, payload)
                 elif self._replaces(
                     entity, json.loads(existing["payload"]), payload, existing["payload"], text
                 ):
@@ -169,6 +177,18 @@ class Sync:
                 self._conn.execute("ROLLBACK")
             raise
         return {"accepted": accepted, "ignored": ignored, "seq": seq, "rejected": rejected}
+
+    def _note_if_offline(self, shop_id: int, device_id: int, uuid: str, payload: dict) -> None:
+        """Lists a new sale for the owner to check when it arrives long after it was made."""
+        made = _when(payload.get("created_at"))
+        now = datetime.now(UTC)
+        if made is None or now - made <= OFFLINE_AFTER:
+            return
+        self._conn.execute(
+            "INSERT OR IGNORE INTO offline_sales "
+            "(shop_id, sale_uuid, device_id, made_at, synced_at) VALUES (?, ?, ?, ?, ?)",
+            (shop_id, uuid, device_id, _iso(made), _iso(now)),
+        )
 
     def _active_products(self, shop_id: int) -> int:
         return self._conn.execute(

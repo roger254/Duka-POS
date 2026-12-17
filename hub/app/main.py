@@ -25,7 +25,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import admin_web, billing, mailer, owner_web, push, reminders, signup, site_web
+from app import (
+    admin_web,
+    billing,
+    consolidation,
+    mailer,
+    owner_web,
+    push,
+    reminders,
+    signup,
+    site_web,
+)
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -174,6 +184,12 @@ class PushTokenIn(BaseModel):
 class SyncPushIn(BaseModel):
     # Checked record by record in app.sync (entity, uuid, payload, size).
     records: list = Field(max_length=500)
+
+
+class AcceptOfflineIn(BaseModel):
+    # Either the sales the owner checked, or all: true for every pending one.
+    sale_uuids: list[Annotated[str, Field(max_length=40)]] = Field(default=[], max_length=500)
+    all: bool = False
 
 
 def create_app(
@@ -459,6 +475,19 @@ def create_app(
         return Sync(conn).push(
             device["shop_id"], device["id"], body.records, _sync_limits(conn, device["shop_id"])
         )
+
+    # Consolidation: the owner's device (shop key) checks sales a till made offline.
+    @app.get("/v1/offline-sales")
+    def offline_sales(conn: Db, shop: ShopId) -> dict:
+        sales = consolidation.pending(conn, shop)
+        return {"count": consolidation.count_pending(conn, shop), "sales": sales}
+
+    @app.post("/v1/offline-sales/accept")
+    def accept_offline_sales(body: AcceptOfflineIn, conn: Db, shop: ShopId) -> dict:
+        if not body.all and not body.sale_uuids:
+            raise HTTPException(400, "Give sale_uuids, or all: true")
+        done = consolidation.accept(conn, shop, None if body.all else body.sale_uuids)
+        return {"accepted": done, "count": consolidation.count_pending(conn, shop)}
 
     @app.get("/v1/sync/pull")
     def sync_pull(conn: Db, device: CurrentDevice, since: int = 0, limit: int = MAX_PULL) -> dict:
