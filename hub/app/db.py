@@ -400,6 +400,19 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (shop_id, paid_until, kind)
     );
     """,
+    # v14: records the Hub refused at sync (over the trial product limit, or sales made after
+    # the shop went read-only). Lines and payments of a refused sale are refused too.
+    """
+    CREATE TABLE sync_rejections (
+        shop_id INTEGER NOT NULL REFERENCES shops(id),
+        entity TEXT NOT NULL,
+        uuid TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        device_id INTEGER,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        PRIMARY KEY (shop_id, entity, uuid)
+    );
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

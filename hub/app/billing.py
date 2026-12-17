@@ -30,6 +30,13 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 SOURCES = ("mpesa", "card", "play", "admin")
+# Billing settings and their defaults. Trial: 100 products, the owner's phone plus 2 tills.
+SETTINGS = {
+    "trial_days": 30,
+    "grace_days": 7,
+    "trial_max_devices": 3,
+    "trial_max_products": 100,
+}
 
 
 class BillingError(Exception):
@@ -71,7 +78,7 @@ def setting(conn: sqlite3.Connection, key: str, default: int) -> int:
 
 
 def set_setting(conn: sqlite3.Connection, key: str, value: int) -> None:
-    if key not in ("trial_days", "grace_days", "trial_max_devices") or value < 0:
+    if key not in SETTINGS or value < 0:
         raise BillingError("Unknown setting or negative value")
     conn.execute(
         "INSERT INTO billing_settings (key, value) VALUES (?, ?) "
@@ -109,10 +116,18 @@ def status(conn: sqlite3.Connection, shop_id: int, now: datetime | None = None) 
         now,
         grace_days=setting(conn, "grace_days", 7),
         trial_max_devices=setting(conn, "trial_max_devices", 3),
+        trial_max_products=setting(conn, "trial_max_products", 100),
     )
 
 
-def describe(row, now: datetime, *, grace_days: int, trial_max_devices: int) -> dict:
+def describe(
+    row,
+    now: datetime,
+    *,
+    grace_days: int,
+    trial_max_devices: int,
+    trial_max_products: int = SETTINGS["trial_max_products"],
+) -> dict:
     """Status from a subscriptions row joined with plan_code / plan_max_devices.
 
     Pure (no writes), so the dashboard can list shops without starting their trials.
@@ -137,6 +152,8 @@ def describe(row, now: datetime, *, grace_days: int, trial_max_devices: int) -> 
         "paid_until": iso(paid_until),
         "grace_until": iso(grace_until),
         "max_devices": max_devices,
+        # None = no limit (paid plans).
+        "max_products": trial_max_products if row["on_trial"] else None,
         "read_only": state in ("expired", "suspended"),
     }
 
@@ -229,6 +246,58 @@ def extend(
     return status(conn, shop_id, now)
 
 
+def set_subscription(
+    conn: sqlite3.Connection,
+    shop_id: int,
+    *,
+    plan_code: str | None,
+    paid_until: datetime,
+    note: str | None = None,
+    now: datetime | None = None,
+) -> dict:
+    """The admin sets a shop's plan and paid-until date directly (plan None = on trial).
+
+    Unlike extend(), this can also shorten a period. The change is written to the ledger as
+    an 'admin' entry with the old and new dates, so the history stays complete.
+    """
+    now = now or now_utc()
+    if note is not None and len(note) > 200:
+        raise BillingError("Note is too long")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        start_trial(conn, shop_id, now)
+        plan = None
+        if plan_code is not None:
+            plan = conn.execute("SELECT * FROM plans WHERE code = ?", (plan_code,)).fetchone()
+            if plan is None:
+                raise BillingError("Unknown plan", 404)
+        sub = conn.execute("SELECT * FROM subscriptions WHERE shop_id = ?", (shop_id,)).fetchone()
+        what = f"set to {plan['name'] if plan else 'trial'} until {iso(paid_until)}"
+        conn.execute(
+            """INSERT INTO subscription_payments (shop_id, source, reference, amount_cents,
+                   plan_id, period_from, period_to, note)
+               VALUES (?, 'admin', ?, 0, ?, ?, ?, ?)""",
+            (
+                shop_id,
+                admin_reference(),
+                plan["id"] if plan else None,
+                sub["paid_until"],
+                iso(paid_until),
+                f"{what}. {note}" if note else what,
+            ),
+        )
+        conn.execute(
+            """UPDATE subscriptions SET paid_until = ?, plan_id = ?, on_trial = ?, updated_at = ?
+               WHERE shop_id = ?""",
+            (iso(paid_until), plan["id"] if plan else None, int(plan is None), iso(now), shop_id),
+        )
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    return status(conn, shop_id, now)
+
+
 def set_suspended(conn: sqlite3.Connection, shop_id: int, suspended: bool) -> bool:
     start_trial(conn, shop_id)
     cur = conn.execute(
@@ -282,6 +351,8 @@ class LicenceSigner:
             "paid_until": licence_status["paid_until"],
             "grace_until": licence_status["grace_until"],
             "max_devices": licence_status["max_devices"],
+            # Added later: apps that don't know it ignore it (still licence version 1).
+            "max_products": licence_status.get("max_products"),
             "issued_at": iso(now or now_utc()),
         }
         body = _b64(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8"))

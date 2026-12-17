@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Subscription limits enforced by the Hub** (docs/Hub_Required_Plan.md, phase A):
+  - Trial shops can sync up to 100 active products (dashboard setting). Linking a device past the
+    trial or plan limit is refused (the trial allows 3: the owner's phone plus 2 tills).
+  - Sales made after a shop went read-only are refused at sync, along with their lines and payments.
+    M-Pesa prompts stop too. Offline sales made while the shop could still sell get through.
+  - Refused records are listed in the sync reply and counted on the dashboard's shop page.
+  - The dashboard can set a shop's plan (or trial) and paid-until date. Each change goes into the
+    payment history.
+  - The licence now carries `max_products`.
 - **Public website (Hub)**:
   - New pages: home `/`, pricing `/pricing` (prices from the dashboard; plans without a price say
     "coming soon"), download `/download` (links from `HUB_SITE_PLAY_URL` / `HUB_SITE_WINDOWS_URL`)
