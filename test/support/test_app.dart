@@ -51,6 +51,7 @@ Widget buildTestApp(
   LicenceStore? licenceStore,
   String licenceKey = '',
   bool directBilling = false,
+  bool tillOnly = false,
 }) {
   return ProviderScope(
     overrides: [
@@ -65,6 +66,8 @@ Widget buildTestApp(
       licenceStoreProvider.overrideWithValue(licenceStore ?? InMemoryLicenceStore()),
       // Like the Play build unless a test is about the desktop's M-Pesa payment.
       directBillingProvider.overrideWithValue(directBilling),
+      // A phone unless a test is about the Windows till (tests run on a desktop host).
+      tillOnlyProvider.overrideWithValue(tillOnly),
       appVersionProvider.overrideWithValue('9.9.9-test'),
       receiptSharerProvider.overrideWithValue(sharer ?? FakeReceiptSharer()),
       hubConfigStoreProvider.overrideWithValue(hubStore ?? InMemoryHubConfigStore()),
@@ -105,6 +108,7 @@ Future<void> pumpApp(
   LicenceStore? licenceStore,
   String licenceKey = '',
   bool directBilling = false,
+  bool tillOnly = false,
 }) async {
   // Narrower than kRailBreakpoint (840): phone layout, screens open on top with a back
   // button. Wide-window (sidebar) tests set their own size.
@@ -128,6 +132,7 @@ Future<void> pumpApp(
       licenceStore: licenceStore,
       licenceKey: licenceKey,
       directBilling: directBilling,
+      tillOnly: tillOnly,
     ),
   );
   // The welcome tour keeps moving, so it never "settles".

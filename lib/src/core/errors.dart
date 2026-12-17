@@ -10,3 +10,13 @@ class UserInputException implements Exception {
   @override
   String toString() => message;
 }
+
+/// The shop already has as many active products as its free trial allows.
+/// `runGuarded` shows it in the user's language.
+class ProductLimitReached implements Exception {
+  const ProductLimitReached(this.limit);
+  final int limit;
+
+  @override
+  String toString() => 'The free trial allows $limit products.';
+}

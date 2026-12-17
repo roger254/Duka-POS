@@ -20,11 +20,13 @@ class TestLicenceSigner {
     int graceDays = 7,
     required DateTime issuedAt,
     int shop = 1,
+    int? maxProducts,
   }) async {
     final payload = {
       'grace_until': paidUntil.add(Duration(days: graceDays)).toUtc().toIso8601String(),
       'issued_at': issuedAt.toUtc().toIso8601String(),
       'max_devices': 3,
+      'max_products': ?maxProducts,
       'paid_until': paidUntil.toUtc().toIso8601String(),
       'plan': plan,
       'shop': shop,

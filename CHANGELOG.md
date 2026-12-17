@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **The app needs a Duka POS account** (docs/Hub_Required_Plan.md, phase B):
+  - A new shop on a phone confirms the owner's email between the shop and owner steps. This creates
+    the Hub shop and its free trial.
+  - The Windows till can't start a shop. Its first screen only joins one with a code from the
+    owner's phone.
+  - Without a licence, Sell is locked. A shop with no Hub shows the owner "Connect with email"; a
+    connected device that hasn't fetched its licence shows "Try again".
+  - Trial shops stop at 100 active products (from the licence). Switching products off frees room.
+  - Automatic open sign-up (`DUKA_AUTO_HUB_SIGNUP`) is now off by default.
 - **Subscription limits enforced by the Hub** (docs/Hub_Required_Plan.md, phase A):
   - Trial shops can sync up to 100 active products (dashboard setting). Linking a device past the
     trial or plan limit is refused (the trial allows 3: the owner's phone plus 2 tills).

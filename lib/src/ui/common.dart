@@ -27,6 +27,8 @@ Future<bool> runGuarded(BuildContext context, Future<void> Function() action) as
     return true;
   } on UserInputException catch (e) {
     if (context.mounted) showMessage(context, e.message);
+  } on ProductLimitReached catch (e) {
+    if (context.mounted) showMessage(context, context.l10n.productLimitReached(e.limit));
   } on PermissionDenied catch (e) {
     if (context.mounted) {
       final l10n = context.l10n;
