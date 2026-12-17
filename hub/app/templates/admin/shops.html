@@ -21,7 +21,9 @@
       <tr><th class="px-4 py-3">Shop</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Plan</th>
           <th class="px-4 py-3">Paid until</th><th class="px-4 py-3">Devices</th><th class="px-4 py-3">Last seen</th></tr>
     </thead>
-    <tbody id="shop-rows" class="divide-y divide-slate-100">
+    <!-- New shops appear by themselves every 30 seconds, keeping the search. -->
+    <tbody id="shop-rows" class="divide-y divide-slate-100"
+           hx-get="/admin/shops" hx-include="form" hx-trigger="every 30s">
       {% include "admin/_shop_rows.html" %}
     </tbody>
   </table>

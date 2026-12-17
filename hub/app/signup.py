@@ -11,6 +11,7 @@ code comes back (start_email_signup, then verify_email_signup).
 Every new shop starts its trial at once.
 """
 
+import logging
 import re
 import secrets
 import sqlite3
@@ -20,6 +21,8 @@ from app import billing
 from app.keys import Vault, same, token_hash
 from app.mailer import Mailer
 from app.payments import create_shop
+
+log = logging.getLogger("duka_hub.signup")
 
 MAX_PER_HOUR = 30
 
@@ -56,6 +59,12 @@ def normalise_email(raw: str) -> str:
     if len(email) > 254 or not _EMAIL.match(email):
         raise SignupError("Enter a valid email address.")
     return email
+
+
+def mask_email(email: str) -> str:
+    """'amina@example.com' -> 'a***@example.com', so logs hold less personal data."""
+    name, _, domain = email.partition("@")
+    return f"{name[:1]}***@{domain}" if domain else "***"
 
 
 def _code_hash(email: str, code: str) -> str:
@@ -98,6 +107,8 @@ def sign_up(
             (billing.iso(billing.now_utc()), shop_id),
         )
     state = billing.status(conn, shop_id)  # starts the trial
+    how = "email sign-up" if email_verified else "open sign-up"
+    log.info("New shop #%s %r from the app (%s)", shop_id, name, how)
     return {"shop_id": shop_id, "shop_name": name, "api_key": api_key, "subscription": state}
 
 
@@ -150,7 +161,9 @@ def start_email_signup(
     except Exception as e:
         # Not sent, so it must not count against the owner's limit.
         conn.execute("DELETE FROM signup_codes WHERE id = ?", (cur.lastrowid,))
+        log.error("Sign-up code to %s not sent: %s", mask_email(email), e)
         raise SignupError("Could not send the email. Check the address and try again.", 502) from e
+    log.info("Sign-up code sent to %s for %r", mask_email(email), name)
     return {"sent": True, "expires_in": CODE_MINUTES * 60}
 
 
@@ -169,6 +182,7 @@ def verify_email_signup(conn: sqlite3.Connection, vault: Vault, *, email: str, c
         raise SignupError("Too many wrong codes. Ask for a new one.", 429)
     if not same(row["code_hash"], _code_hash(email, code.strip())):
         conn.execute("UPDATE signup_codes SET attempts = attempts + 1 WHERE id = ?", (row["id"],))
+        log.info("Wrong sign-up code for %s", mask_email(email))
         raise SignupError("That code is wrong. Check the email and try again.")
     # Mark it used first, so two quick taps can't make two shops.
     claimed = conn.execute(

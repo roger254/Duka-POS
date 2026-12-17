@@ -16,7 +16,9 @@
 </form>
 
 <div class="mt-4 overflow-hidden rounded-2xl bg-slate-950 font-mono text-xs text-slate-200 shadow-sm">
-  <div id="log-lines" class="max-h-[32rem] overflow-y-auto">
+  <!-- New lines appear by themselves every 10 seconds, keeping the filters. -->
+  <div id="log-lines" class="max-h-[32rem] overflow-y-auto"
+       hx-get="/admin/logs" hx-include="previous form" hx-trigger="every 10s">
     {% include "admin/_log_lines.html" %}
   </div>
 </div>

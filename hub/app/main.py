@@ -325,6 +325,7 @@ def create_app(
     def signup_shop(body: SignupIn, conn: Db) -> dict:
         """A new owner's app creates its shop and gets the API key (shown once)."""
         if not settings.open_signup:
+            signup.log.info("Open sign-up refused: HUB_OPEN_SIGNUP is off")
             raise HTTPException(403, "Sign-up is closed on this Hub")
         if vault is None:
             raise HTTPException(503, "Payments are not set up on this Hub")
@@ -335,8 +336,12 @@ def create_app(
 
     def email_signup_ready() -> tuple[mailer.Mailer, Vault]:
         if not settings.email_signup:
+            signup.log.warning("Email sign-up refused: HUB_EMAIL_SIGNUP is off")
             raise HTTPException(403, "Sign-up is closed on this Hub")
         if mail is None or vault is None:
+            signup.log.error(
+                "Email sign-up refused: no email backend (HUB_EMAIL_BACKEND) or encryption key"
+            )
             raise HTTPException(503, "Email sign-up is not set up on this Hub")
         return mail, vault
 
