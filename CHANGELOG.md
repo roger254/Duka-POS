@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Billing website (Hub, `/pay`)**:
+  - The owner signs in with a 6-digit code sent to the shop's owner email. Every address gets the
+    same answer, so the page doesn't reveal who uses Duka POS.
+  - They see each of their shops' status, pick a plan and get an M-Pesa prompt. The page updates by
+    itself when the payment lands.
+  - Sessions last 30 minutes idle and 2 hours at most. There is a CSRF check on every form, and the
+    page has the same strict security headers as the dashboard. The Play build never links here.
 - **Pay the subscription by M-Pesa (Hub)**: `GET /v1/billing/plans`, `POST /v1/billing/stk` and
   `GET /v1/billing/stk/{id}` (shop API key) send an STK prompt for the plan's price to **Duka POS's
   own** paybill or till (`HUB_BILLING_MPESA_*`). When Safaricom confirms the full amount, the

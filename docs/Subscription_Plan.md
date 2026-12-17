@@ -55,7 +55,8 @@ admin dashboard before launch.
      and the callback `/v1/billing/callback/<HUB_BILLING_CALLBACK_SECRET>`. Money goes to Duka POS's
      own paybill or till (`HUB_BILLING_MPESA_*`, sandbox first), and paying in full extends the
      subscription once. The desktop app's Subscription screen pays with it.
-   - **5b next**: a website billing page (owner signs in with an email code).
+   - **5b built**: the billing website `/pay`. The owner signs in with a code sent to the shop's
+     owner email, then pays by M-Pesa. It needs an email backend (`HUB_EMAIL_BACKEND`) and the billing account.
    - **5c next**: reminder emails before the due date.
 6. **Play Billing** on Android; Hub verifies purchases with the Google Play Developer API.
 7. **Public website**: landing, pricing, downloads, privacy, terms.
