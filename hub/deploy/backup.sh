@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Nightly copy of the Hub database, kept on the server for 14 days.
+# Nightly copy of the Hub database, kept on the server for 14 days, plus an encrypted
+# copy in Backblaze B2 for 30 days once that is set up (docs/Hosting_Oracle.md, step 9b).
 # Install (on the server, as the deploy user):  crontab -e  and add
 #   30 2 * * * /opt/duka-pos/hub/deploy/backup.sh >> $HOME/hub-backups/backup.log 2>&1
-# Copy a recent file OFF the server now and then (see docs/Hosting_Oracle.md, step 9):
-# a backup that only lives on the same server is lost with it.
 set -euo pipefail
 
 HUB_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,3 +28,16 @@ chmod 600 "$BACKUP_DIR/hub-$STAMP.sqlite3"
 
 find "$BACKUP_DIR" -name 'hub-*.sqlite3' -mtime "+$KEEP_DAYS" -delete
 echo "$(date -u +%FT%TZ) backup ok: hub-$STAMP.sqlite3"
+
+# Off-server copy (docs/Hosting_Oracle.md, step 9b): rclone's encrypted remote over a
+# Backblaze B2 bucket. The file is encrypted on this server before it leaves; the keys and
+# passwords live only in ~/.config/rclone/rclone.conf. Skipped until that remote exists.
+OFFSITE_REMOTE="${OFFSITE_REMOTE:-dukapos-offsite}"
+OFFSITE_KEEP_DAYS="${OFFSITE_KEEP_DAYS:-30}"
+if command -v rclone >/dev/null && rclone listremotes | grep -qx "$OFFSITE_REMOTE:"; then
+  rclone copy "$BACKUP_DIR/hub-$STAMP.sqlite3" "$OFFSITE_REMOTE:"
+  rclone delete --min-age "${OFFSITE_KEEP_DAYS}d" --b2-hard-delete "$OFFSITE_REMOTE:"
+  echo "$(date -u +%FT%TZ) off-server ok: hub-$STAMP.sqlite3 (keeping ${OFFSITE_KEEP_DAYS} days)"
+else
+  echo "$(date -u +%FT%TZ) WARNING: no off-server copy (rclone remote '$OFFSITE_REMOTE' not set up)"
+fi
