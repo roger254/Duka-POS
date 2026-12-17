@@ -66,7 +66,9 @@ SECURITY_HEADERS = {
 
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith(("/admin", "/pay")):  # dashboard and billing pages
+    path = request.url.path
+    # Dashboard, billing pages and the public website (app.site_web).
+    if path.startswith(("/admin", "/pay")) or path in ("/", "/pricing", "/download", "/terms"):
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
     return response

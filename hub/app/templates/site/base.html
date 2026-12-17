@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# No inline <style> or scripts: the page's Content-Security-Policy forbids both. #}
+  <meta name="description" content="Duka POS: a simple point of sale for Kenyan shops. Sell, take M-Pesa, track stock and see your profit, even when the internet is down.">
+  <title>{% block title %}Duka POS · Point of sale for Kenyan shops{% endblock %}</title>
+  <link rel="stylesheet" href="/admin/static/admin.css">
+</head>
+<body class="flex min-h-full flex-col bg-slate-50 text-slate-800 antialiased">
+  <header class="bg-slate-950 text-white">
+    <nav class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
+      <a href="/" class="flex items-center gap-3">
+        <span class="grid h-10 w-10 place-items-center rounded-xl bg-emerald-500 text-lg font-black text-slate-950">D</span>
+        <span class="text-lg font-semibold">Duka POS</span>
+      </a>
+      <div class="flex items-center gap-5 text-sm">
+        {% for href, key, label in [("/", "home", "Home"), ("/pricing", "pricing", "Pricing"), ("/download", "download", "Download")] %}
+          <a href="{{ href }}" class="{{ 'text-emerald-400' if active == key else 'text-slate-300 hover:text-white' }}">{{ label }}</a>
+        {% endfor %}
+        {% if pay_ready %}
+          <a href="/pay" class="rounded-lg bg-emerald-500 px-3 py-1.5 font-semibold text-slate-950 hover:bg-emerald-400">Pay subscription</a>
+        {% endif %}
+      </div>
+    </nav>
+  </header>
+  <main class="flex-1">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="border-t border-slate-200 bg-white">
+    <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-slate-500">
+      <span>© 2026 Duka POS · Made in Kenya</span>
+      <span class="flex gap-4">
+        <a href="/privacy" class="hover:text-slate-800">Privacy</a>
+        <a href="/terms" class="hover:text-slate-800">Terms</a>
+        {% if contact %}<a href="mailto:{{ contact }}" class="hover:text-slate-800">Contact</a>{% endif %}
+      </span>
+    </div>
+  </footer>
+</body>
+</html>

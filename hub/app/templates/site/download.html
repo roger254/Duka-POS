@@ -1,0 +1,32 @@
+{% extends "site/base.html" %}
+{% block title %}Download · Duka POS{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-5xl px-4 py-16">
+  <h1 class="text-3xl font-bold text-slate-900">Get Duka POS</h1>
+  <div class="mt-10 grid gap-6 sm:grid-cols-2">
+    <div id="dl-android" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <h2 class="text-lg font-semibold text-slate-900">Android phone or tablet</h2>
+      <p class="mt-2 text-sm text-slate-600">Android 7.0 or newer.</p>
+      {% if play_url %}
+        <a href="{{ play_url }}" rel="noopener" class="mt-5 inline-block rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-slate-950 hover:bg-emerald-400">Get it on Google Play</a>
+      {% else %}
+        <p class="mt-5 font-semibold text-slate-400">Coming soon to Google Play</p>
+      {% endif %}
+    </div>
+    <div id="dl-windows" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <h2 class="text-lg font-semibold text-slate-900">Windows computer</h2>
+      <p class="mt-2 text-sm text-slate-600">Use it as the main till, with a USB barcode scanner.</p>
+      {% if windows_url %}
+        <a href="{{ windows_url }}" rel="noopener" class="mt-5 inline-block rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-slate-950 hover:bg-emerald-400">Download for Windows</a>
+      {% else %}
+        <p class="mt-5 font-semibold text-slate-400">Coming soon</p>
+      {% endif %}
+    </div>
+  </div>
+  <div class="mt-12 rounded-2xl bg-white p-6 text-sm text-slate-600 shadow-sm">
+    <h2 class="font-semibold text-slate-900">Adding another till?</h2>
+    <p class="mt-2">Install the app on the new device and choose <b>Join a shop</b>. On the main till, go to Staff, tap
+      the person's name, then <b>Link a device</b> to get a 6-digit code.</p>
+  </div>
+</section>
+{% endblock %}

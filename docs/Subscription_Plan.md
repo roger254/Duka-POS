@@ -61,6 +61,9 @@ admin dashboard before launch.
      and when the shop goes read-only), once per period, checked hourly by the Hub.
 6. **Play Billing** on Android; Hub verifies purchases with the Google Play Developer API.
 7. **Public website**: landing, pricing, downloads, privacy, terms.
+   - **Built** (served by the Hub): `/`, `/pricing`, `/download`, `/terms`, plus the updated `/privacy`.
+   - Still to do: get the terms reviewed by a Kenyan advocate, set the download links once the Play
+     listing and a Windows installer are public, and move to a real domain.
 
 ## Needed from you before launch (cost / legal)
 - Your own business paybill or till + Daraja production go-live (subscription income).
