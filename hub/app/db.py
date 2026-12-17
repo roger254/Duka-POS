@@ -366,6 +366,30 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX subscription_stk_shop ON subscription_stk (shop_id, created_at);
     """,
+    # v12: owners sign in to the billing website (/pay) with a code sent to their email.
+    """
+    -- Only the SHA-256 of email + code is kept, never the code.
+    CREATE TABLE owner_codes (
+        id INTEGER PRIMARY KEY,
+        email TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        used_at TEXT
+    );
+    CREATE INDEX owner_codes_email ON owner_codes (email, created_at);
+    CREATE INDEX owner_codes_created ON owner_codes (created_at);
+    -- Short sessions. Only the hash of the cookie value is kept.
+    CREATE TABLE owner_sessions (
+        token_hash TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        csrf TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+    );
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

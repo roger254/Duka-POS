@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import admin_web, billing, mailer, push, signup
+from app import admin_web, billing, mailer, owner_web, push, signup
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -548,6 +548,10 @@ def create_app(
         )
 
     app.include_router(admin_web.admin_router(settings, vault))
+    # Billing website: owners sign in with an email code and pay by M-Pesa.
+    app.include_router(
+        owner_web.owner_router(settings, mail, sub_pay, mpesa_ready=billing_account is not None)
+    )
     return app
 
 

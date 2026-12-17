@@ -1,0 +1,22 @@
+{% if error %}
+  <p class="pay-error rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{{ error }}</p>
+{% elif payment.status == "pending" %}
+  <div id="pay-status-{{ shop_id }}" class="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-700"
+       hx-get="/pay/shops/{{ shop_id }}/stk/{{ payment.request_id }}" hx-trigger="every 3s" hx-swap="outerHTML">
+    Check your phone and enter your M-Pesa PIN to pay <strong>KES {{ "{:,}".format(payment.amount) }}</strong>. This page updates by itself.
+  </div>
+{% elif payment.extended %}
+  <p class="pay-done rounded-lg bg-emerald-50 px-3 py-3 text-sm text-emerald-800">
+    Paid, thank you{% if payment.mpesa_receipt %} (M-Pesa {{ payment.mpesa_receipt }}){% endif %}.
+    {% if sub %}Your subscription now runs until <strong>{{ sub.paid_until | day }}</strong>.{% endif %}
+    Your tills update the next time they reach the Hub.
+  </p>
+{% elif payment.status == "paid" %}
+  <p class="pay-check rounded-lg bg-amber-50 px-3 py-3 text-sm text-amber-800">
+    We received your payment and are checking it. Your subscription will update shortly.
+  </p>
+{% else %}
+  <p class="pay-failed rounded-lg bg-rose-50 px-3 py-3 text-sm text-rose-700">
+    Not paid{% if payment.result_desc %}: {{ payment.result_desc }}{% endif %}. You can try again.
+  </p>
+{% endif %}
