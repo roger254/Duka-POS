@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -32,6 +34,7 @@ class Licence {
     required this.graceUntil,
     required this.maxDevices,
     required this.issuedAt,
+    this.maxProducts,
   });
 
   factory Licence.fromPayload(Map<String, dynamic> p) => Licence(
@@ -42,6 +45,7 @@ class Licence {
     graceUntil: DateTime.parse(p['grace_until'] as String),
     maxDevices: (p['max_devices'] as num).toInt(),
     issuedAt: DateTime.parse(p['issued_at'] as String),
+    maxProducts: (p['max_products'] as num?)?.toInt(),
   );
 
   final int shopId;
@@ -55,6 +59,9 @@ class Licence {
   final DateTime graceUntil;
   final int maxDevices;
   final DateTime issuedAt;
+
+  /// Active products allowed (the trial's limit), or null for no limit.
+  final int? maxProducts;
 
   bool get onTrial => plan == null;
 
@@ -187,8 +194,48 @@ final licenceViewProvider = Provider<LicenceView?>((ref) {
   return (state: licence.stateAt(now), daysLeft: licence.daysLeftAt(now), onTrial: licence.onTrial);
 });
 
-/// True when the subscription has ended (after the grace period) or was suspended.
+/// Products allowed on the free trial when this device has no licence yet.
+const kTrialProductLimit = 100;
+
+/// Whether a shop must be on the Hub with a licence to sell (docs/Hub_Required_Plan.md).
+/// On whenever licence checks are on; `--dart-define=DUKA_REQUIRE_HUB=false` turns it off.
+final hubRequiredProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(licencePublicKeyProvider).isNotEmpty &&
+      const bool.fromEnvironment('DUKA_REQUIRE_HUB', defaultValue: true),
+);
+
+/// The Hub is required but this device has no licence: never connected, or never got one.
+/// False while the licence is still loading, so the till doesn't flash locked at start.
+final licenceMissingProvider = Provider<bool>((ref) {
+  if (!ref.watch(hubRequiredProvider)) return false;
+  final licence = ref.watch(licenceProvider);
+  return licence.hasValue && licence.value == null;
+});
+
+/// True when the subscription has ended (after the grace period), was suspended, or the
+/// shop has no licence while one is required.
 final readOnlyProvider = Provider<bool>((ref) {
+  if (ref.watch(licenceMissingProvider)) return true;
   final v = ref.watch(licenceViewProvider);
   return v != null && (v.state == LicenceState.expired || v.state == LicenceState.suspended);
+});
+
+/// Whether this device can only join a shop with a code, never start one: the Windows
+/// till in the shop. Shops start on the owner's phone (or the website). Defaults to on for
+/// desktop builds when the Hub is required; `--dart-define=DUKA_TILL_ONLY=on|off` overrides.
+final tillOnlyProvider = Provider<bool>((ref) {
+  if (!ref.watch(hubRequiredProvider)) return false;
+  return switch (const String.fromEnvironment('DUKA_TILL_ONLY')) {
+    'on' => true,
+    'off' => false,
+    _ => !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS),
+  };
+});
+
+/// Active products the shop may have, or null for no limit.
+final productLimitProvider = Provider<int?>((ref) {
+  final licence = ref.watch(licenceProvider).value;
+  if (licence != null) return licence.maxProducts;
+  return ref.watch(hubRequiredProvider) ? kTrialProductLimit : null;
 });

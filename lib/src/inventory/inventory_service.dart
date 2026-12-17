@@ -71,8 +71,26 @@ class ProductView {
 ///
 /// Every write checks the actor's permission here, not only in the UI.
 class InventoryService {
-  InventoryService(this._db);
+  InventoryService(this._db, {int? Function()? productLimit}) : _productLimit = productLimit ?? _noLimit;
   final AppDatabase _db;
+
+  /// Active products the subscription allows (the trial's limit), or null for no limit.
+  final int? Function() _productLimit;
+  static int? _noLimit() => null;
+
+  /// Throws [ProductLimitReached] when one more active product would go over the limit.
+  Future<void> _checkProductRoom() async {
+    final limit = _productLimit();
+    if (limit == null) return;
+    final count = _db.products.id.count();
+    final active =
+        await (_db.selectOnly(_db.products)
+              ..addColumns([count])
+              ..where(_db.products.active.equals(true)))
+            .map((r) => r.read(count) ?? 0)
+            .getSingle();
+    if (active >= limit) throw ProductLimitReached(limit);
+  }
 
   void _require(Session actor, Permission p) {
     if (!actor.can(p)) throw PermissionDenied(p);
@@ -268,6 +286,7 @@ class InventoryService {
   Future<int> createProduct(Session actor, ProductInput input) async {
     _require(actor, Permission.manageProducts);
     final clean = await _validate(input, productId: null);
+    if (clean.active) await _checkProductRoom();
     return _db.transaction(() async {
       final id = await _db
           .into(_db.products)
@@ -292,6 +311,10 @@ class InventoryService {
   Future<void> updateProduct(Session actor, int productId, ProductInput input) async {
     _require(actor, Permission.manageProducts);
     final clean = await _validate(input, productId: productId);
+    if (clean.active) {
+      final was = await (_db.select(_db.products)..where((p) => p.id.equals(productId))).getSingleOrNull();
+      if (was != null && !was.active) await _checkProductRoom(); // switching one back on
+    }
     await _db.transaction(() async {
       await (_db.update(_db.products)..where((p) => p.id.equals(productId))).write(
         ProductsCompanion(

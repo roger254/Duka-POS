@@ -15,9 +15,12 @@ final _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 /// The owner connects the shop to the Hub with a code sent to their email. The Hub
 /// then creates the shop's account, API key and free trial. Pops with the saved [HubConfig].
 class EmailSignUpScreen extends ConsumerStatefulWidget {
-  const EmailSignUpScreen({super.key, required this.hubUrl});
+  const EmailSignUpScreen({super.key, required this.hubUrl, this.shopName});
 
   final String hubUrl;
+
+  /// The name typed in the setup wizard, before the shop is saved on this device.
+  final String? shopName;
 
   @override
   ConsumerState<EmailSignUpScreen> createState() => _EmailSignUpScreenState();
@@ -49,7 +52,7 @@ class _EmailSignUpScreenState extends ConsumerState<EmailSignUpScreen> {
           .startEmailSignUp(
             url,
             email: email,
-            shopName: shop?.shopName ?? '',
+            shopName: shop?.shopName ?? widget.shopName ?? '',
             ownerName: ref.read(sessionProvider)?.user.name,
             ownerPhone: shop?.phone,
           );
