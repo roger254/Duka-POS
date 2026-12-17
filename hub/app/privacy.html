@@ -53,19 +53,28 @@ the Hub also holds:</p>
       payer's name and phone number when Safaricom or the shop's bank reports them.</li>
   <li>The shop's M-Pesa / bank API credentials, stored encrypted.</li>
   <li>A notification token for owner and manager phones, used to send shift-request alerts.</li>
+  <li>The shop owner's email address, used for sign-up and sign-in codes, subscription reminders
+      and messages about the account. Sign-in codes are stored only as one-way hashes.</li>
+  <li>The shop's subscription: plan, paid-until date and its payments (amount, M-Pesa receipt
+      number and the phone number that paid).</li>
   <li>Standard server logs (IP address, time, address requested), kept for security.</li>
 </ul>
 
 <h2>Who else receives information</h2>
 <ul>
   <li><b>Safaricom (M-Pesa)</b> receives the customer phone number and amount when the shop
-      sends an M-Pesa payment prompt.</li>
+      sends an M-Pesa payment prompt, and the owner's phone number and amount when the owner pays
+      the Duka POS subscription by M-Pesa.</li>
   <li><b>NCBA Bank</b>, only if the shop collects payments through an NCBA till or paybill,
       sends the Hub the details of payments made to that shop.</li>
   <li><b>Google Firebase Cloud Messaging</b> delivers shift-request alerts to owner and manager
       phones. It receives the phone's notification token and the alert text (a staff name and a
       device name).</li>
   <li><b>Oracle Cloud</b> hosts the Hub server.</li>
+  <li><b>Brevo</b> delivers the Hub's emails (sign-in codes and subscription reminders). It
+      receives the owner's email address and the email text.</li>
+  <li><b>Backblaze</b> stores the Hub's backups. They are encrypted before they leave the server, so
+      Backblaze cannot read them.</li>
   <li>Receipts are shared (for example on WhatsApp) only when a staff member chooses to share
       one.</li>
 </ul>

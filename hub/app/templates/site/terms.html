@@ -1,0 +1,82 @@
+{% extends "site/base.html" %}
+{#
+  Plain-language terms of service. NOT legal advice: have a Kenyan advocate review this page before
+  launch. VERIFY AGAINST OFFICIAL DOCS: Kenya Consumer Protection Act 2012, Data Protection Act
+  2019, and Google Play Developer Distribution Agreement / Payments policy for Play subscriptions.
+  Change TERMS_UPDATED in app/site_web.py whenever this page changes.
+#}
+{% block title %}Terms of service · Duka POS{% endblock %}
+{% block content %}
+<article class="mx-auto max-w-3xl px-4 py-16 text-slate-700 [&_h2]:mt-8 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-slate-900 [&_li]:mt-1 [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-5">
+  <h1 class="text-3xl font-bold text-slate-900">Terms of service</h1>
+  <p class="text-sm text-slate-500">Last updated: {{ updated }}</p>
+
+  <p>These terms apply when you use the Duka POS app, its server (the "Hub") and this website. By
+    using Duka POS you agree to them. "You" means the shop that uses Duka POS and the person who set it up.</p>
+
+  <h2>The service</h2>
+  <p>Duka POS is a point-of-sale app for recording sales, payments, stock and staff. The app keeps
+    working without the internet. Features that need the Hub (M-Pesa prompts, several devices, phone
+    approvals and backups on the Hub) need an internet connection.</p>
+
+  <h2>Free trial</h2>
+  <p>A new shop gets a free trial of {{ trial.days }} days on up to {{ trial.max_devices }} devices. No payment
+    is needed to start.</p>
+
+  <h2>Subscription and payment</h2>
+  <ul>
+    <li>After the trial, a shop needs a paid plan. Plans and prices are shown on the <a href="/pricing" class="text-emerald-700 underline">pricing page</a>.</li>
+    <li>Payments by M-Pesa pay for one period (a month or a year) and do not renew by themselves.</li>
+    <li>Subscriptions bought through Google Play follow Google Play's terms, including how to cancel
+      and Google's refund rules.</li>
+    <li>If you think you were charged by mistake, contact us and we will look into it.</li>
+  </ul>
+
+  <h2>When a subscription ends</h2>
+  <p>If a subscription is not renewed, the shop can keep selling for {{ trial.grace_days }} more days.
+    After that the app becomes read-only: you can still see your records and reports, but cannot
+    record new sales until you pay. We do not delete your records because a subscription ended.</p>
+
+  <h2>Your data</h2>
+  <ul>
+    <li>Your shop's records belong to you. You can export your reports at any time.</li>
+    <li>How we handle information is explained in the <a href="/privacy" class="text-emerald-700 underline">privacy policy</a>.</li>
+    <li>You are responsible for the information you record about your staff and customers, and for
+      having a lawful reason to keep it.</li>
+  </ul>
+
+  <h2>Your responsibilities</h2>
+  <ul>
+    <li>Keep staff PINs and the owner account safe, and revoke devices that are lost.</li>
+    <li>Check your prices, stock and payment records. Duka POS helps you keep records but does not
+      replace your own checks.</li>
+    <li>You are responsible for your own tax obligations, including what KRA requires of your
+      business. Duka POS does not file taxes for you.</li>
+    <li>Do not use Duka POS for anything illegal, or try to break into or overload the Hub.</li>
+  </ul>
+
+  <h2>Availability and changes</h2>
+  <p>We work to keep the Hub running, but it may sometimes be unavailable, for example during
+    maintenance. The app keeps recording sales on the device while the Hub is unreachable. We may
+    improve or change features over time.</p>
+
+  <h2>Limits of our responsibility</h2>
+  <p>Duka POS is provided as it is. As far as the law allows, we are not responsible for lost profit
+    or indirect losses, and our total responsibility is limited to what you paid us in the 12 months
+    before the problem. Nothing in these terms takes away rights you have under Kenyan law that
+    cannot be excluded.</p>
+
+  <h2>Stopping</h2>
+  <p>You can stop using Duka POS at any time. We may suspend a shop that breaks these terms or does
+    not pay, after telling the owner by email where we can.</p>
+
+  <h2>Law</h2>
+  <p>These terms are governed by the laws of Kenya.</p>
+
+  <h2>Changes to these terms</h2>
+  <p>When these terms change, the new version is published on this page with a new date.</p>
+
+  <h2>Contact</h2>
+  <p>{% if contact %}Email <a href="mailto:{{ contact }}" class="text-emerald-700 underline">{{ contact }}</a>.{% else %}Contact details coming soon.{% endif %}</p>
+</article>
+{% endblock %}

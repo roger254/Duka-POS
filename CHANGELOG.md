@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Public website (Hub)**:
+  - New pages: home `/`, pricing `/pricing` (prices from the dashboard; plans without a price say
+    "coming soon"), download `/download` (links from `HUB_SITE_PLAY_URL` / `HUB_SITE_WINDOWS_URL`)
+    and terms `/terms`.
+  - The privacy policy now covers owner emails, subscription payments, Brevo and encrypted
+    Backblaze backups.
+  - The pages use no JavaScript and have strict security headers. The app never links to them.
 - **Subscription reminder emails (Hub)**:
   - The Hub emails the shop owner 7 days and 1 day before the trial or subscription ends, when it
     ends, and when the shop becomes read-only. Each email is sent once per period.

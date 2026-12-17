@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import admin_web, billing, mailer, owner_web, push, reminders, signup
+from app import admin_web, billing, mailer, owner_web, push, reminders, signup, site_web
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -91,7 +91,7 @@ def _show_hub_logs() -> None:
 
 
 # Change this date whenever privacy.html changes.
-PRIVACY_UPDATED = "16 December 2026"
+PRIVACY_UPDATED = "17 December 2026"
 
 
 def _privacy_page(contact_email: str) -> str:
@@ -571,6 +571,10 @@ def create_app(
     # Billing website: owners sign in with an email code and pay by M-Pesa.
     app.include_router(
         owner_web.owner_router(settings, mail, sub_pay, mpesa_ready=billing_account is not None)
+    )
+    # Public website: home, pricing, download, terms.
+    app.include_router(
+        site_web.site_router(settings, pay_ready=bool(mail) and billing_account is not None)
     )
     return app
 
