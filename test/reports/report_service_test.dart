@@ -288,6 +288,23 @@ void main() {
       expect((r.profit, r.grossProfit, r.margin), (null, null, null));
     });
 
+    test('custom report shows profit per product and day only where cost is known', () async {
+      final lamp = await product('Lamp', 1160, cost: 700); // 1,000 excl. VAT
+      await cash(cashier, const Cart().add(lamp, Quantity.units(2)).add(bulb));
+      final now = DateTime.now();
+      final from = DateTime(now.year, now.month, now.day);
+      Future<List<CustomRow>> run(CustomGroup g) =>
+          reports.customReport(owner, from: from, to: from.add(const Duration(days: 1)), group: g);
+
+      expect((await run(CustomGroup.product)).map((r) => (r.label, r.profit)), [
+        ('Lamp', Money.shillings(600)),
+        ('Bulb 9W', null),
+      ]);
+      expect((await run(CustomGroup.day)).single.profit, Money.shillings(600));
+      expect((await run(CustomGroup.category)).single.profit, Money.shillings(600));
+      expect((await run(CustomGroup.cashier)).single.profit, isNull);
+    });
+
     test('refunds are counted against the cashier who made the sale', () async {
       await cash(cashier, const Cart().add(bulb));
       final refunded = await cash(cashier, const Cart().add(bulb, Quantity.units(2)));

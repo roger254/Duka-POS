@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
 import '../dev/demo_data_button.dart';
+import '../dev/reset_data_button.dart';
 import '../hub/auto_signup.dart';
 import '../hub/devices_card.dart';
 import '../hub/email_signup_screen.dart';
@@ -355,6 +356,11 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                 ),
                 // Test builds only: made-up products and sales to try the reports with.
                 if (kDebugMode) ...[const SizedBox(height: 32), const DemoDataButton()],
+                // TEMPORARY, testing only: wipe this device instead of uninstalling.
+                if (ref.watch(resetDataEnabledProvider) && (ref.watch(sessionProvider)?.user.isOwner ?? false)) ...[
+                  const SizedBox(height: 12),
+                  const ResetDataButton(),
+                ],
               ],
             ),
           ),

@@ -88,13 +88,20 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
     final l10n = context.l10n;
     final m = MaterialLocalizations.of(context);
     final lines = [
-      [l10n.customColName, l10n.customColSales, l10n.customColQuantity, l10n.customColTotal].join(','),
+      [
+        l10n.customColName,
+        l10n.customColSales,
+        l10n.customColQuantity,
+        l10n.customColTotal,
+        l10n.customColProfit,
+      ].join(','),
       for (final r in rows)
         [
           _csvCell(_label(l10n, m, r)),
           '${r.sales}',
           r.quantity == null ? '' : _csvCell('${r.quantity!.format()} ${r.unit ?? ''}'.trim()),
           _plainAmount(r.total),
+          r.profit == null ? '' : _plainAmount(r.profit!),
         ].join(','),
     ];
     await Clipboard.setData(ClipboardData(text: lines.join('\n')));
@@ -214,6 +221,7 @@ class _CustomReportScreenState extends ConsumerState<CustomReportScreen> {
                             detail: [
                               l10n.reportSalesCount(r.sales),
                               if (r.quantity != null) '${r.quantity!.format()} ${r.unit ?? ''}'.trim(),
+                              if (r.profit != null) l10n.customRowProfit(r.profit!.format()),
                             ].join(' · '),
                           ),
                       ],
