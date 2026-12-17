@@ -180,6 +180,12 @@ abstract interface class HubClient {
 
   /// Stop push notifications to this device.
   Future<void> clearPushToken(DeviceLink link);
+
+  /// The shop's signed licence token (owner till, API key). Checked offline by [LicenceVerifier].
+  Future<String> getLicence(HubConfig config);
+
+  /// The same signed licence for a linked device.
+  Future<String> getDeviceLicence(DeviceLink link);
 }
 
 class DioHubClient implements HubClient {
@@ -381,6 +387,21 @@ class DioHubClient implements HubClient {
       options: Options(headers: {'X-Device-Token': link.deviceToken}),
     );
     return _shift(r.data!);
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<String> getLicence(HubConfig config) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>('${config.url}/v1/licence', options: _auth(config));
+    return r.data!['token'] as String;
+  });
+
+  @override
+  Future<String> getDeviceLicence(DeviceLink link) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/device/licence',
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    return r.data!['token'] as String;
   }, unauthorized: deviceRevokedMessage);
 
   @override

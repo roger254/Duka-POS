@@ -16,6 +16,8 @@ import '../inventory/inventory_widgets.dart';
 import '../inventory/products_screen.dart';
 import '../inventory/stock_in_screen.dart';
 import '../inventory/stock_levels_screen.dart';
+import '../licence/licence.dart';
+import '../licence/licence_widgets.dart';
 import '../reports/reports_screen.dart';
 import '../sales/sales_providers.dart';
 import '../sales/sales_screen.dart';
@@ -124,9 +126,18 @@ class _TodayStrip extends ConsumerWidget {
     final low = session.can(Permission.viewStockLevels)
         ? ref.watch(productListProvider((search: '', includeInactive: false, lowOnly: true))).value?.length
         : null;
-    if (sales == null && low == null) return const SizedBox.shrink();
+    final licence = licenceNotice(l10n, ref.watch(licenceViewProvider));
+    if (sales == null && low == null && licence == null) return const SizedBox.shrink();
 
     final parts = <Widget>[
+      if (licence != null)
+        _StripChip(
+          key: const Key('licence-notice'),
+          icon: Icons.workspace_premium_outlined,
+          text: licence,
+          colour: ref.watch(readOnlyProvider) ? scheme.error : scheme.tertiary,
+          onTap: () => showMessage(context, l10n.licenceReadOnlyBody),
+        ),
       if (sales != null)
         _StripChip(
           key: const Key('today-sales'),
