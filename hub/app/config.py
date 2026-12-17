@@ -50,6 +50,9 @@ class Settings:
     # Subscription reminder emails: minutes between checks. 0 turns them off (the default
     # for tests). Production defaults to 60. Needs an email backend.
     reminder_interval_minutes: int = 0
+    # Public website download links. Empty shows "coming soon".
+    site_play_url: str = ""
+    site_windows_url: str = ""
 
 
 def _real(value: str) -> str:
@@ -90,4 +93,6 @@ def load_settings() -> Settings:
         billing_mpesa_passkey=_real(os.environ.get("HUB_BILLING_MPESA_PASSKEY", "")),
         billing_callback_secret=_real(os.environ.get("HUB_BILLING_CALLBACK_SECRET", "")),
         reminder_interval_minutes=int(os.environ.get("HUB_REMINDER_INTERVAL_MINUTES", "") or 60),
+        site_play_url=_real(os.environ.get("HUB_SITE_PLAY_URL", "")),
+        site_windows_url=_real(os.environ.get("HUB_SITE_WINDOWS_URL", "")),
     )
