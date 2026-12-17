@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Profit per row in custom reports**: grouped by product, category or day, each row shows its
+  gross profit (sales excluding VAT minus the cost copied at sale time) where cost prices are known,
+  and the CSV copy has a Profit column. Cashier and payment rows have no profit figure.
+- **Delete all data (temporary, testing only)**: an owner-only button in Shop settings that wipes
+  this device (database, Hub connection, device link, shift pass) and returns to the setup wizard,
+  so testers don't need to uninstall. Backups are kept. Turn off with
+  `--dart-define=DUKA_TEST_TOOLS=false`; remove before launch.
 - **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
   every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
   still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
@@ -232,6 +239,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - Phase 2a: checkout and cash sales
 
 ### Added
+- **Profit per row in custom reports**: grouped by product, category or day, each row shows its
+  gross profit (sales excluding VAT minus the cost copied at sale time) where cost prices are known,
+  and the CSV copy has a Profit column. Cashier and payment rows have no profit figure.
+- **Delete all data (temporary, testing only)**: an owner-only button in Shop settings that wipes
+  this device (database, Hub connection, device link, shift pass) and returns to the setup wizard,
+  so testers don't need to uninstall. Backups are kept. Turn off with
+  `--dart-define=DUKA_TEST_TOOLS=false`; remove before launch.
 - **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
   every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
   still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
@@ -290,6 +304,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [0.2.0] - 2026-12-14 - Phase 1 (tester build `test-v0.2.0-b1`)
 
 ### Added
+- **Profit per row in custom reports**: grouped by product, category or day, each row shows its
+  gross profit (sales excluding VAT minus the cost copied at sale time) where cost prices are known,
+  and the CSV copy has a Profit column. Cashier and payment rows have no profit figure.
+- **Delete all data (temporary, testing only)**: an owner-only button in Shop settings that wipes
+  this device (database, Hub connection, device link, shift pass) and returns to the setup wizard,
+  so testers don't need to uninstall. Backups are kept. Turn off with
+  `--dart-define=DUKA_TEST_TOOLS=false`; remove before launch.
 - **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
   every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
   still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
@@ -333,6 +354,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [0.1.0-alpha] - Phase 0
 
 ### Added
+- **Profit per row in custom reports**: grouped by product, category or day, each row shows its
+  gross profit (sales excluding VAT minus the cost copied at sale time) where cost prices are known,
+  and the CSV copy has a Profit column. Cashier and payment rows have no profit figure.
+- **Delete all data (temporary, testing only)**: an owner-only button in Shop settings that wipes
+  this device (database, Hub connection, device link, shift pass) and returns to the setup wizard,
+  so testers don't need to uninstall. Backups are kept. Turn off with
+  `--dart-define=DUKA_TEST_TOOLS=false`; remove before launch.
 - **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
   every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
   still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
