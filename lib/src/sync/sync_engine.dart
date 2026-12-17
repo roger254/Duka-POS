@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,11 +31,21 @@ abstract final class SyncKeys {
   static String receiptCounter(String prefix) => 'receipt_counter:$prefix';
   static const lastSyncAt = 'last_sync_at';
   static const lastError = 'last_error';
+
+  /// JSON list of records the Hub refused in the last run (subscription limits).
+  static const rejected = 'rejected';
 }
 
 /// What the Shop settings card shows.
 class SyncStatus {
-  const SyncStatus({required this.enabled, required this.pending, this.lastSyncAt, this.lastError});
+  const SyncStatus({
+    required this.enabled,
+    required this.pending,
+    this.lastSyncAt,
+    this.lastError,
+    this.refusedProducts = 0,
+    this.refusedSales = 0,
+  });
 
   final bool enabled;
 
@@ -42,6 +53,12 @@ class SyncStatus {
   final int pending;
   final DateTime? lastSyncAt;
   final String? lastError;
+
+  /// New products the Hub refused: past the trial's product limit.
+  final int refusedProducts;
+
+  /// Sales the Hub refused: made after the shop went read-only.
+  final int refusedSales;
 }
 
 /// Keeps this device and the Hub in step (multi-device Phase 3, steps c and d).
@@ -109,7 +126,10 @@ class SyncEngine {
       .asyncMap((row) async {
         final state = await _db.select(_db.syncState).get();
         final map = {for (final r in state) r.key: r.value};
+        final refused = _decodeRejected(map[SyncKeys.rejected]);
         return SyncStatus(
+          refusedProducts: refused.where((r) => r.reason == 'product_limit').length,
+          refusedSales: refused.where((r) => r.reason == 'read_only').length,
           enabled: map.containsKey(SyncKeys.enabled),
           pending: row.read<int>('n'),
           lastSyncAt: DateTime.tryParse(map[SyncKeys.lastSyncAt] ?? '')?.toLocal(),
@@ -131,6 +151,10 @@ class SyncEngine {
     try {
       if (await _get(SyncKeys.initialPush) != null) await _queueEverything();
       await _pull(link);
+      // Refused records are offered again each run: the Hub takes them once the shop
+      // subscribes, and they stay listed until it does.
+      await _requeue(_decodeRejected(await _get(SyncKeys.rejected)));
+      final rejected = <SyncRejection>[];
       var sent = 0;
       while (true) {
         final batch =
@@ -140,13 +164,23 @@ class SyncEngine {
                 .get();
         if (batch.isEmpty) break;
         final records = await _records(batch);
-        if (records.isNotEmpty) await _client.syncPush(link, records);
+        if (records.isNotEmpty) rejected.addAll((await _client.syncPush(link, records)).rejected);
         // Only what was read: rows queued while pushing wait for the next round.
         await (_db.delete(_db.syncOutbox)..where((o) => o.id.isSmallerOrEqualValue(batch.last.id))).go();
         sent += records.length;
       }
       await _set(SyncKeys.lastSyncAt, DateTime.now().toUtc().toIso8601String());
       await _remove(SyncKeys.lastError);
+      if (rejected.isEmpty) {
+        await _remove(SyncKeys.rejected);
+      } else {
+        await _set(
+          SyncKeys.rejected,
+          jsonEncode([
+            for (final r in rejected) {'entity': r.entity, 'uuid': r.uuid, 'reason': r.reason},
+          ]),
+        );
+      }
       return sent;
     } catch (e) {
       await _set(SyncKeys.lastError, '$e'); // UserInputException prints its message
@@ -154,19 +188,47 @@ class SyncEngine {
     }
   }
 
+  static List<SyncRejection> _decodeRejected(String? json) {
+    if (json == null) return const [];
+    return [
+      for (final x in (jsonDecode(json) as List<dynamic>).cast<Map<String, dynamic>>())
+        (entity: x['entity'] as String, uuid: x['uuid'] as String, reason: x['reason'] as String),
+    ];
+  }
+
+  /// Puts refused records back in the outbox, parents first.
+  Future<void> _requeue(List<SyncRejection> refused) async {
+    if (refused.isEmpty) return;
+    for (final (entity, _) in _tables) {
+      final uuids = [
+        for (final r in refused)
+          if (r.entity == entity) r.uuid,
+      ];
+      if (uuids.isEmpty || entity == 'shop_settings') continue;
+      await _db.customStatement(
+        "INSERT INTO sync_outbox (entity, row_id) SELECT '$entity', id FROM $entity "
+        'WHERE uuid IN (${List.filled(uuids.length, '?').join(',')}) ORDER BY id',
+        uuids,
+      );
+    }
+  }
+
+  /// Synced tables, parents first (the entity name is the table name).
+  static const _tables = [
+    ('shop_settings', 'shop_settings'),
+    ('tax_classes', 'tax_classes'),
+    ('users', 'users'),
+    ('products', 'products'),
+    ('sales', 'sales'),
+    ('sale_lines', 'sale_lines'),
+    ('payments', 'payments'),
+    ('stock_ledger', 'stock_ledger'),
+    ('shift_logs', 'shift_logs'),
+  ];
+
   /// First sync: every existing row goes into the outbox once, parents first.
   Future<void> _queueEverything() => _db.transaction(() async {
-    for (final (entity, table) in const [
-      ('shop_settings', 'shop_settings'),
-      ('tax_classes', 'tax_classes'),
-      ('users', 'users'),
-      ('products', 'products'),
-      ('sales', 'sales'),
-      ('sale_lines', 'sale_lines'),
-      ('payments', 'payments'),
-      ('stock_ledger', 'stock_ledger'),
-      ('shift_logs', 'shift_logs'),
-    ]) {
+    for (final (entity, table) in _tables) {
       await _db.customStatement(
         "INSERT INTO sync_outbox (entity, row_id) SELECT '$entity', id FROM $table ORDER BY id",
       );

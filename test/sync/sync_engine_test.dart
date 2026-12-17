@@ -216,4 +216,31 @@ void main() {
     expect(after.pending, 0);
     expect(after.lastSyncAt, isNotNull);
   });
+
+  test('records the Hub refuses are shown and offered again until it takes them', () async {
+    await engine.enable(receiptPrefix: 'TILL1');
+    await engine.syncNow(link);
+    final p = await addProduct('Bulb');
+    final uuid = await uuidOf('products', p);
+    hub.refuse = (r) => r.uuid == uuid ? 'product_limit' : null;
+
+    await engine.syncNow(link);
+    var status = await engine.watchStatus().first;
+    expect((status.refusedProducts, status.refusedSales), (1, 0));
+    expect(await outboxSize(), 0);
+
+    // Next run sends it again; still refused.
+    hub.syncBatches.clear();
+    await engine.syncNow(link);
+    expect(one('products').uuid, uuid);
+    expect((await engine.watchStatus().first).refusedProducts, 1);
+
+    // The shop subscribed: the Hub takes it and the message goes.
+    hub.refuse = null;
+    await engine.syncNow(link);
+    expect(hub.hubRecords[('products', uuid)], isNotNull);
+    status = await engine.watchStatus().first;
+    expect(status.refusedProducts, 0);
+    expect(await state(SyncKeys.rejected), isNull);
+  });
 }

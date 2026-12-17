@@ -326,11 +326,20 @@ class FakeHubClient implements HubClient {
   int _hubSeq = 0;
   int pulls = 0;
 
+  /// Set to refuse records like the Hub's subscription limits: returns a reason or null.
+  String? Function(SyncRecord record)? refuse;
+
   @override
   Future<SyncPushResult> syncPush(DeviceLink link, List<SyncRecord> records) async {
     if (error != null) throw error!;
     syncBatches.add(records);
+    final rejected = <SyncRejection>[];
     for (final r in records) {
+      final reason = refuse?.call(r);
+      if (reason != null) {
+        rejected.add((entity: r.entity, uuid: r.uuid, reason: reason));
+        continue;
+      }
       hubRecords[(r.entity, r.uuid)] = (
         entity: r.entity,
         uuid: r.uuid,
@@ -339,7 +348,7 @@ class FakeHubClient implements HubClient {
         deviceId: link.deviceId,
       );
     }
-    return (accepted: records.length, ignored: 0, seq: _hubSeq);
+    return (accepted: records.length - rejected.length, ignored: 0, seq: _hubSeq, rejected: rejected);
   }
 
   @override

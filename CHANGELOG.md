@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- Owner website: each shop shows how many offline sales wait to be checked, with a page to accept them one by one or all at once.
+- Sync card: says how many new products or sales the Hub refused (trial product limit, or made after the subscription ended); they are sent again each sync until the Hub takes them.
 - **Consolidating offline sales** (docs/Hub_Required_Plan.md, phase C):
   - When a till comes back online, the Hub lists any sale that arrived more than 10 minutes after
     it was made. Those sales count in reports and stock straight away.

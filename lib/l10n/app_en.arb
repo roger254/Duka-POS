@@ -1,4 +1,4 @@
-﻿{
+{
   "@@locale": "en",
   "appTitle": "Duka POS",
   "@appTitle": { "description": "App name shown in the title bar and task switcher." },
@@ -220,6 +220,10 @@
   "syncLastAt": "last sync {when}",
   "@syncLastAt": { "placeholders": { "when": { "type": "String" } } },
   "syncTillName": "Main till",
+  "syncRefusedProducts": "{count, plural, =1{1 new product is not on the Hub: the trial product limit is reached. Subscribe to sync it.} other{{count} new products are not on the Hub: the trial product limit is reached. Subscribe to sync them.}}",
+  "@syncRefusedProducts": { "placeholders": { "count": { "type": "int" } } },
+  "syncRefusedSales": "{count, plural, =1{1 sale is not on the Hub: it was made after the subscription ended. Renew to sync it.} other{{count} sales are not on the Hub: they were made after the subscription ended. Renew to sync them.}}",
+  "@syncRefusedSales": { "placeholders": { "count": { "type": "int" } } },
   "tileDashboard": "Dashboard",
   "dashKpis": "Today at a glance",
   "dashShortcuts": "Shortcuts",
