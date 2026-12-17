@@ -5,6 +5,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Subscription reminder emails (Hub)**:
+  - The Hub emails the shop owner 7 days and 1 day before the trial or subscription ends, when it
+    ends, and when the shop becomes read-only. Each email is sent once per period.
+  - The email links to the billing website when M-Pesa is set up; otherwise it points to the app.
+  - It checks every hour (`HUB_REMINDER_INTERVAL_MINUTES`, 0 = off) and needs an email backend.
+- **Billing website (Hub, `/pay`)**:
+  - The owner signs in with a 6-digit code sent to the shop's owner email. Every address gets the
+    same answer, so the page doesn't reveal who uses Duka POS.
+  - They see each of their shops' status, pick a plan and get an M-Pesa prompt. The page updates by
+    itself when the payment lands.
+  - Sessions last 30 minutes idle and 2 hours at most. There is a CSRF check on every form, and the
+    page has the same strict security headers as the dashboard. The Play build never links here.
+- **Pay the subscription by M-Pesa (Hub)**: `GET /v1/billing/plans`, `POST /v1/billing/stk` and
+  `GET /v1/billing/stk/{id}` (shop API key) send an STK prompt for the plan's price to **Duka POS's
+  own** paybill or till (`HUB_BILLING_MPESA_*`). When Safaricom confirms the full amount, the
+  subscription is extended once (also when only the status check settles it). Short payments
+  and forged callbacks change nothing. Off until the account is set. Never used by the Play build.
+- **Subscription screen (app)**: Shop settings → Subscription (owner) shows the trial or paid-until
+  date. On the desktop app it also lists the plans and prices and sends an M-Pesa prompt, then
+  waits for the payment and refreshes the licence. The Play build only shows the status: no prices,
+  links or pay button (`DUKA_DIRECT_BILLING=on|off` overrides the per-platform default).
 - **Off-server Hub backups**: `hub/deploy/backup.sh` also sends each nightly copy to Backblaze
   B2 through rclone's encrypted remote, so it's encrypted on the server before it leaves, and keeps
   30 days there. The log warns while that isn't set up. Setup and restore steps are in

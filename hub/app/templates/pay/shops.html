@@ -1,0 +1,48 @@
+{% extends "pay/base.html" %}
+{% block content %}
+<div class="space-y-6">
+  {% for shop in shops %}
+    <section id="shop-{{ shop.id }}" class="rounded-2xl bg-white p-6 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h1 class="text-lg font-semibold">{{ shop.name }}</h1>
+        <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize
+          {{ 'bg-rose-100 text-rose-700' if shop.sub.read_only else 'bg-amber-100 text-amber-800' if shop.sub.status == 'grace' else 'bg-emerald-100 text-emerald-800' }}">{{ shop.sub.status }}</span>
+      </div>
+      <p class="mt-1 text-sm text-slate-500">
+        {% if shop.sub.on_trial %}Free trial until{% else %}Paid until{% endif %} <strong class="text-slate-800">{{ shop.sub.paid_until | day }}</strong>.
+        {% if shop.sub.read_only %}The till is read-only until you pay.{% endif %}
+      </p>
+
+      {% if plans %}
+        <form class="mt-5 space-y-4 border-t border-slate-100 pt-5"
+              hx-post="/pay/shops/{{ shop.id }}/stk" hx-target="#payment-{{ shop.id }}" hx-swap="innerHTML">
+          <input type="hidden" name="csrf" value="{{ owner.csrf }}">
+          <fieldset class="grid gap-3 sm:grid-cols-2">
+            <legend class="mb-2 text-sm font-medium text-slate-700">Choose a plan</legend>
+            {% for p in plans %}
+              <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50">
+                <input type="radio" name="plan" value="{{ p.code }}" required {% if loop.first %}checked{% endif %} class="accent-emerald-600">
+                <span>
+                  <span class="block font-semibold">{{ p.name }}</span>
+                  <span class="block text-sm text-slate-500">{{ (p.price * 100) | kes }} a {{ p.period }} · up to {{ p.max_devices }} devices</span>
+                </span>
+              </label>
+            {% endfor %}
+          </fieldset>
+          <label class="block">
+            <span class="text-sm font-medium text-slate-700">M-Pesa phone number</span>
+            <input name="phone" type="tel" required inputmode="tel" maxlength="16" placeholder="0712 345678"
+                   class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 focus:outline-none">
+          </label>
+          <button class="w-full rounded-lg bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-500">Send M-Pesa prompt</button>
+        </form>
+        <div id="payment-{{ shop.id }}" class="mt-4"></div>
+      {% else %}
+        <p id="pay-off" class="mt-5 border-t border-slate-100 pt-5 text-sm text-slate-500">Paying online isn't available yet. Contact Duka POS to renew.</p>
+      {% endif %}
+    </section>
+  {% else %}
+    <p class="rounded-2xl bg-white p-6 text-sm text-slate-600 shadow-2xl">No open shops for this email.</p>
+  {% endfor %}
+</div>
+{% endblock %}

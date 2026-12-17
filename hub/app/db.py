@@ -342,6 +342,64 @@ MIGRATIONS: list[str] = [
     -- Set when the owner proved the email is theirs (email sign-up).
     ALTER TABLE shops ADD COLUMN owner_email_verified_at TEXT;
     """,
+    # v11: shops paying their Duka POS subscription by M-Pesa (STK to our own paybill or till).
+    """
+    -- One row per payment prompt. When it is paid in full the subscription is extended
+    -- (subscription_payments, source mpesa) and extended_at is set, exactly once.
+    CREATE TABLE subscription_stk (
+        id INTEGER PRIMARY KEY,
+        shop_id INTEGER NOT NULL REFERENCES shops (id),
+        plan_id INTEGER NOT NULL REFERENCES plans (id),
+        amount INTEGER NOT NULL CHECK (amount > 0),
+        phone TEXT NOT NULL,
+        merchant_request_id TEXT,
+        checkout_request_id TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'paid', 'failed', 'cancelled')),
+        result_code INTEGER,
+        result_desc TEXT,
+        mpesa_receipt TEXT,
+        paid_amount INTEGER,
+        extended_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE INDEX subscription_stk_shop ON subscription_stk (shop_id, created_at);
+    """,
+    # v12: owners sign in to the billing website (/pay) with a code sent to their email.
+    """
+    -- Only the SHA-256 of email + code is kept, never the code.
+    CREATE TABLE owner_codes (
+        id INTEGER PRIMARY KEY,
+        email TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        used_at TEXT
+    );
+    CREATE INDEX owner_codes_email ON owner_codes (email, created_at);
+    CREATE INDEX owner_codes_created ON owner_codes (created_at);
+    -- Short sessions. Only the hash of the cookie value is kept.
+    CREATE TABLE owner_sessions (
+        token_hash TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        csrf TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+    );
+    """,
+    # v13: subscription reminder emails, at most one of each kind per paid period.
+    """
+    CREATE TABLE subscription_reminders (
+        shop_id INTEGER NOT NULL REFERENCES shops(id),
+        paid_until TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        sent_at TEXT NOT NULL,
+        PRIMARY KEY (shop_id, paid_until, kind)
+    );
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

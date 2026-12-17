@@ -35,6 +35,21 @@ class Settings:
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
+    # Duka POS's OWN M-Pesa account, for shops paying their subscription (website / desktop).
+    # Not a shop's account. All of key, secret, passkey, shortcode and callback secret are
+    # needed, or paying by M-Pesa stays off.
+    billing_mpesa_environment: str = "sandbox"
+    billing_mpesa_type: str = "paybill"
+    billing_mpesa_shortcode: str = ""
+    billing_mpesa_party_b: str = ""
+    billing_mpesa_consumer_key: str = ""
+    billing_mpesa_consumer_secret: str = ""
+    billing_mpesa_passkey: str = ""
+    # Long random string in the callback URL, so only Safaricom (who got the URL) can call it.
+    billing_callback_secret: str = ""
+    # Subscription reminder emails: minutes between checks. 0 turns them off (the default
+    # for tests). Production defaults to 60. Needs an email backend.
+    reminder_interval_minutes: int = 0
 
 
 def _real(value: str) -> str:
@@ -64,4 +79,15 @@ def load_settings() -> Settings:
         smtp_user=_real(os.environ.get("HUB_SMTP_USER", "")),
         smtp_password=_real(os.environ.get("HUB_SMTP_PASSWORD", "")),
         smtp_from=_real(os.environ.get("HUB_SMTP_FROM", "")),
+        billing_mpesa_environment=os.environ.get("HUB_BILLING_MPESA_ENVIRONMENT", "sandbox"),
+        billing_mpesa_type=os.environ.get("HUB_BILLING_MPESA_TYPE", "paybill"),
+        billing_mpesa_shortcode=_real(os.environ.get("HUB_BILLING_MPESA_SHORTCODE", "")),
+        billing_mpesa_party_b=_real(os.environ.get("HUB_BILLING_MPESA_PARTY_B", "")),
+        billing_mpesa_consumer_key=_real(os.environ.get("HUB_BILLING_MPESA_CONSUMER_KEY", "")),
+        billing_mpesa_consumer_secret=_real(
+            os.environ.get("HUB_BILLING_MPESA_CONSUMER_SECRET", "")
+        ),
+        billing_mpesa_passkey=_real(os.environ.get("HUB_BILLING_MPESA_PASSKEY", "")),
+        billing_callback_secret=_real(os.environ.get("HUB_BILLING_CALLBACK_SECRET", "")),
+        reminder_interval_minutes=int(os.environ.get("HUB_REMINDER_INTERVAL_MINUTES", "") or 60),
     )

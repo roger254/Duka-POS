@@ -11,6 +11,7 @@ import '../hub/devices_card.dart';
 import '../hub/email_signup_screen.dart';
 import '../hub/hub_client.dart';
 import '../hub/hub_config.dart';
+import '../licence/subscription_screen.dart';
 import '../shifts/phone_shifts_card.dart';
 import '../sync/sync_card.dart';
 import '../ui/common.dart';
@@ -354,6 +355,16 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                   onPressed: _saving ? null : _save,
                   child: Text(l10n.commonSave),
                 ),
+                if (ref.watch(sessionProvider)?.user.isOwner ?? false) ...[
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    key: const Key('settings-subscription'),
+                    onPressed: () =>
+                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SubscriptionScreen())),
+                    icon: const Icon(Icons.workspace_premium_outlined),
+                    label: Text(l10n.subTitle),
+                  ),
+                ],
                 // Test builds only: made-up products and sales to try the reports with.
                 if (kDebugMode) ...[const SizedBox(height: 32), const DemoDataButton()],
                 // TEMPORARY, testing only: wipe this device instead of uninstalling.
