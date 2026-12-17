@@ -158,6 +158,74 @@ scp -i $HOME\.ssh\oracle_hub ubuntu@<SERVER_IP>:/home/deploy/hub-backups/hub-*.s
 ```
 (As `ubuntu`, you may need `sudo cp` the file to `/home/ubuntu` first.)
 
+## 9b. Off-server backups (Backblaze B2, encrypted)
+A copy that lives only on the server is lost with the server. `backup.sh` also sends each
+nightly copy to Backblaze B2 and keeps 30 days there. The file is **encrypted on the server**
+by rclone before it leaves, so Backblaze only ever sees scrambled data and file names.
+
+Cost: the Hub database is a few MB, so 30 copies stay well inside B2's free 10 GB.
+`VERIFY AGAINST OFFICIAL DOCS: Backblaze B2 pricing` (free allowance, and whether a card is needed).
+
+**1. Backblaze (in the browser)**
+- Create a Backblaze account. Then **Buckets → Create a Bucket**:
+  - Name: something unique such as `dukapos-hub-backups-<random letters>`.
+  - Files: **Private**.
+- Open the bucket's **Lifecycle Settings** and choose **Keep only the last version of the file**.
+- **Application Keys → Add a New Application Key**:
+  - Access: **only this bucket**.
+  - Type: **Read and Write**.
+- Copy the `keyID` and `applicationKey`. The key is shown once. Put both straight into your
+  password manager. Never put them in chat, email or git.
+
+**2. rclone on the server**
+
+Install it as `ubuntu`:
+```bash
+sudo apt-get install -y rclone
+```
+Then set it up as `deploy` with `sudo -iu deploy` and `rclone config`. Type the keys at its prompts, not on the command line, so they never land in the shell history.
+- **n** (new remote), name `b2`, storage `b2`:
+  - `account` = the keyID.
+  - `key` = the applicationKey.
+  - `hard_delete` = `true`.
+  - Everything else: press Enter for the default.
+- **n** (new remote), name `dukapos-offsite`, storage `crypt`:
+  - `remote` = `b2:<your bucket name>/hub`.
+  - Filename encryption: `standard`. Directory name encryption: `true`.
+  - `password`: choose **g** (generate) and save it in your password manager.
+  - `password2` (salt): also **g**, and save it too.
+- **q** to quit, then run `chmod 600 ~/.config/rclone/rclone.conf`.
+
+**Without the two crypt passwords the backups can't be read, by anyone, including you.** Keep
+them (and the B2 keyID and applicationKey) in your password manager, not only on the server.
+
+`VERIFY AGAINST OFFICIAL DOCS: rclone crypt and b2 backends` (prompt wording and the `--b2-hard-delete` flag).
+
+**3. Check it**
+```bash
+/opt/duka-pos/hub/deploy/backup.sh      # ends with "off-server ok"
+rclone ls dukapos-offsite:              # readable names (decrypted for you)
+rclone ls b2:<your bucket name>         # scrambled names: what Backblaze stores
+```
+If the log says `WARNING: no off-server copy`, the remote isn't named `dukapos-offsite` or
+rclone isn't installed for the `deploy` user.
+
+**4. Restore** (new or broken server)
+
+Install rclone and run `rclone config` again with the same names, the same B2 keys and the **same
+two passwords**. Then, as `deploy`:
+```bash
+rclone ls dukapos-offsite:                                   # pick the newest
+rclone copy dukapos-offsite:hub-YYYYMMDD-HHMMSS.sqlite3 /tmp/
+cd /opt/duka-pos/hub
+docker compose stop hub
+docker compose cp /tmp/hub-YYYYMMDD-HHMMSS.sqlite3 hub:/data/hub.sqlite3
+docker compose start hub
+rm /tmp/hub-YYYYMMDD-HHMMSS.sqlite3
+```
+The Hub also needs the **same `hub/.env`**. The M-Pesa credentials in the database are encrypted
+with its key, so keep a copy of `.env` in your password manager as well.
+
 ## 10. Push notifications (Firebase)
 Needed for the "Shift request" notification on the owner's Android phone. The key is a secret:
 copy it with `scp`, never paste it anywhere.

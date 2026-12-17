@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Off-server Hub backups**: `hub/deploy/backup.sh` also sends each nightly copy to Backblaze
+  B2 through rclone's encrypted remote, so it's encrypted on the server before it leaves, and keeps
+  30 days there. The log warns while that isn't set up. Setup and restore steps are in
+  docs/Hosting_Oracle.md, step 9b.
 - **Subscription licence in the app**: the till fetches the shop's signed licence from the Hub
   and checks the Ed25519 signature offline. Home shows the trial days left, "ends in N days" in
   the last week, and the days left in the 7-day grace. After the grace (or when suspended) the
