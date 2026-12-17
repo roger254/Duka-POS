@@ -16,6 +16,7 @@ import 'package:duka_pos/src/hub/hub_client.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
 import 'package:duka_pos/src/intro/intro_screen.dart';
 import 'package:duka_pos/src/licence/licence.dart';
+import 'package:duka_pos/src/licence/subscription_screen.dart';
 import 'package:duka_pos/src/push/push_client.dart';
 import 'package:duka_pos/src/sales/receipt.dart';
 import 'package:duka_pos/src/shifts/shift_pass.dart';
@@ -49,6 +50,7 @@ Widget buildTestApp(
   bool autoHubSignUp = false,
   LicenceStore? licenceStore,
   String licenceKey = '',
+  bool directBilling = false,
 }) {
   return ProviderScope(
     overrides: [
@@ -61,6 +63,8 @@ Widget buildTestApp(
       // Licence checks are off unless a test gives the Hub's public key.
       licencePublicKeyProvider.overrideWithValue(licenceKey),
       licenceStoreProvider.overrideWithValue(licenceStore ?? InMemoryLicenceStore()),
+      // Like the Play build unless a test is about the desktop's M-Pesa payment.
+      directBillingProvider.overrideWithValue(directBilling),
       appVersionProvider.overrideWithValue('9.9.9-test'),
       receiptSharerProvider.overrideWithValue(sharer ?? FakeReceiptSharer()),
       hubConfigStoreProvider.overrideWithValue(hubStore ?? InMemoryHubConfigStore()),
@@ -100,6 +104,7 @@ Future<void> pumpApp(
   bool autoHubSignUp = false,
   LicenceStore? licenceStore,
   String licenceKey = '',
+  bool directBilling = false,
 }) async {
   // Narrower than kRailBreakpoint (840): phone layout, screens open on top with a back
   // button. Wide-window (sidebar) tests set their own size.
@@ -122,6 +127,7 @@ Future<void> pumpApp(
       autoHubSignUp: autoHubSignUp,
       licenceStore: licenceStore,
       licenceKey: licenceKey,
+      directBilling: directBilling,
     ),
   );
   // The welcome tour keeps moving, so it never "settles".

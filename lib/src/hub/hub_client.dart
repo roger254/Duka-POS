@@ -186,6 +186,54 @@ abstract interface class HubClient {
 
   /// The same signed licence for a linked device.
   Future<String> getDeviceLicence(DeviceLink link);
+
+  /// Plans the shop can pay for by M-Pesa (website / desktop builds only, never Play).
+  Future<BillingOffer> getBillingPlans(HubConfig config);
+
+  /// Sends an M-Pesa prompt for [plan] to [phone]; the money goes to Duka POS.
+  Future<SubscriptionPayment> startSubscriptionPayment(HubConfig config, {required String plan, required String phone});
+
+  Future<SubscriptionPayment> getSubscriptionPayment(HubConfig config, int requestId);
+}
+
+/// A subscription plan with its price in whole shillings.
+typedef BillingPlan = ({String code, String name, String period, int price, int maxDevices});
+
+/// What the Hub offers: [mpesa] is false until Duka POS's own M-Pesa account is set up.
+typedef BillingOffer = ({bool mpesa, List<BillingPlan> plans});
+
+/// One M-Pesa prompt for the shop's subscription.
+class SubscriptionPayment {
+  const SubscriptionPayment({
+    required this.requestId,
+    required this.amount,
+    required this.status,
+    this.resultDesc,
+    this.receipt,
+    this.extended = false,
+  });
+
+  factory SubscriptionPayment.fromJson(Map<String, dynamic> j) => SubscriptionPayment(
+    requestId: (j['request_id'] as num).toInt(),
+    amount: (j['amount'] as num).toInt(),
+    status: j['status'] as String,
+    resultDesc: j['result_desc'] as String?,
+    receipt: j['mpesa_receipt'] as String?,
+    extended: j['extended'] as bool? ?? false,
+  );
+
+  final int requestId;
+  final int amount;
+
+  /// pending, paid, failed or cancelled.
+  final String status;
+  final String? resultDesc;
+  final String? receipt;
+
+  /// The subscription was extended (paid in full).
+  final bool extended;
+
+  bool get isFinal => status != 'pending';
 }
 
 class DioHubClient implements HubClient {
@@ -388,6 +436,45 @@ class DioHubClient implements HubClient {
     );
     return _shift(r.data!);
   }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<BillingOffer> getBillingPlans(HubConfig config) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>('${config.url}/v1/billing/plans', options: _auth(config));
+    final data = r.data!;
+    return (
+      mpesa: data['mpesa'] as bool,
+      plans: [
+        for (final p in (data['plans'] as List).cast<Map<String, dynamic>>())
+          (
+            code: p['code'] as String,
+            name: p['name'] as String,
+            period: p['period'] as String,
+            price: (p['price'] as num).toInt(),
+            maxDevices: (p['max_devices'] as num).toInt(),
+          ),
+      ],
+    );
+  });
+
+  @override
+  Future<SubscriptionPayment> startSubscriptionPayment(
+    HubConfig config, {
+    required String plan,
+    required String phone,
+  }) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '${config.url}/v1/billing/stk',
+      data: {'plan': plan, 'phone': phone},
+      options: _auth(config),
+    );
+    return SubscriptionPayment.fromJson(r.data!);
+  });
+
+  @override
+  Future<SubscriptionPayment> getSubscriptionPayment(HubConfig config, int requestId) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>('${config.url}/v1/billing/stk/$requestId', options: _auth(config));
+    return SubscriptionPayment.fromJson(r.data!);
+  });
 
   @override
   Future<String> getLicence(HubConfig config) => _call(() async {

@@ -51,6 +51,12 @@ admin dashboard before launch.
    with extend/suspend/resume, audit. **4b next**: payments, logs, plans/prices/trial settings): overview, shops, subscriptions, payments, devices,
    logs; actions (extend, free month, suspend); plans/prices/trial settings; TOTP; audit log.
 5. **M-Pesa subscription payments** (website billing page + desktop app), reminders.
+   - **5a built**: Hub `GET /v1/billing/plans`, `POST /v1/billing/stk`, `GET /v1/billing/stk/{id}`
+     and the callback `/v1/billing/callback/<HUB_BILLING_CALLBACK_SECRET>`. Money goes to Duka POS's
+     own paybill or till (`HUB_BILLING_MPESA_*`, sandbox first), and paying in full extends the
+     subscription once. The desktop app's Subscription screen pays with it.
+   - **5b next**: a website billing page (owner signs in with an email code).
+   - **5c next**: reminder emails before the due date.
 6. **Play Billing** on Android; Hub verifies purchases with the Google Play Developer API.
 7. **Public website**: landing, pricing, downloads, privacy, terms.
 

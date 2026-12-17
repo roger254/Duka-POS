@@ -155,6 +155,41 @@ class FakeHubClient implements HubClient {
   @override
   Future<String> getDeviceLicence(DeviceLink link) => getLicence(const HubConfig(url: '', apiKey: ''));
 
+  /// Subscription payments: what `/v1/billing/plans` offers, and the prompts sent.
+  BillingOffer billingOffer = (
+    mpesa: true,
+    plans: [(code: 'monthly', name: 'Monthly', period: 'month', price: 1500, maxDevices: 3)],
+  );
+  final List<({String plan, String phone})> subscriptionPrompts = [];
+
+  /// The answers to the status checks, in order; the last one repeats.
+  List<SubscriptionPayment> subscriptionAnswers = [
+    const SubscriptionPayment(requestId: 5, amount: 1500, status: 'paid', receipt: 'TST123', extended: true),
+  ];
+
+  @override
+  Future<BillingOffer> getBillingPlans(HubConfig config) async {
+    if (error != null) throw error!;
+    return billingOffer;
+  }
+
+  @override
+  Future<SubscriptionPayment> startSubscriptionPayment(
+    HubConfig config, {
+    required String plan,
+    required String phone,
+  }) async {
+    if (error != null) throw error!;
+    subscriptionPrompts.add((plan: plan, phone: phone));
+    return const SubscriptionPayment(requestId: 5, amount: 1500, status: 'pending');
+  }
+
+  @override
+  Future<SubscriptionPayment> getSubscriptionPayment(HubConfig config, int requestId) async {
+    if (error != null) throw error!;
+    return subscriptionAnswers.length > 1 ? subscriptionAnswers.removeAt(0) : subscriptionAnswers.first;
+  }
+
   @override
   Future<HubShopInfo> checkConnection(HubConfig config) async {
     if (error != null) throw error!;

@@ -10,6 +10,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   own** paybill or till (`HUB_BILLING_MPESA_*`). When Safaricom confirms the full amount, the
   subscription is extended once (also when only the status check settles it). Short payments
   and forged callbacks change nothing. Off until the account is set. Never used by the Play build.
+- **Subscription screen (app)**: Shop settings → Subscription (owner) shows the trial or paid-until
+  date. On the desktop app it also lists the plans and prices and sends an M-Pesa prompt, then
+  waits for the payment and refreshes the licence. The Play build only shows the status: no prices,
+  links or pay button (`DUKA_DIRECT_BILLING=on|off` overrides the per-platform default).
 - **Off-server Hub backups**: `hub/deploy/backup.sh` also sends each nightly copy to Backblaze
   B2 through rclone's encrypted remote, so it's encrypted on the server before it leaves, and keeps
   30 days there. The log warns while that isn't set up. Setup and restore steps are in
