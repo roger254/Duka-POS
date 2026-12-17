@@ -217,7 +217,7 @@ def test_suspend_and_resume(hub):
     r = hub["client"].post(f"/admin/shops/{shop}/resume", headers=headers)
     assert ">trial<" in r.text
     assert hub["client"].post("/admin/shops/999/suspend", headers=headers).status_code == 404
-    assert hub["client"].post(f"/admin/shops/{shop}/delete", headers=headers).status_code == 404
+    assert hub["client"].post(f"/admin/shops/{shop}/explode", headers=headers).status_code == 404
 
 
 # ------------------------------------------------------------------ upgrade + CLI

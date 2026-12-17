@@ -15,11 +15,12 @@ from datetime import UTC, timedelta
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from markupsafe import escape
 
-from app import admin_auth, billing, logbuffer
+from app import admin_auth, billing, logbuffer, shop_admin
 from app.config import Settings
 from app.db import connect
 from app.keys import Vault, same
@@ -97,6 +98,7 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
         return admin
 
     Admin = Annotated[dict, Depends(current_admin)]
+    CsrfForm = Annotated[str, Form()]
 
     def check_csrf(request: Request, admin: dict, form_value: str | None) -> None:
         sent = request.headers.get("X-CSRF-Token") or form_value or ""
@@ -236,6 +238,51 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
             conn, admin["admin_id"], "extend", shop_id=shop_id, detail=f"{days} days {note}".strip()
         )
         return _subscription_card(request, conn, admin, shop_id)
+
+    def go(request: Request, url: str) -> Response:
+        if request.headers.get("HX-Request"):
+            return Response(status_code=204, headers={"HX-Redirect": url})
+        return RedirectResponse(url, 303)
+
+    @router.post("/shops/{shop_id}/close")
+    def close(request: Request, conn: Db, admin: Admin, shop_id: int, csrf: CsrfForm = ""):
+        check_csrf(request, admin, csrf)
+        _shop_or_404(conn, shop_id)
+        revoked = shop_admin.close_shop(conn, shop_id)
+        admin_auth.audit(
+            conn, admin["admin_id"], "close_shop", shop_id=shop_id, detail=f"{revoked} devices"
+        )
+        return go(request, f"/admin/shops/{shop_id}")
+
+    @router.post("/shops/{shop_id}/reopen")
+    def reopen(request: Request, conn: Db, admin: Admin, shop_id: int, csrf: CsrfForm = ""):
+        check_csrf(request, admin, csrf)
+        _shop_or_404(conn, shop_id)
+        shop_admin.reopen_shop(conn, shop_id)
+        admin_auth.audit(conn, admin["admin_id"], "reopen_shop", shop_id=shop_id)
+        return go(request, f"/admin/shops/{shop_id}")
+
+    @router.post("/shops/{shop_id}/delete")
+    def delete(
+        request: Request,
+        conn: Db,
+        admin: Admin,
+        shop_id: int,
+        confirm: Annotated[str, Form(max_length=80)] = "",
+        csrf: CsrfForm = "",
+    ):
+        check_csrf(request, admin, csrf)
+        _shop_or_404(conn, shop_id)
+        try:
+            name = shop_admin.delete_shop(conn, shop_id, confirm)
+        except shop_admin.ShopAdminError as e:
+            # Shown under the form (htmx only swaps in 2xx answers).
+            return HTMLResponse(str(escape(str(e))))
+        # The audit row keeps the number and name: the shop itself is gone.
+        admin_auth.audit(
+            conn, admin["admin_id"], "delete_shop", shop_id=shop_id, detail=f"#{shop_id} {name}"
+        )
+        return go(request, "/admin/shops")
 
     @router.post("/shops/{shop_id}/{action}", response_class=HTMLResponse)
     def suspend_or_resume(
@@ -417,6 +464,7 @@ def _shop_rows(conn: sqlite3.Connection, now) -> list[dict]:
             {
                 "id": r["id"],
                 "name": r["name"],
+                "active": bool(r["active"]),
                 "created_at": r["created_at"],
                 "devices": r["devices"],
                 "last_seen": r["last_seen"],
@@ -456,4 +504,5 @@ def _shop_detail(conn: sqlite3.Connection, shop_id: int) -> dict:
         "audit": audit,
         "synced_count": synced[0],
         "synced_last": synced[1],
+        "money_records": shop_admin.money_records(conn, shop_id),
     }

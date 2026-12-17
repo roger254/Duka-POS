@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Close, reopen or delete a shop (dashboard)**:
+  - *Close* stops the shop's API key and unlinks its devices. Its records stay, and it can be reopened.
+  - *Delete* removes a test or duplicate shop and everything it synced, after you type its name.
+    It's refused for shops with payment records, which are kept for the accounts.
+  - Closed shops are marked in the Shops list. Every action goes in the audit log.
 - **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
   every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
   still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
@@ -232,6 +237,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - Phase 2a: checkout and cash sales
 
 ### Added
+- **Close, reopen or delete a shop (dashboard)**:
+  - *Close* stops the shop's API key and unlinks its devices. Its records stay, and it can be reopened.
+  - *Delete* removes a test or duplicate shop and everything it synced, after you type its name.
+    It's refused for shops with payment records, which are kept for the accounts.
+  - Closed shops are marked in the Shops list. Every action goes in the audit log.
 - **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
   every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
   still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
@@ -290,6 +300,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [0.2.0] - 2026-12-14 - Phase 1 (tester build `test-v0.2.0-b1`)
 
 ### Added
+- **Close, reopen or delete a shop (dashboard)**:
+  - *Close* stops the shop's API key and unlinks its devices. Its records stay, and it can be reopened.
+  - *Delete* removes a test or duplicate shop and everything it synced, after you type its name.
+    It's refused for shops with payment records, which are kept for the accounts.
+  - Closed shops are marked in the Shops list. Every action goes in the audit log.
 - **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
   every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
   still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
@@ -333,6 +348,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [0.1.0-alpha] - Phase 0
 
 ### Added
+- **Close, reopen or delete a shop (dashboard)**:
+  - *Close* stops the shop's API key and unlinks its devices. Its records stay, and it can be reopened.
+  - *Delete* removes a test or duplicate shop and everything it synced, after you type its name.
+    It's refused for shops with payment records, which are kept for the accounts.
+  - Closed shops are marked in the Shops list. Every action goes in the audit log.
 - **Live dashboard (Hub)**: the Logs page refreshes itself every 10 seconds and the Shops list
   every 30 seconds. Automatic refreshes don't keep a session alive, so the 30-minute idle logout
   still applies. Logs now also show failed requests (HTTP 400 and up) and sign-up events: code
