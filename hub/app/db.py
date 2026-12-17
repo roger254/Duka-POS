@@ -413,6 +413,20 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (shop_id, entity, uuid)
     );
     """,
+    # v15: sales a till made offline (they reached the Hub long after they were made). The
+    # owner checks and accepts them (consolidation). They count in reports either way.
+    """
+    CREATE TABLE offline_sales (
+        shop_id INTEGER NOT NULL REFERENCES shops(id),
+        sale_uuid TEXT NOT NULL,
+        device_id INTEGER,
+        made_at TEXT NOT NULL,
+        synced_at TEXT NOT NULL,
+        accepted_at TEXT,
+        PRIMARY KEY (shop_id, sale_uuid)
+    );
+    CREATE INDEX offline_sales_pending ON offline_sales (shop_id, accepted_at);
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

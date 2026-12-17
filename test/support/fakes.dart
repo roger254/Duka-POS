@@ -190,6 +190,23 @@ class FakeHubClient implements HubClient {
     return subscriptionAnswers.length > 1 ? subscriptionAnswers.removeAt(0) : subscriptionAnswers.first;
   }
 
+  /// Offline sales waiting for the owner. Accepting removes them.
+  List<OfflineSale> offlineSales = [];
+  final List<List<String>?> acceptedOffline = [];
+
+  @override
+  Future<OfflineSales> getOfflineSales(HubConfig config) async {
+    if (error != null) throw error!;
+    return (count: offlineSales.length, sales: List.of(offlineSales));
+  }
+
+  @override
+  Future<int> acceptOfflineSales(HubConfig config, {List<String>? saleUuids}) async {
+    acceptedOffline.add(saleUuids);
+    offlineSales.removeWhere((s) => saleUuids == null || saleUuids.contains(s.saleUuid));
+    return offlineSales.length;
+  }
+
   @override
   Future<HubShopInfo> checkConnection(HubConfig config) async {
     if (error != null) throw error!;

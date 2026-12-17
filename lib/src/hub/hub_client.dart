@@ -47,6 +47,21 @@ typedef ShiftRequest = ({
   DateTime? expiresAt,
 });
 
+/// A sale a till made offline that reached the Hub later, for the owner to check.
+typedef OfflineSale = ({
+  String saleUuid,
+  String? receiptNumber,
+  String? status,
+  int? totalCents,
+  String? cashier,
+  String? device,
+  DateTime madeAt,
+  DateTime syncedAt,
+});
+
+/// `GET /v1/offline-sales`: how many are waiting, and the oldest of them.
+typedef OfflineSales = ({int count, List<OfflineSale> sales});
+
 /// A page of `GET /v1/sync/pull`: [next] is the cursor for the following call.
 typedef SyncPullResult = ({List<PulledRecord> records, int next, bool more});
 
@@ -194,6 +209,13 @@ abstract interface class HubClient {
   Future<SubscriptionPayment> startSubscriptionPayment(HubConfig config, {required String plan, required String phone});
 
   Future<SubscriptionPayment> getSubscriptionPayment(HubConfig config, int requestId);
+
+  /// Sales tills made offline that the owner hasn't checked yet (owner device, API key).
+  Future<OfflineSales> getOfflineSales(HubConfig config);
+
+  /// Accepts the given sales, or all waiting ones when [saleUuids] is null.
+  /// Returns how many are still waiting.
+  Future<int> acceptOfflineSales(HubConfig config, {List<String>? saleUuids});
 }
 
 /// A subscription plan with its price in whole shillings.
@@ -436,6 +458,38 @@ class DioHubClient implements HubClient {
     );
     return _shift(r.data!);
   }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<OfflineSales> getOfflineSales(HubConfig config) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>('${config.url}/v1/offline-sales', options: _auth(config));
+    final data = r.data!;
+    return (
+      count: (data['count'] as num).toInt(),
+      sales: [
+        for (final s in (data['sales'] as List).cast<Map<String, dynamic>>())
+          (
+            saleUuid: s['sale_uuid'] as String,
+            receiptNumber: s['receipt_number'] as String?,
+            status: s['status'] as String?,
+            totalCents: (s['total_cents'] as num?)?.toInt(),
+            cashier: s['cashier'] as String?,
+            device: s['device'] as String?,
+            madeAt: DateTime.parse(s['made_at'] as String),
+            syncedAt: DateTime.parse(s['synced_at'] as String),
+          ),
+      ],
+    );
+  });
+
+  @override
+  Future<int> acceptOfflineSales(HubConfig config, {List<String>? saleUuids}) => _call(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      '${config.url}/v1/offline-sales/accept',
+      data: saleUuids == null ? {'all': true} : {'sale_uuids': saleUuids},
+      options: _auth(config),
+    );
+    return (r.data!['count'] as num).toInt();
+  });
 
   @override
   Future<BillingOffer> getBillingPlans(HubConfig config) => _call(() async {

@@ -29,6 +29,18 @@ App checks can be patched out of an APK, so **the Hub is the real gate**:
 A patched app could still sell offline. It could not sync, take M-Pesa, add devices or get
 updates for its data, which makes it useless for a real shop.
 
+## Status (2026-12-17)
+
+- **A built** (#81): Hub limits, dashboard "Set plan and date", migration v14.
+- **B built** (#82): sign-up required in setup, Windows join-only, locked till without a licence,
+  trial product limit in the app.
+- **C built**: offline sales list (migration v15), `GET /v1/offline-sales`,
+  `POST /v1/offline-sales/accept`, the owner's "Offline sales to check" screen and home notice.
+- Still to do:
+  - The same offline-sales list on the owner's web page.
+  - Show the Hub's sync refusals (`rejected`) in the app's sync card.
+  - Existing test shops: owners connect them with "Connect with email" on the Sell screen.
+
 ## Phases
 
 ### A. Hub enforcement and dashboard
