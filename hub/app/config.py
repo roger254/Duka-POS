@@ -47,6 +47,9 @@ class Settings:
     billing_mpesa_passkey: str = ""
     # Long random string in the callback URL, so only Safaricom (who got the URL) can call it.
     billing_callback_secret: str = ""
+    # Subscription reminder emails: minutes between checks. 0 turns them off (the default
+    # for tests). Production defaults to 60. Needs an email backend.
+    reminder_interval_minutes: int = 0
 
 
 def _real(value: str) -> str:
@@ -86,4 +89,5 @@ def load_settings() -> Settings:
         ),
         billing_mpesa_passkey=_real(os.environ.get("HUB_BILLING_MPESA_PASSKEY", "")),
         billing_callback_secret=_real(os.environ.get("HUB_BILLING_CALLBACK_SECRET", "")),
+        reminder_interval_minutes=int(os.environ.get("HUB_REMINDER_INTERVAL_MINUTES", "") or 60),
     )

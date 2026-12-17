@@ -57,7 +57,8 @@ admin dashboard before launch.
      subscription once. The desktop app's Subscription screen pays with it.
    - **5b built**: the billing website `/pay`. The owner signs in with a code sent to the shop's
      owner email, then pays by M-Pesa. It needs an email backend (`HUB_EMAIL_BACKEND`) and the billing account.
-   - **5c next**: reminder emails before the due date.
+   - **5c built**: reminder emails (7 days and 1 day before the end, when the grace period starts,
+     and when the shop goes read-only), once per period, checked hourly by the Hub.
 6. **Play Billing** on Android; Hub verifies purchases with the Google Play Developer API.
 7. **Public website**: landing, pricing, downloads, privacy, terms.
 
