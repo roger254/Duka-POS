@@ -9,14 +9,32 @@ Pick the backend with HUB_EMAIL_BACKEND:
 """
 
 import logging
+import re
 import smtplib
 import ssl
 from email.message import EmailMessage
+from email.utils import formataddr, parseaddr
 from typing import Protocol
 
 from app.config import Settings
 
 log = logging.getLogger("duka_hub")
+
+
+_ADDRESS = re.compile(r"[^\s<>\"]+@[^\s<>\"]+")
+
+
+def parse_sender(raw: str) -> tuple[str, str]:
+    """HUB_SMTP_FROM -> (header, address). Accepts 'a@x.co', 'Name <a@x.co>' and the easy
+    mistake 'Name a@x.co' (no angle brackets), which providers reject as an invalid From."""
+    name, address = parseaddr(raw)
+    if not _ADDRESS.fullmatch(address or ""):
+        found = _ADDRESS.findall(raw)
+        if not found:
+            raise ValueError("HUB_SMTP_FROM has no email address")
+        address = found[-1]
+        name = raw.replace(address, "").strip(" <>\"'")
+    return (formataddr((name, address)) if name else address), address
 
 
 class Mailer(Protocol):
@@ -39,8 +57,9 @@ class SmtpMailer:
         )
 
     def send(self, to: str, subject: str, body: str) -> None:
+        header, address = parse_sender(self.sender)
         msg = EmailMessage()
-        msg["From"] = self.sender
+        msg["From"] = header
         msg["To"] = to
         msg["Subject"] = subject
         msg.set_content(body)
@@ -56,7 +75,7 @@ class SmtpMailer:
                 server.starttls(context=context)
             if self.user:
                 server.login(self.user, self.password)
-            server.send_message(msg)
+            server.send_message(msg, from_addr=address)
 
 
 def mailer_from_settings(settings: Settings) -> Mailer | None:

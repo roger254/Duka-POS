@@ -2,7 +2,8 @@
 {% for s in shops %}
 <tr class="hover:bg-slate-50">
   <td class="px-4 py-3"><a href="/admin/shops/{{ s.id }}" class="font-medium hover:text-emerald-700">{{ s.name }}</a>
-    <span class="ml-1 text-xs text-slate-400">#{{ s.id }}</span></td>
+    <span class="ml-1 text-xs text-slate-400">#{{ s.id }}</span>
+    {% if not s.active %}<span class="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-xs font-semibold uppercase text-rose-700">closed</span>{% endif %}</td>
   <td class="px-4 py-3">{{ badge(s.status) }}</td>
   <td class="px-4 py-3 capitalize">{{ s.plan or "-" }}</td>
   <td class="px-4 py-3">{{ s.paid_until | day }}</td>

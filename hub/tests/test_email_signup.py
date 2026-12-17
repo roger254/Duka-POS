@@ -8,7 +8,7 @@ from app import billing, signup
 from app.config import Settings
 from app.db import MIGRATIONS, _split, connect, migrate
 from app.keys import Vault, new_encryption_key
-from app.mailer import LogMailer, SmtpMailer, mailer_from_settings
+from app.mailer import LogMailer, SmtpMailer, mailer_from_settings, parse_sender
 from app.main import create_app
 from app.payments import create_shop
 
@@ -157,6 +157,24 @@ def test_failed_email_does_not_use_up_the_limit(tmp_path):
     conn = connect(db_path)
     assert conn.execute("SELECT COUNT(*) FROM signup_codes").fetchone()[0] == 0
     conn.close()
+
+
+@pytest.mark.parametrize(
+    "raw, header, address",
+    [
+        ("a@x.co", "a@x.co", "a@x.co"),
+        ("Duka POS <a@x.co>", "Duka POS <a@x.co>", "a@x.co"),
+        ("Duka POS a@x.co", "Duka POS <a@x.co>", "a@x.co"),
+        ('"Duka POS" <a@x.co>', "Duka POS <a@x.co>", "a@x.co"),
+    ],
+)
+def test_sender_forms(raw, header, address):
+    assert parse_sender(raw) == (header, address)
+
+
+def test_sender_without_address_is_refused():
+    with pytest.raises(ValueError):
+        parse_sender("Duka POS")
 
 
 def test_mailer_choice():
