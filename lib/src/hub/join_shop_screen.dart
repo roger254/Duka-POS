@@ -8,6 +8,7 @@ import '../inventory/camera_scan.dart';
 import '../sync/sync_engine.dart';
 import '../ui/common.dart';
 import '../ui/labels.dart';
+import 'auto_signup.dart';
 import 'device_link.dart';
 import 'hub_client.dart';
 import 'hub_config.dart';
@@ -22,7 +23,10 @@ class JoinShopScreen extends ConsumerStatefulWidget {
 }
 
 class _JoinShopScreenState extends ConsumerState<JoinShopScreen> {
-  final _hubUrl = TextEditingController();
+  /// The Hub this app talks to. Set at build time (--dart-define=DUKA_HUB_URL) so the
+  /// owner never types an address: a shop's till only ever joins the one Hub the app
+  /// was built for. A QR scan can still override it for that join.
+  String _hubUrl = kDefaultHubUrl;
   final _code = TextEditingController();
   late final TextEditingController _deviceName;
   bool _busy = false;
@@ -36,7 +40,7 @@ class _JoinShopScreenState extends ConsumerState<JoinShopScreen> {
 
   @override
   void dispose() {
-    for (final c in [_hubUrl, _code, _deviceName]) {
+    for (final c in [_code, _deviceName]) {
       c.dispose();
     }
     super.dispose();
@@ -51,7 +55,7 @@ class _JoinShopScreenState extends ConsumerState<JoinShopScreen> {
       return;
     }
     setState(() {
-      _hubUrl.text = invite.hubUrl;
+      _hubUrl = invite.hubUrl;
       _code.text = invite.code;
     });
   }
@@ -61,7 +65,7 @@ class _JoinShopScreenState extends ConsumerState<JoinShopScreen> {
     setState(() => _busy = true);
     final navigator = Navigator.of(context);
     final ok = await runGuarded(context, () async {
-      final url = HubConfig.parseUrl(_hubUrl.text);
+      final url = HubConfig.parseUrl(_hubUrl);
       final code = _code.text.trim();
       if (!RegExp(r'^\d{6}$').hasMatch(code)) throw UserInputException(l10n.joinCodeInvalid);
       final name = _deviceName.text.trim();
@@ -100,14 +104,6 @@ class _JoinShopScreenState extends ConsumerState<JoinShopScreen> {
                   ),
                   const SizedBox(height: 20),
                 ],
-                TextField(
-                  key: const Key('join-hub-url'),
-                  controller: _hubUrl,
-                  keyboardType: TextInputType.url,
-                  autocorrect: false,
-                  decoration: InputDecoration(labelText: l10n.hubUrlLabel, hintText: 'https://hub.example.co.ke'),
-                ),
-                const SizedBox(height: 12),
                 TextField(
                   key: const Key('join-code'),
                   controller: _code,
