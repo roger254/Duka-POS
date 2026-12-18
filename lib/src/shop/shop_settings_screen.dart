@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/session.dart';
 import '../dev/demo_data_button.dart';
 import '../dev/reset_data_button.dart';
+import '../diagnostics/diagnostics_screen.dart';
 import '../hub/auto_signup.dart';
 import '../hub/devices_card.dart';
 import '../hub/email_signup_screen.dart';
@@ -363,6 +364,14 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SubscriptionScreen())),
                     icon: const Icon(Icons.workspace_premium_outlined),
                     label: Text(l10n.subTitle),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    key: const Key('settings-diagnostics'),
+                    onPressed: () =>
+                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DiagnosticsScreen())),
+                    icon: const Icon(Icons.monitor_heart_outlined),
+                    label: Text(l10n.diagnosticsTitle),
                   ),
                 ],
                 // Test builds only: made-up products and sales to try the reports with.

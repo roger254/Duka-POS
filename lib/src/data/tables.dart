@@ -335,3 +335,27 @@ class SyncOutbox extends Table {
   IntColumn get rowId => integer()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
+
+// ------------------------------------------------------------ app log (schema v13)
+
+/// Failures the app handled quietly and did not show to anyone: a background sync
+/// that failed, an automatic backup that never ran, a push registration that was
+/// refused. Nothing here is synced to the Hub and nothing is ever deleted by the
+/// app itself, so the Diagnostics screen can show what really happened.
+@DataClassName('AppLogRow')
+class AppLog extends Table {
+  @override
+  String get tableName => 'app_log';
+
+  IntColumn get id => integer().autoIncrement()();
+
+  /// Where it happened: 'sync', 'backup', 'push', 'hub', 'image', 'ui'.
+  TextColumn get source => text().withLength(min: 1, max: 30)();
+
+  /// One line, plain words, safe to show and to share.
+  TextColumn get message => text().withLength(min: 1, max: 400)();
+
+  /// Stack trace or raw error text. Null when the message says it all.
+  TextColumn get detail => text().nullable()();
+  DateTimeColumn get at => dateTime().withDefault(currentDateAndTime)();
+}
