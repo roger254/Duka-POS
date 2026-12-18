@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app_info.dart';
 import '../core/errors.dart';
 import 'device_link.dart';
 import 'hub_config.dart';
@@ -116,7 +117,17 @@ class StkStatus {
 }
 
 /// Talks to the Duka POS Hub REST API. Swapped for a fake in tests.
+/// What the Hub wants this device to do about updates (GET /v1/device/me).
+///
+/// [update] is what the app applies: 'none' (do nothing), 'prompt' (offer it) or
+/// 'force' (the app cannot be used until it updates). The Hub decides, not the app.
+typedef AppUpdate = ({String update, String minVersion, String notes, String downloadUrl});
+
 abstract interface class HubClient {
+  /// What the Hub wants this device to do about updates, read from /v1/device/me.
+  /// Throws when the Hub cannot be reached, so the caller keeps the last answer.
+  Future<AppUpdate> appUpdate(DeviceLink link);
+
   Future<HubShopInfo> checkConnection(HubConfig config);
   Future<StkStatus> startStkPush(
     HubConfig config, {
@@ -272,7 +283,19 @@ class DioHubClient implements HubClient {
               receiveTimeout: const Duration(seconds: 30),
               sendTimeout: const Duration(seconds: 15),
             ),
-          );
+          ) {
+    // Every call carries the app version, so the Hub can show which version each device
+    // runs and tell an old one to update. An interceptor (not each call site): the
+    // header has to be on the device calls in particular, and they are many.
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          options.headers['X-App-Version'] = kAppVersion;
+          handler.next(options);
+        },
+      ),
+    );
+  }
 
   final Dio _dio;
 
@@ -612,6 +635,25 @@ class DioHubClient implements HubClient {
     await _dio.delete<void>(
       '${link.hubUrl}/v1/device/me/push-token',
       options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+  }, unauthorized: deviceRevokedMessage);
+
+  @override
+  Future<AppUpdate> appUpdate(DeviceLink link) => _call(() async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      '${link.hubUrl}/v1/device/me',
+      options: Options(headers: {'X-Device-Token': link.deviceToken}),
+    );
+    // The Hub always sends `app`; an older Hub that doesn't means "nothing to do".
+    final app = r.data!['app'];
+    if (app is! Map<String, dynamic>) {
+      return (update: 'none', minVersion: '', notes: '', downloadUrl: '');
+    }
+    return (
+      update: (app['update'] as String?) ?? 'none',
+      minVersion: (app['min_version'] as String?) ?? '',
+      notes: (app['notes'] as String?) ?? '',
+      downloadUrl: (app['download_url'] as String?) ?? '',
     );
   }, unauthorized: deviceRevokedMessage);
 
