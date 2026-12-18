@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased] - New look: light/dark and sidebar
 
+### Changed
+- CI now skips a stack the change cannot affect: a `hub/`-only change does not start the Flutter
+  job and a `lib/`/`test/`-only change does not start the Hub job. A `docs/`-only change starts
+  neither. `workflow_call` (release, test-build, deploy-hub) still runs both, and a push with no
+  usable base diff also runs both, so a release is never narrowed by mistake.
+
 ### Added
 - **Diagnostics**: failures the app used to hide (a background sync that failed, an automatic
   backup that never ran, a refused push registration, an uncaught error) are now written to a local
