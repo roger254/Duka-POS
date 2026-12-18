@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Added
+- **Diagnostics**: failures the app used to hide (a background sync that failed, an automatic
+  backup that never ran, a refused push registration, an uncaught error) are now written to a local
+  `app_log` table (schema v13) and shown on a Diagnostics screen the owner opens from Shop settings.
+  The list can be cleared and shared as text. It never leaves the device on its own and is never
+  synced to the Hub.
 - Owner website: each shop shows how many offline sales wait to be checked, with a page to accept them one by one or all at once.
 - Sync card: says how many new products or sales the Hub refused (trial product limit, or made after the subscription ended); they are sent again each sync until the Hub takes them.
 - **Consolidating offline sales** (docs/Hub_Required_Plan.md, phase C):

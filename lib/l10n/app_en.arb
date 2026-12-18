@@ -15,6 +15,7 @@
   "commonRemove": "Remove",
   "commonAdd": "Add",
   "commonClear": "Clear",
+  "commonShare": "Share",
   "commonActive": "Active",
   "commonDeactivated": "Deactivated",
   "errorNotAllowed": "You are not allowed to: {action}.",
@@ -718,5 +719,13 @@
   "reportLowStock": "Running low",
   "reportStockLeft": "{qty} left",
   "@reportStockLeft": { "placeholders": { "qty": { "type": "String" } } },
-  "reportFootnote": "A sale counts on the day it was started. Only paid sales are added up; cancelled sales and sales still awaiting M-Pesa are shown separately."
+  "reportFootnote": "A sale counts on the day it was started. Only paid sales are added up; cancelled sales and sales still awaiting M-Pesa are shown separately.",
+
+  "diagnosticsTitle": "Diagnostics",
+  "@diagnosticsTitle": { "description": "Screen listing failures the app handled quietly (sync, backup, push)." },
+  "diagnosticsEmpty": "No problems recorded on this device.",
+  "diagnosticsCount": "{count, plural, =1{1 problem recorded} other{{count} problems recorded}}",
+  "@diagnosticsCount": { "placeholders": { "count": { "type": "int" } } },
+  "diagnosticsClear": "Clear the list",
+  "diagnosticsDetailTitle": "Details"
 }

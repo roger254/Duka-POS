@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_log_service.dart';
 import '../data/database.dart';
 import '../data/database_provider.dart';
 import '../hub/device_link.dart';
@@ -477,11 +478,14 @@ final autoSyncProvider = Provider<void>((ref) {
   final link = ref.watch(deviceLinkProvider).value;
   if (link == null) return;
   final engine = ref.watch(syncEngineProvider);
+  final log = ref.read(appLogProvider);
   Future<void> tick() async {
     try {
       if (await engine.isEnabled()) await engine.syncNow(link);
-    } catch (_) {
+    } catch (e, s) {
       // Offline or refused: shown on the Sync card; the next tick tries again.
+      // Also kept in the app log, so a till that silently never syncs leaves a trail.
+      logQuietly(log, 'sync', e, s);
     }
   }
 

@@ -10,6 +10,7 @@
   "commonRemove": "Ondoa",
   "commonAdd": "Ongeza",
   "commonClear": "Futa",
+  "commonShare": "Shiriki",
   "commonActive": "Inatumika",
   "commonDeactivated": "Imezimwa",
   "errorNotAllowed": "Huruhusiwi: {action}.",
@@ -597,5 +598,11 @@
   "reportVsBefore": "ukilinganisha na kipindi kilichopita",
   "reportLowStock": "Zinakaribia kuisha",
   "reportStockLeft": "{qty} zimebaki",
-  "reportFootnote": "Mauzo huhesabiwa siku yalipoanzishwa. Mauzo yaliyolipwa pekee ndiyo yanajumlishwa; mauzo yaliyofutwa na yanayosubiri M-Pesa yanaonyeshwa kando."
+  "reportFootnote": "Mauzo huhesabiwa siku yalipoanzishwa. Mauzo yaliyolipwa pekee ndiyo yanajumlishwa; mauzo yaliyofutwa na yanayosubiri M-Pesa yanaonyeshwa kando.",
+
+  "diagnosticsTitle": "Uchunguzi",
+  "diagnosticsEmpty": "Hakuna tatizo lililorekodiwa kwenye kifaa hiki.",
+  "diagnosticsCount": "{count, plural, =1{tatizo 1 limerekodiwa} other{matatizo {count} yamerekodiwa}}",
+  "diagnosticsClear": "Futa orodha",
+  "diagnosticsDetailTitle": "Maelezo"
 }

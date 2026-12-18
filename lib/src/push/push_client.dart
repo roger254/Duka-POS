@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/permission.dart';
 import '../auth/session.dart';
+import '../core/app_log_service.dart';
 import '../hub/device_link.dart';
 import '../hub/hub_client.dart';
 
@@ -100,15 +101,21 @@ final pushRegistrationProvider = Provider<void>((ref) {
     }
   }
 
+  final log = ref.read(appLogProvider);
   unawaited(() async {
     try {
       final token = await push.start();
       if (token == null || disposed) return;
       await register(token);
       if (disposed) return;
-      refreshes = push.tokenRefreshes.listen((t) => register(t).catchError((Object _) {}));
-    } catch (_) {
+      refreshes = push.tokenRefreshes.listen(
+        (t) => register(t).catchError((Object e, StackTrace s) {
+          logQuietly(log, 'push', e, s);
+        }),
+      );
+    } catch (e, s) {
       // Offline or the Hub refused: tried again at the next login.
+      logQuietly(log, 'push', e, s);
     }
   }());
 });

@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../auth/session.dart';
+import '../core/app_log_service.dart';
 import '../core/errors.dart';
 import '../data/database_provider.dart';
 import '../ui/common.dart';
@@ -39,8 +40,10 @@ Future<void> runDailyBackup(WidgetRef ref) async {
     final service = await ref.read(backupServiceProvider.future);
     await service.dailyBackupIfDue();
     ref.invalidate(backupListProvider);
-  } catch (e) {
+  } catch (e, s) {
     debugPrint('Automatic backup failed: $e');
+    // A backup that never runs is only noticed when it is needed. Keep the reason.
+    logQuietly(ref.read(appLogProvider), 'backup', e, s);
   }
 }
 
@@ -68,7 +71,9 @@ Future<bool> confirmRestore(BuildContext context, BackupCheck check, {required S
           l10n.backupRestoreShop(check.shopName),
           l10n.backupRestoreSales(check.saleCount),
           if (check.lastSaleAt case final t?)
-            l10n.backupRestoreLastSale('${material.formatMediumDate(t)} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(t))}'),
+            l10n.backupRestoreLastSale(
+              '${material.formatMediumDate(t)} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(t))}',
+            ),
           '',
           warning,
         ].join('\n'),
@@ -117,23 +122,26 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   }
 
   Future<void> _backupNow() => _run(() async {
-        final session = ref.read(sessionProvider)!;
-        final info = await (await ref.read(backupServiceProvider.future)).backupNow(session);
-        ref.invalidate(backupListProvider);
-        if (mounted) showMessage(context, context.l10n.backupDone(info.name));
-      });
+    final session = ref.read(sessionProvider)!;
+    final info = await (await ref.read(backupServiceProvider.future)).backupNow(session);
+    ref.invalidate(backupListProvider);
+    if (mounted) showMessage(context, context.l10n.backupDone(info.name));
+  });
 
   Future<void> _saveCopy(BackupInfo b) => _run(() async {
-        final title = context.l10n.backupSaveCopy;
-        final saved = await FilePicker.saveFile(fileName: b.name, bytes: await b.file.readAsBytes(), dialogTitle: title);
-        if (saved != null && mounted) showMessage(context, context.l10n.backupSaved);
-      });
+    final title = context.l10n.backupSaveCopy;
+    final saved = await FilePicker.saveFile(fileName: b.name, bytes: await b.file.readAsBytes(), dialogTitle: title);
+    if (saved != null && mounted) showMessage(context, context.l10n.backupSaved);
+  });
 
   Future<void> _share(BackupInfo b) => _run(() async {
-        await SharePlus.instance.share(
-          ShareParams(files: [XFile(b.file.path, mimeType: 'application/octet-stream')], subject: b.name),
-        );
-      });
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(b.file.path, mimeType: 'application/octet-stream')],
+        subject: b.name,
+      ),
+    );
+  });
 
   Future<void> _restoreFromFile() async {
     final picked = await FilePicker.pickFile(dialogTitle: context.l10n.backupRestoreFile);
@@ -162,7 +170,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final scheme = theme.colorScheme;
     final list = ref.watch(backupListProvider);
     final material = MaterialLocalizations.of(context);
-    String when(DateTime t) => '${material.formatMediumDate(t)}, ${material.formatTimeOfDay(TimeOfDay.fromDateTime(t))}';
+    String when(DateTime t) =>
+        '${material.formatMediumDate(t)}, ${material.formatTimeOfDay(TimeOfDay.fromDateTime(t))}';
 
     final latest = list.value?.firstOrNull;
     final fresh = latest != null && DateTime.now().difference(latest.takenAt) < const Duration(days: 1);
