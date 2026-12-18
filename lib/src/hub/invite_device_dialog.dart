@@ -11,23 +11,34 @@ import 'hub_config.dart';
 
 /// Staff -> person -> Link a device: makes a one-time code + QR on the Hub for
 /// [staffName]'s new till or phone, with a countdown until it expires.
-Future<void> showInviteDeviceDialog(BuildContext context, {required String staffName, int? userId}) => showDialog<void>(
+///
+/// With [till] the dialog is the Staff screen's "Link a Windows till" shortcut: the
+/// device type is fixed to a till and the phone/till choice is hidden.
+Future<void> showInviteDeviceDialog(
+  BuildContext context, {
+  required String staffName,
+  int? userId,
+  bool till = false,
+}) => showDialog<void>(
   context: context,
-  builder: (_) => InviteDeviceDialog(staffName: staffName, userId: userId),
+  builder: (_) => InviteDeviceDialog(staffName: staffName, userId: userId, till: till),
 );
 
 class InviteDeviceDialog extends ConsumerStatefulWidget {
-  const InviteDeviceDialog({super.key, required this.staffName, this.userId});
+  const InviteDeviceDialog({super.key, required this.staffName, this.userId, this.till = false});
 
   final String staffName;
   final int? userId;
+
+  /// Fixed to a till: no phone/till choice, the code is for a Windows machine.
+  final bool till;
 
   @override
   ConsumerState<InviteDeviceDialog> createState() => _InviteDeviceDialogState();
 }
 
 class _InviteDeviceDialogState extends ConsumerState<InviteDeviceDialog> {
-  String _type = 'phone';
+  late String _type = widget.till ? 'till' : 'phone';
   HubInvite? _invite;
   bool _busy = false;
   Timer? _tick;
@@ -83,23 +94,25 @@ class _InviteDeviceDialogState extends ConsumerState<InviteDeviceDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SegmentedButton<String>(
-            segments: [
-              ButtonSegment(
-                value: 'phone',
-                icon: const Icon(Icons.phone_android),
-                label: Text(l10n.invitePhone, key: const Key('invite-type-phone')),
-              ),
-              ButtonSegment(
-                value: 'till',
-                icon: const Icon(Icons.point_of_sale),
-                label: Text(l10n.inviteTill, key: const Key('invite-type-till')),
-              ),
-            ],
-            selected: {_type},
-            onSelectionChanged: (s) => setState(() => _type = s.first),
-          ),
-          const SizedBox(height: 20),
+          if (!widget.till) ...[
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(
+                  value: 'phone',
+                  icon: const Icon(Icons.phone_android),
+                  label: Text(l10n.invitePhone, key: const Key('invite-type-phone')),
+                ),
+                ButtonSegment(
+                  value: 'till',
+                  icon: const Icon(Icons.point_of_sale),
+                  label: Text(l10n.inviteTill, key: const Key('invite-type-till')),
+                ),
+              ],
+              selected: {_type},
+              onSelectionChanged: (s) => setState(() => _type = s.first),
+            ),
+            const SizedBox(height: 20),
+          ],
           FilledButton.icon(
             key: const Key('invite-create'),
             onPressed: _busy ? null : () => _create(config),

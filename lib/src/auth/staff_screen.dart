@@ -56,6 +56,16 @@ class StaffScreen extends ConsumerWidget {
                       ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 12),
+                // The Windows till joins the shop with a one-time code from here. It is
+                // the till for everybody (they log in with their own PIN), so the entry
+                // point sits on Staff itself, not inside one person's card.
+                OutlinedButton.icon(
+                  key: const Key('staff-link-till'),
+                  onPressed: () => showInviteDeviceDialog(context, staffName: l10n.inviteTillName, till: true),
+                  icon: const Icon(Icons.desktop_windows_outlined),
+                  label: Text(l10n.staffLinkTill),
+                ),
+                const SizedBox(height: 16),
                 LayoutBuilder(
                   builder: (context, box) {
                     final columns = (box.maxWidth / 340).floor().clamp(1, 3);

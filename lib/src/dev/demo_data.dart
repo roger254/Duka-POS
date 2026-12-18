@@ -46,12 +46,27 @@ class DemoData {
     ('Matches (box)', 'pc', 15, 10, 20, 60),
   ];
 
-  /// Loads [days] days of sales ending at [now] (today only up to the current time).
-  /// Returns how many sales were made. Throws if demo data is already loaded.
+  /// Products and their opening stock only: enough to try the products screens and
+  /// the stock levels, with no sales and no staff. Returns how many products were added.
+  /// Throws if demo data is already loaded.
+  Future<int> loadProducts(Session owner) async {
+    if (!owner.can(Permission.manageUsers)) throw const PermissionDenied(Permission.manageUsers);
+    await _guardNotLoaded();
+
+    final inventory = InventoryService(_db);
+    return _db.transaction(() async {
+      await _addProducts(owner, inventory);
+      return _products.length;
+    });
+  }
+
+  /// Loads [days] days of sales ending at [now] (today only up to the current time):
+  /// the demo products with stock, two demo cashiers, and that history behind them,
+  /// so the reports have something to show. Returns how many sales were made.
+  /// Throws if demo data is already loaded.
   Future<int> load(Session owner, {DateTime? now, int days = 45, int seed = 7}) async {
     if (!owner.can(Permission.manageUsers)) throw const PermissionDenied(Permission.manageUsers);
-    final already = await (_db.select(_db.products)..where((p) => p.name.like('$prefix%'))).get();
-    if (already.isNotEmpty) throw const UserInputException('Demo data is already loaded.');
+    await _guardNotLoaded();
 
     final end = now ?? DateTime.now();
     final rnd = Random(seed);
@@ -61,23 +76,7 @@ class DemoData {
 
     // One transaction: much faster, and a failure leaves nothing half-loaded.
     return _db.transaction(() async {
-      final tax = await inventory.defaultTaxClass();
-      final views = <ProductView>[];
-      for (final (name, unit, price, cost, reorder, stock) in _products) {
-        final id = await inventory.createProduct(
-          owner,
-          ProductInput(
-            name: '$prefix$name',
-            taxClassId: tax.id,
-            unit: unit,
-            sellPrice: Money.shillings(price),
-            costPrice: Money.shillings(cost),
-            reorderLevel: Quantity.units(reorder),
-          ),
-        );
-        await inventory.stockIn(owner, id, Quantity.units(stock), unitCost: Money.shillings(cost), note: 'Demo data');
-        views.add((await inventory.getProduct(id))!);
-      }
+      final views = await _addProducts(owner, inventory);
 
       final sellers = <Session>[owner];
       for (final (name, pin) in cashiers) {
@@ -88,7 +87,10 @@ class DemoData {
 
       // Busy mornings, lunch and evenings; weekends busier; slowly growing trade.
       const hourWeights = [0, 0, 0, 0, 0, 0, 1, 3, 5, 4, 3, 3, 5, 6, 4, 3, 4, 6, 8, 7, 4, 2, 0, 0];
-      final hours = [for (var h = 0; h < 24; h++) for (var i = 0; i < hourWeights[h]; i++) h];
+      final hours = [
+        for (var h = 0; h < 24; h++)
+          for (var i = 0; i < hourWeights[h]; i++) h,
+      ];
       var count = 0;
       for (var d = days - 1; d >= 0; d--) {
         final day = DateTime(end.year, end.month, end.day - d);
@@ -128,5 +130,34 @@ class DemoData {
       }
       return count;
     });
+  }
+
+  /// Throws if the demo products are already there. Both loads add them, so neither
+  /// can run twice (stock and sales are append-only and cannot be taken back).
+  Future<void> _guardNotLoaded() async {
+    final already = await (_db.select(_db.products)..where((p) => p.name.like('$prefix%'))).get();
+    if (already.isNotEmpty) throw const UserInputException('Demo data is already loaded.');
+  }
+
+  /// Adds the demo products and their opening stock. Returns them as [ProductView]s.
+  Future<List<ProductView>> _addProducts(Session owner, InventoryService inventory) async {
+    final tax = await inventory.defaultTaxClass();
+    final views = <ProductView>[];
+    for (final (name, unit, price, cost, reorder, stock) in _products) {
+      final id = await inventory.createProduct(
+        owner,
+        ProductInput(
+          name: '$prefix$name',
+          taxClassId: tax.id,
+          unit: unit,
+          sellPrice: Money.shillings(price),
+          costPrice: Money.shillings(cost),
+          reorderLevel: Quantity.units(reorder),
+        ),
+      );
+      await inventory.stockIn(owner, id, Quantity.units(stock), unitCost: Money.shillings(cost), note: 'Demo data');
+      views.add((await inventory.getProduct(id))!);
+    }
+    return views;
   }
 }
