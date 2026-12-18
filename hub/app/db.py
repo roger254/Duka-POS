@@ -427,6 +427,26 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX offline_sales_pending ON offline_sales (shop_id, accepted_at);
     """,
+    # v16: which app version each device runs, and the update policy the admin sets.
+    # The app sends its version with every sync and a device check-in; the admin sees it
+    # per device and can ask (prompt) or make (force) devices to update.
+    """
+    ALTER TABLE devices ADD COLUMN app_version TEXT;
+
+    -- One row (id = 1) while the admin has a policy on. No row = off: nothing is enforced.
+    --   mode       'off' | 'prompt' | 'force'
+    --   min_version devices older than this are told to update
+    --   notes      what the prompt says (the release notes, kept short)
+    --   download_url  where Windows tills fetch the new build (GitHub release asset)
+    CREATE TABLE app_policy (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        mode TEXT NOT NULL CHECK (mode IN ('off', 'prompt', 'force')),
+        min_version TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        download_url TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

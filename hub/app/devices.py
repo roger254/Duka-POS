@@ -257,7 +257,8 @@ class Devices:
     def list_devices(self, shop_id: int) -> list[dict]:
         rows = self._conn.execute(
             """
-            SELECT id, name, device_type, receipt_prefix, created_at, last_seen_at, revoked_at
+            SELECT id, name, device_type, receipt_prefix, created_at, last_seen_at, revoked_at,
+                   app_version
             FROM devices
             WHERE shop_id = ?
             ORDER BY id
@@ -281,10 +282,15 @@ class Devices:
             )
         return {"device_id": device_id, "revoked_at": now_iso}
 
-    def authenticate(self, raw_token: str) -> dict | None:
+    def authenticate(self, raw_token: str, *, app_version: str | None = None) -> dict | None:
+        """The device behind [raw_token], or None (unknown token, revoked, shop off).
+
+        Records last_seen_at and, when the caller knows it, the app version the device
+        is running (the admin page shows it, and the update policy is decided from it).
+        """
         row = self._conn.execute(
             """
-            SELECT d.id, d.shop_id, d.name, d.device_type, d.receipt_prefix,
+            SELECT d.id, d.shop_id, d.name, d.device_type, d.receipt_prefix, d.app_version,
                    s.name AS shop_name
             FROM devices d
             JOIN shops s ON s.id = d.shop_id
@@ -298,4 +304,9 @@ class Devices:
             "UPDATE devices SET last_seen_at = ? WHERE id = ?",
             (_now_iso(), row["id"]),
         )
+        if app_version and app_version.strip():
+            self._conn.execute(
+                "UPDATE devices SET app_version = ? WHERE id = ?",
+                (app_version.strip()[:40], row["id"]),
+            )
         return dict(row)

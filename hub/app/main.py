@@ -36,6 +36,7 @@ from app import (
     signup,
     site_web,
 )
+from app.apppolicy import AppPolicy, AppPolicyError
 from app.config import Settings, load_settings
 from app.daraja import DarajaClient
 from app.db import connect, migrate
@@ -291,10 +292,22 @@ def create_app(
     def push_error(_: Request, e: push.PushError) -> JSONResponse:
         return JSONResponse({"detail": e.message}, status_code=e.status)
 
-    def current_device(conn: Db, x_device_token: Annotated[str | None, Header()] = None) -> dict:
+    @app.exception_handler(AppPolicyError)
+    def app_policy_error(_: Request, e: AppPolicyError) -> JSONResponse:
+        return JSONResponse({"detail": e.message}, status_code=e.status)
+
+    def current_device(
+        conn: Db,
+        x_device_token: Annotated[str | None, Header()] = None,
+        x_app_version: Annotated[str | None, Header()] = None,
+    ) -> dict:
         if not x_device_token:
             raise HTTPException(401, "Missing device token")
-        device = Devices(conn, settings.public_url).authenticate(x_device_token)
+        # The app sends its version on every device call; storing it here means the admin
+        # page shows it without the app having to make a separate check-in.
+        device = Devices(conn, settings.public_url).authenticate(
+            x_device_token, app_version=x_app_version
+        )
         if device is None:
             raise HTTPException(401, "Invalid or revoked device token")
         return device
@@ -399,8 +412,13 @@ def create_app(
         return Devices(conn, settings.public_url).revoke_device(shop, device_id)
 
     @app.get("/v1/device/me")
-    def device_me(device: CurrentDevice) -> dict:
-        return device
+    def device_me(conn: Db, device: CurrentDevice) -> dict:
+        """This device's identity plus what the Hub wants it to do about updates.
+
+        `app` is what the app applies: update = none | prompt | force, the minimum
+        version, the admin's notes and where a Windows till can download the new build.
+        """
+        return {**device, "app": AppPolicy(conn).for_version(device.get("app_version"))}
 
     signer = (
         billing.LicenceSigner(settings.licence_signing_key)
