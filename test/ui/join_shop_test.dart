@@ -1,4 +1,5 @@
 import 'package:duka_pos/src/core/errors.dart';
+import 'package:duka_pos/src/hub/auto_signup.dart';
 import 'package:duka_pos/src/hub/hub_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,13 +17,14 @@ void main() {
     await pumpApp(tester, db, hubClient: client, linkStore: links);
 
     await tapKey(tester, 'setup-join');
-    await tester.enterText(find.byKey(const Key('join-hub-url')), 'https://hub.example.test/');
+    // No Hub address to type: the app was built for one Hub.
+    expect(find.byKey(const Key('join-hub-url')), findsNothing);
     // Digits only and at most 6: stray letters are dropped.
     await tester.enterText(find.byKey(const Key('join-code')), '12a3456789');
     await tester.enterText(find.byKey(const Key('join-device-name')), "Wanjiru's phone");
     await tapKey(tester, 'join-submit');
 
-    expect(client.redeems.single, (hubUrl: 'https://hub.example.test', code: '123456', deviceName: "Wanjiru's phone"));
+    expect(client.redeems.single, (hubUrl: kDefaultHubUrl, code: '123456', deviceName: "Wanjiru's phone"));
     expect(links.link?.deviceToken, 'fake-device-token');
     expect(find.byKey(const Key('linked-device')), findsOneWidget);
     expect(find.text('Linked to Test Duka'), findsOneWidget);
@@ -41,7 +43,6 @@ void main() {
     await pumpApp(tester, db, hubClient: client);
 
     await tapKey(tester, 'setup-join');
-    await tester.enterText(find.byKey(const Key('join-hub-url')), 'https://hub.example.test');
     await tester.enterText(find.byKey(const Key('join-code')), '123');
     await tapKey(tester, 'join-submit');
     expect(find.text('Enter the 6-digit code.'), findsOneWidget);

@@ -89,7 +89,6 @@ void main() {
     final db = memoryDb();
     await pumpApp(tester, db, hubClient: client, linkStore: InMemoryDeviceLinkStore());
     await tapKey(tester, 'setup-join');
-    await tester.enterText(find.byKey(const Key('join-hub-url')), 'https://hub.example.test');
     await tester.enterText(find.byKey(const Key('join-code')), '123456');
     await tapKey(tester, 'join-submit');
     await tester.pumpAndSettle();
