@@ -13,11 +13,11 @@
 # The repo is made private again in a `finally` block: if the checks fail, the merge
 # fails, or you press Ctrl+C, it still goes back to private.
 #
-# A results cache: the checks that are showing for a PR may be from an older run that
-# failed while the repo was private (GitHub refused to start the job because the
-# minutes had run out). Making the repo public does not re-run anything, so those
-# stale results would just be read back. That is why a failing check triggers
-# `gh run rerun --failed` once, before the poll loop gives up.
+# Why the re-run: making the repo public does not start anything. A check that failed
+# while the repo was private (GitHub refused to start the job because the minutes had
+# run out) stays failed, so the script would read that stale result back and refuse
+# to merge. So a failing check triggers `gh run rerun --failed` once, before the poll
+# loop gives up.
 
 param(
     [Parameter(Mandatory = $true)]
@@ -39,23 +39,41 @@ $ErrorActionPreference = 'Stop'
 $gh = 'C:\Program Files\GitHub CLI\gh.exe'
 $repo = 'roger254/Duka-POS'
 
+# Runs gh and returns its stdout lines.
+#
+# `gh` writes informational notes ("hint: if you need to wait for this pull request
+# to be reviewed...") to stderr on success. With ErrorActionPreference = Stop,
+# PowerShell turns that into a terminating error that kills the script — which is
+# how the first version of Get-FailedRuns died, leaving the PR unmerged. So stderr
+# is discarded here rather than merged, and only stdout is returned.
+#
+# NOTE: ValueFromRemainingArguments splits an argument on commas, so a --json field
+# list must be quoted at the call site (`--json 'a,b'`), not passed bare: bare
+# `--json a,b` arrives as two arguments and gh rejects it.
+function Invoke-Gh {
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
+    $ErrorActionPreference = 'Continue'
+    $out = & $gh @Arguments 2>$null
+    return $out
+}
+
 function Get-Visibility {
-    & $gh repo view $repo --json visibility --jq .visibility
+    (Invoke-Gh repo view $repo --json visibility --jq .visibility) | Select-Object -First 1
 }
 
 # gh requires --accept-visibility-change-consequences for BOTH directions, not just
 # public. Leaving it off is the easy mistake: it fails with exit code 1 and prints
 # the help text.
 function Set-Visibility([string]$level) {
-    & $gh repo edit $repo --visibility $level --accept-visibility-change-consequences | Out-Null
+    Invoke-Gh repo edit $repo --visibility $level --accept-visibility-change-consequences | Out-Null
 }
 
-# The failed check runs for this PR's head commit, so they can be re-run. Returns the
-# run ids (not the job ids `pr checks` shows: `run rerun` takes the run).
+# The failed runs for this PR's head commit, so they can be re-run. Returns the run
+# ids (not the job ids `pr checks` shows: `run rerun` takes the run).
 function Get-FailedRuns {
-    $head = & $gh pr view $Pr --json headRefOid --jq .headRefOid 2>$null
+    $head = (Invoke-Gh pr view $Pr --json headRefOid --jq .headRefOid) | Select-Object -First 1
     if (-not $head) { return @() }
-    & $gh run list --commit $head --limit 20 --json databaseId,status,conclusion 2>$null |
+    Invoke-Gh run list --commit $head --limit 20 --json 'databaseId,status,conclusion' |
         ConvertFrom-Json |
         Where-Object { $_.conclusion -eq 'failure' } |
         ForEach-Object { $_.databaseId }
@@ -77,19 +95,22 @@ try {
     while ($true) {
         do {
             Start-Sleep 30
-            $checks = & $gh pr checks $Pr --json bucket 2>$null | ConvertFrom-Json
+            $checks = (Invoke-Gh pr checks $Pr --json bucket) | ConvertFrom-Json
         } while (-not $checks -or ($checks | Where-Object { $_.bucket -eq 'pending' }))
 
-        $failed = $checks | Where-Object { $_.bucket -ne 'pass' }
+        # `skipping` is a job the path filter deliberately turned off (a docs-only change
+        # does not start the Flutter job), so it is not a failure. Only a real failure
+        # blocks the merge.
+        $failed = $checks | Where-Object { $_.bucket -notin @('pass', 'skipping') }
 
-        # A failure that was recorded while the repo was private is a billing refusal,
-        # not a real test failure: the run finished in a few seconds with no steps.
-        # Re-run it once (now that the repo is public) before believing it.
+        # A failure recorded while the repo was private is a billing refusal, not a
+        # real test failure. Re-run it once (now that the repo is public) before
+        # believing it.
         if ($failed -and -not $reran -and -not $NoRerun) {
-            $runs = Get-FailedRuns
-            if ($runs) {
+            $runs = @(Get-FailedRuns)
+            if ($runs.Count -gt 0) {
                 Write-Host "Re-running $($runs.Count) failed run(s): $($runs -join ', ')"
-                foreach ($r in $runs) { & $gh run rerun $r --failed 2>&1 | Out-Null }
+                foreach ($r in $runs) { Invoke-Gh run rerun $r --failed | Out-Null }
                 $reran = $true
                 Start-Sleep 30
                 continue
@@ -100,7 +121,7 @@ try {
 
     $checks | ForEach-Object { Write-Host $_.bucket }
 
-    $failed = $checks | Where-Object { $_.bucket -ne 'pass' }
+    $failed = $checks | Where-Object { $_.bucket -notin @('pass', 'skipping') }
     if ($failed) {
         Write-Host 'Not every check passed; not merging.'
         if ($reran) {
@@ -114,8 +135,8 @@ try {
     if ($Merge) {
         # GraphQL sometimes errors under load, so retry and confirm from the PR state.
         foreach ($attempt in 1..3) {
-            & $gh pr merge $Pr --merge 2>&1 | Out-Null
-            $state = & $gh pr view $Pr --json state --jq .state 2>$null
+            Invoke-Gh pr merge $Pr --merge | Out-Null
+            $state = (Invoke-Gh pr view $Pr --json state --jq .state) | Select-Object -First 1
             if ($state -eq 'MERGED') {
                 Write-Host "PR #$Pr merged."
                 break
