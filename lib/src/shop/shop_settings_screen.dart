@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/session.dart';
 import '../dev/demo_data_button.dart';
+import '../dev/demo_data_enabled.dart';
 import '../dev/reset_data_button.dart';
 import '../diagnostics/diagnostics_screen.dart';
 import '../hub/auto_signup.dart';
@@ -374,8 +375,13 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                     label: Text(l10n.diagnosticsTitle),
                   ),
                 ],
-                // Test builds only: made-up products and sales to try the reports with.
-                if (kDebugMode) ...[const SizedBox(height: 32), const DemoDataButton()],
+                // The owner's own app can load made-up products and sales to try the reports
+                // with. Owner only, and still gated by DUKA_TEST_TOOLS so a release build can
+                // turn it off with --dart-define=DUKA_TEST_TOOLS=false.
+                if (ref.watch(demoDataEnabledProvider) && (ref.watch(sessionProvider)?.user.isOwner ?? false)) ...[
+                  const SizedBox(height: 32),
+                  const DemoDataButton(),
+                ],
                 // TEMPORARY, testing only: wipe this device instead of uninstalling.
                 if (ref.watch(resetDataEnabledProvider) && (ref.watch(sessionProvider)?.user.isOwner ?? false)) ...[
                   const SizedBox(height: 12),

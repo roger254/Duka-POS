@@ -95,6 +95,28 @@ void main() {
     await closeApp(tester, db);
   });
 
+  testWidgets('Staff links the Windows till from the top of the screen, with no phone/till choice', (tester) async {
+    final db = memoryDb();
+    final ids = (await tester.runAsync(() => seedShop(db)))!;
+    final client = FakeHubClient()..inviteCode = '514203';
+    await pumpApp(tester, db, hubClient: client, hubStore: InMemoryHubConfigStore(hub));
+    await loginAs(tester, ids.ownerId, '2580');
+
+    await tapKey(tester, 'tile-staff');
+    // The entry point is on Staff itself, not inside a person's card.
+    await tapKey(tester, 'staff-link-till');
+
+    // A till invite is fixed: no phone/till choice.
+    expect(find.byKey(const Key('invite-type-phone')), findsNothing);
+    expect(find.byKey(const Key('invite-type-till')), findsNothing);
+
+    await tapKey(tester, 'invite-create');
+    expect(client.invites.single, (staffName: 'Windows till', deviceType: 'till', localUserId: null));
+    expect(find.text('514 203'), findsOneWidget);
+    await tapKey(tester, 'invite-close');
+    await closeApp(tester, db);
+  });
+
   testWidgets('an expired code offers a new one', (tester) async {
     final db = memoryDb();
     final ids = (await tester.runAsync(() => seedShop(db)))!;
