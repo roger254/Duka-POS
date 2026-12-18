@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
+import 'auth/auth_providers.dart';
 import 'auth/login_screen.dart';
 import 'auth/permission.dart';
 import 'auth/session.dart';
@@ -124,8 +125,12 @@ class AppGate extends ConsumerWidget {
             }
             final session = ref.watch(sessionProvider);
             if (session != null) return HomeScreen(settings: settings);
-            // The feature tour, once per app start (switch off in Shop settings).
-            if (settings.showIntro && !ref.watch(introDoneProvider)) {
+            // The feature tour, once per app start (switch off in Shop settings), and only
+            // for a shop that has no accounts yet: someone who is already set up goes
+            // straight to the PIN pad.
+            final users = ref.watch(loginUsersProvider).value;
+            final noAccountsYet = users != null && users.isEmpty;
+            if (settings.showIntro && noAccountsYet && !ref.watch(introDoneProvider)) {
               return IntroScreen(settings: settings, onDone: ref.read(introDoneProvider.notifier).done);
             }
             return LoginScreen(settings: settings);
