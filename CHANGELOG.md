@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ## [Unreleased] - New look: light/dark and sidebar
 
 ### Changed
+- Version 0.2.3+7 (Play build).
 - CI now skips a stack the change cannot affect: a `hub/`-only change does not start the Flutter
   job and a `lib/`/`test/`-only change does not start the Hub job. A `docs/`-only change starts
   neither. `workflow_call` (release, test-build, deploy-hub) still runs both, and a push with no
