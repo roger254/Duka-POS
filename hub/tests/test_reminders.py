@@ -137,6 +137,8 @@ def test_migration_v13_adds_the_reminders_table(tmp_path):
     conn.execute("DROP TABLE subscription_reminders")
     conn.execute("DROP TABLE sync_rejections")
     conn.execute("DROP TABLE offline_sales")
+    conn.execute("DROP TABLE app_policy")
+    conn.execute("ALTER TABLE devices DROP COLUMN app_version")
     conn.execute("PRAGMA user_version = 12")
     assert migrate(conn) == LATEST_VERSION
     assert conn.execute("SELECT count(*) FROM subscription_reminders").fetchone()[0] == 0

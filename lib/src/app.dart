@@ -21,6 +21,8 @@ import 'shop/setup_wizard.dart';
 import 'shop/shop_settings_repository.dart';
 import 'sync/sync_engine.dart';
 import 'ui/theme_sweep.dart';
+import 'update/app_update.dart';
+import 'update/update_gate.dart';
 
 /// Root widget: theme (from the shop's chosen colour), translations, and [AppGate].
 ///
@@ -70,6 +72,8 @@ class AppGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Linked devices sync in the background (pull the shop's changes, push their own).
     ref.watch(autoSyncProvider);
+    // Ask the Hub now and then whether this device must update (admin -> App updates).
+    ref.watch(appUpdateWatchProvider);
     // The owner's or a manager's phone registers for shift-request pushes (Android).
     ref.watch(pushRegistrationProvider);
     // Testing: a new shop gets its Hub address and API key by itself.
@@ -95,6 +99,11 @@ class AppGate extends ConsumerWidget {
       }
     });
 
+    // A forced update blocks the whole app; a prompt is offered over it.
+    return UpdateGate(child: _body(context, ref));
+  }
+
+  Widget _body(BuildContext context, WidgetRef ref) {
     return ref
         .watch(shopSettingsProvider)
         .when(

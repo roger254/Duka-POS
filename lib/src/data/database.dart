@@ -38,6 +38,7 @@ const List<(String code, String name, int rateBp)> kSeedTaxClasses = [
     ShiftLogs,
     SyncState,
     SyncOutbox,
+    AppLog,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -62,8 +63,9 @@ class AppDatabase extends _$AppDatabase {
   ///  10  shift_logs table (staff login/logout tracking)
   ///  11  uuid on synced tables, sales.receipt_number, sync_state + sync_outbox, sync triggers
   ///  12  shop_settings.open_time, close_time (phone shifts end at closing time)
+  ///  13  app_log table (failures the app handled quietly)
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   /// Default tax class for new products. Shops are VAT-registered by default (16%).
   static const String defaultTaxCode = 'B';
@@ -77,6 +79,7 @@ class AppDatabase extends _$AppDatabase {
       await _createSalesExtras();
       await customStatement('CREATE INDEX shift_logs_occurred_idx ON shift_logs (occurred_at)');
       await _createSyncExtras();
+      await customStatement('CREATE INDEX app_log_at_idx ON app_log (at)');
       await batch((b) {
         b.insertAll(taxClasses, [
           for (final (code, name, rateBp) in kSeedTaxClasses)
@@ -87,7 +90,7 @@ class AppDatabase extends _$AppDatabase {
     // Runs once when an older database file is opened by a newer app.
     // Steps run in order, so a v1 file upgrading straight to v10 gets 2, 3, ... 10.
     onUpgrade: (m, from, to) async {
-      if (from < 1 || to > 12) {
+      if (from < 1 || to > 13) {
         throw UnsupportedError('No migration path from schema $from to $to');
       }
       if (from < 2) {
@@ -166,6 +169,12 @@ class AppDatabase extends _$AppDatabase {
         final s = shopSettingsTable;
         await m.addColumn(s, s.openTime);
         await m.addColumn(s, s.closeTime);
+      }
+      if (from < 13) {
+        // Read-only debug history: no uuid, so it is not in _syncedTables and the
+        // outbox triggers never queue it.
+        await m.createTable(appLog);
+        await customStatement('CREATE INDEX app_log_at_idx ON app_log (at)');
       }
     },
     beforeOpen: (details) async {

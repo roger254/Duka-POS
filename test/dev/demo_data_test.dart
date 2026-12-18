@@ -38,4 +38,29 @@ void main() {
 
     await expectLater(demo.load(owner, now: now), throwsA(isA<UserInputException>()));
   });
+
+  test('the products-only load adds stock but no sales and no staff, and blocks a second load', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final owner = await AuthService(db, const FakePinHasher()).completeSetup(
+      shopName: 'Test Duka',
+      themeSeedArgb: 0xFF1F6F43,
+      ownerName: 'Amina',
+      pin: '2580',
+    );
+    final demo = DemoData(db, StaffService(db, const FakePinHasher()));
+
+    final count = await demo.loadProducts(owner);
+    expect(count, 12);
+    expect(await db.select(db.products).get(), hasLength(12));
+    // Stock came in for each product, so the stock levels screen has something to show.
+    expect(await db.select(db.stockLedger).get(), isNotEmpty);
+    // No history and no demo cashiers: that is the other button.
+    expect(await db.select(db.sales).get(), isEmpty);
+    expect((await db.select(db.users).get()).where((u) => u.name.startsWith('Demo ')), isEmpty);
+
+    // Either load blocks the other (and itself): the ledger is append-only.
+    await expectLater(demo.loadProducts(owner), throwsA(isA<UserInputException>()));
+    await expectLater(demo.load(owner), throwsA(isA<UserInputException>()));
+  });
 }

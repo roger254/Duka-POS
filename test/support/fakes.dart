@@ -145,6 +145,17 @@ class FakeHubClient implements HubClient {
   String? licenceToken;
   int licenceCalls = 0;
 
+  /// What `/v1/device/me` says about updates. Default: nothing to do.
+  AppUpdate appUpdateAnswer = (update: 'none', minVersion: '', notes: '', downloadUrl: '');
+  int appUpdateCalls = 0;
+
+  @override
+  Future<AppUpdate> appUpdate(DeviceLink link) async {
+    appUpdateCalls++;
+    if (error != null) throw error!;
+    return appUpdateAnswer;
+  }
+
   @override
   Future<String> getLicence(HubConfig config) async {
     licenceCalls++;

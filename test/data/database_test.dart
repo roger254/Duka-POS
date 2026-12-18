@@ -180,7 +180,7 @@ void main() {
     });
   });
 
-  const latest = 12;
+  const latest = 13;
 
   test('schemaVersion is $latest (bump it with a migration on every schema change)', () {
     expect(db.schemaVersion, latest);
@@ -190,6 +190,9 @@ void main() {
   /// by removing everything added after it, so a test can fake an older file.
   /// (The v1 users table is rebuilt by the v1 test itself.)
   Future<void> downgradeTo(AppDatabase d, int version) async {
+    if (version < 13) {
+      await d.customStatement('DROP TABLE app_log');
+    }
     if (version < 12) {
       for (final c in ['open_time', 'close_time']) {
         await d.customStatement('ALTER TABLE shop_settings DROP COLUMN $c');
@@ -337,6 +340,29 @@ void main() {
     expect(sale.receiptNumber, isNull);
     // Not linked: nothing queued for the Hub.
     expect(await upgraded.select(upgraded.syncOutbox).get(), isEmpty);
+    final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, latest);
+  });
+
+  test('a v12 database file is upgraded to v13: the app_log table exists and starts empty', () async {
+    final dir = await Directory.systemTemp.createTemp('duka_migration');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/duka_pos.sqlite');
+
+    final old = AppDatabase(NativeDatabase(file));
+    await downgradeTo(old, 12);
+    await old.customStatement("INSERT INTO shop_settings (id, shop_name) VALUES (1, 'Mama Duka')");
+    await old.customStatement('PRAGMA user_version = 12');
+    await old.close();
+
+    final upgraded = AppDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    // The shop's data is untouched.
+    expect((await upgraded.select(upgraded.shopSettingsTable).getSingle()).shopName, 'Mama Duka');
+    // The new table is there and usable.
+    expect(await upgraded.select(upgraded.appLog).get(), isEmpty);
+    await upgraded.into(upgraded.appLog).insert(AppLogCompanion.insert(source: 'sync', message: 'no network'));
+    expect((await upgraded.select(upgraded.appLog).getSingle()).message, 'no network');
     final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
     expect(version.data.values.single, latest);
   });

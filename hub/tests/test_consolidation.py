@@ -73,7 +73,11 @@ def test_only_the_shops_own_key_sees_its_offline_sales(hub):
 def test_migration_v15_adds_offline_sales(tmp_path):
     conn = connect(str(tmp_path / "old.sqlite3"))
     migrate(conn)
+    # Put the file back to the shape it had at v15: drop offline_sales and undo the
+    # later v16 columns/table, so migrate() really runs the v15 and v16 steps again.
     conn.execute("DROP TABLE offline_sales")
-    conn.execute(f"PRAGMA user_version = {LATEST_VERSION - 1}")
+    conn.execute("DROP TABLE app_policy")
+    conn.execute("ALTER TABLE devices DROP COLUMN app_version")
+    conn.execute("PRAGMA user_version = 14")
     assert migrate(conn) == LATEST_VERSION
     assert conn.execute("SELECT COUNT(*) FROM offline_sales").fetchone()[0] == 0

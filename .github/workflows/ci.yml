@@ -3,6 +3,18 @@
 #
 # Action versions = latest releases checked with `gh api repos/<owner>/<action>/releases/latest`
 # on 2026-12-14. Flutter version = the one on the dev machine (`flutter --version`).
+#
+# COST: private-repo Actions minutes ran out on 2026-12-17 and the repo is only made
+# public while checks run (see tools/ci-with-visibility.ps1). So each job is skipped
+# when the change cannot affect it:
+#   hub      runs for hub/ ... and anything that could affect the server
+#   flutter  runs for lib/, test/, assets/, android/, windows/, macos/, ios/ ... and the
+#            files that build the app (pubspec, l10n, analysis options)
+# A docs/ or README-only change runs neither.
+#
+# workflow_call ignores these filters on purpose: a release or deploy must always run
+# the full suite (see `detect` below, which is short-circuited for that trigger).
+
 name: ci
 
 on:
@@ -21,8 +33,87 @@ env:
   FLUTTER_VERSION: "3.47.5"
 
 jobs:
+  # Which stacks the change actually touches. Outputs gate every other job.
+  # On workflow_call (release/deploy) both are forced on: those must never be skipped.
+  detect:
+    name: Detect what changed
+    runs-on: ubuntu-latest
+    outputs:
+      hub: ${{ steps.filter.outputs.hub }}
+      flutter: ${{ steps.filter.outputs.flutter }}
+    steps:
+      # fetch-depth: 0 so the base commit of the PR (or the before-commit of a push)
+      # exists locally: the diff below is against a real commit, not a guess. A shallow
+      # checkout would make every branch look like "no usable base" and run everything.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          # A called workflow (release, test-build, deploy-hub) must run everything.
+          if [ "$EVENT" = "workflow_call" ] || [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "hub=true" >> "$GITHUB_OUTPUT"
+            echo "flutter=true" >> "$GITHUB_OUTPUT"
+            echo "workflow_call/dispatch: running both stacks"
+            exit 0
+          fi
+
+          # What to diff against.
+          if [ "$EVENT" = "pull_request" ]; then
+            base="$PR_BASE"; head="$PR_HEAD"
+          else
+            base="$PUSH_BEFORE"; head="$GITHUB_SHA"
+            # First push of a new branch (before = all zeros) or a force-push with no
+            # reachable base: fall back to the parent commit so nothing is silently skipped.
+            if [ "$base" = "0000000000000000000000000000000000000000" ] ||
+               ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              base=$(git rev-parse "$head^" 2>/dev/null || git rev-parse HEAD)
+              echo "no usable base commit, diffing against $base"
+            fi
+          fi
+
+          changed=$(git diff --name-only "$base" "$head" 2>/dev/null || echo "")
+          # No diff at all (e.g. a manual re-run): be safe and run everything.
+          if [ -z "$changed" ]; then
+            echo "hub=true" >> "$GITHUB_OUTPUT"
+            echo "flutter=true" >> "$GITHUB_OUTPUT"
+            echo "no changed files detected: running both stacks"
+            exit 0
+          fi
+
+          echo "Files changed:"; echo "$changed"
+
+          hub=false; flutter=false
+          while IFS= read -r f; do
+            case "$f" in
+              # ---- Hub (the Python server) ----
+              hub/*|hub) hub=true ;;
+              # ---- Flutter client ----
+              lib/*|test/*|assets/*|android/*|windows/*|macos/*|ios/*) flutter=true ;;
+              pubspec.yaml|pubspec.lock|analysis_options.yaml|l10n.yaml) flutter=true ;;
+              # ---- Shared build plumbing: a change here can affect either side ----
+              .github/workflows/*) hub=true; flutter=true ;;
+              # docs/, README.md, CHANGELOG.md, tools/, .gitignore and anything else:
+              # neither stack. (A docs-only change should not start a runner.)
+              *) : ;;
+            esac
+          done <<< "$changed"
+
+          echo "hub=$hub" >> "$GITHUB_OUTPUT"
+          echo "flutter=$flutter" >> "$GITHUB_OUTPUT"
+          echo "-> hub=$hub flutter=$flutter"
+
   hub:
     name: Hub (pytest + ruff)
+    needs: detect
+    if: needs.detect.outputs.hub == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -40,6 +131,8 @@ jobs:
 
   flutter:
     name: Flutter (build_runner + analyze + test)
+    needs: detect
+    if: needs.detect.outputs.flutter == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
