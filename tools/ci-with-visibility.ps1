@@ -7,11 +7,17 @@
 # never granted. So it has to happen here, on this machine, with the user's gh token.
 #
 # Usage:
-#   .\tools\ci-with-visibility.ps1 -Pr 88
-#   .\tools\ci-with-visibility.ps1 -Pr 88 -Merge
+#   .\tools\ci-with-visibility.ps1 -Pr 89
+#   .\tools\ci-with-visibility.ps1 -Pr 89 -Merge
 #
 # The repo is made private again in a `finally` block: if the checks fail, the merge
 # fails, or you press Ctrl+C, it still goes back to private.
+#
+# A results cache: the checks that are showing for a PR may be from an older run that
+# failed while the repo was private (GitHub refused to start the job because the
+# minutes had run out). Making the repo public does not re-run anything, so those
+# stale results would just be read back. That is why a failing check triggers
+# `gh run rerun --failed` once, before the poll loop gives up.
 
 param(
     [Parameter(Mandatory = $true)]
@@ -22,7 +28,11 @@ param(
     [switch]$Merge,
 
     # Keep the repo public afterwards. Only for debugging this script.
-    [switch]$StayPublic
+    [switch]$StayPublic,
+
+    # Never try to re-run a failed check. For when the failure is real and you want
+    # to see it, not retry it.
+    [switch]$NoRerun
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,6 +50,17 @@ function Set-Visibility([string]$level) {
     & $gh repo edit $repo --visibility $level --accept-visibility-change-consequences | Out-Null
 }
 
+# The failed check runs for this PR's head commit, so they can be re-run. Returns the
+# run ids (not the job ids `pr checks` shows: `run rerun` takes the run).
+function Get-FailedRuns {
+    $head = & $gh pr view $Pr --json headRefOid --jq .headRefOid 2>$null
+    if (-not $head) { return @() }
+    & $gh run list --commit $head --limit 20 --json databaseId,status,conclusion 2>$null |
+        ConvertFrom-Json |
+        Where-Object { $_.conclusion -eq 'failure' } |
+        ForEach-Object { $_.databaseId }
+}
+
 $wasPublic = ((Get-Visibility) -eq 'PUBLIC')
 Write-Host "Repo visibility before: $(Get-Visibility)"
 
@@ -52,16 +73,41 @@ try {
     # Actions takes a moment to notice the visibility change before the runs appear.
     Start-Sleep 45
 
-    do {
-        Start-Sleep 30
-        $checks = & $gh pr checks $Pr --json bucket 2>$null | ConvertFrom-Json
-    } while (-not $checks -or ($checks | Where-Object { $_.bucket -eq 'pending' }))
+    $reran = $false
+    while ($true) {
+        do {
+            Start-Sleep 30
+            $checks = & $gh pr checks $Pr --json bucket 2>$null | ConvertFrom-Json
+        } while (-not $checks -or ($checks | Where-Object { $_.bucket -eq 'pending' }))
+
+        $failed = $checks | Where-Object { $_.bucket -ne 'pass' }
+
+        # A failure that was recorded while the repo was private is a billing refusal,
+        # not a real test failure: the run finished in a few seconds with no steps.
+        # Re-run it once (now that the repo is public) before believing it.
+        if ($failed -and -not $reran -and -not $NoRerun) {
+            $runs = Get-FailedRuns
+            if ($runs) {
+                Write-Host "Re-running $($runs.Count) failed run(s): $($runs -join ', ')"
+                foreach ($r in $runs) { & $gh run rerun $r --failed 2>&1 | Out-Null }
+                $reran = $true
+                Start-Sleep 30
+                continue
+            }
+        }
+        break
+    }
 
     $checks | ForEach-Object { Write-Host $_.bucket }
 
     $failed = $checks | Where-Object { $_.bucket -ne 'pass' }
     if ($failed) {
         Write-Host 'Not every check passed; not merging.'
+        if ($reran) {
+            Write-Host 'A failed run was re-run this time; if it still fails the failure is real.'
+        } else {
+            Write-Host 'Use -NoRerun to skip the automatic retry, or check the run log.'
+        }
         exit 1
     }
 
