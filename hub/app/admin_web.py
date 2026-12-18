@@ -21,6 +21,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import escape
 
 from app import admin_auth, billing, logbuffer, shop_admin
+from app.apppolicy import AppPolicy, AppPolicyError
 from app.config import Settings
 from app.db import connect
 from app.keys import Vault, same
@@ -388,6 +389,7 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
             status_code,
             plans=plans,
             settings=values,
+            app_policy=AppPolicy(conn).get(),
             **extra,
         )
 
@@ -418,6 +420,33 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
         detail = ", ".join(f"{k}={v}" for k, v in values.items())
         admin_auth.audit(conn, admin["admin_id"], "billing_settings", detail=detail)
         return _settings_page(request, conn, admin, saved="Trial and grace settings saved.")
+
+    @router.post("/settings/app-policy", response_class=HTMLResponse)
+    def save_app_policy(
+        request: Request,
+        conn: Db,
+        admin: Admin,
+        mode: Annotated[str, Form(max_length=10)],
+        min_version: Annotated[str, Form(max_length=40)] = "",
+        notes: Annotated[str, Form(max_length=2000)] = "",
+        download_url: Annotated[str, Form(max_length=300)] = "",
+        csrf: Annotated[str, Form()] = "",
+    ):
+        check_csrf(request, admin, csrf)
+        try:
+            policy = AppPolicy(conn).set(
+                mode=mode, min_version=min_version, notes=notes, download_url=download_url
+            )
+        except AppPolicyError as e:
+            admin_auth.audit(conn, admin["admin_id"], "app_policy_failed", detail=e.message)
+            return _settings_page(request, conn, admin, 400, error=e.message)
+        admin_auth.audit(
+            conn,
+            admin["admin_id"],
+            "app_policy",
+            detail=f"mode={policy['mode']} min={policy['min_version']}",
+        )
+        return _settings_page(request, conn, admin, saved="Update policy saved.")
 
     @router.post("/settings/plans/{plan_id}", response_class=HTMLResponse)
     def save_plan(
@@ -519,7 +548,7 @@ def _shop_detail(conn: sqlite3.Connection, shop_id: int) -> dict:
     shop = _shop_or_404(conn, shop_id)
     [summary] = [s for s in _shop_rows(conn, billing.now_utc()) if s["id"] == shop_id]
     devices = conn.execute(
-        """SELECT name, device_type, created_at, last_seen_at, revoked_at FROM devices
+        """SELECT name, device_type, created_at, last_seen_at, revoked_at, app_version FROM devices
            WHERE shop_id = ? ORDER BY revoked_at IS NOT NULL, last_seen_at DESC""",
         (shop_id,),
     ).fetchall()
