@@ -57,6 +57,9 @@ void main() {
   testWidgets('the welcome tour shows before login and Get started leads to login', (tester) async {
     final db = memoryDb();
     await tester.runAsync(() => seedShop(db));
+    // The tour is for a shop with no accounts yet: someone already set up goes
+    // straight to the PIN pad (see the test below).
+    await tester.runAsync(() => db.delete(db.users).go());
     await pumpApp(tester, db, skipIntro: false, settle: false);
     await tester.pump(const Duration(milliseconds: 200));
 
@@ -70,6 +73,17 @@ void main() {
     await tester.tap(find.byKey(const Key('intro-start')));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Who is using the till?'), findsOneWidget);
+    await closeApp(tester, db);
+  });
+
+  testWidgets('a shop that already has an account skips the tour and goes straight to login', (tester) async {
+    final db = memoryDb();
+    await tester.runAsync(() => seedShop(db));
+    await pumpApp(tester, db, skipIntro: false, settle: false);
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byKey(const Key('intro')), findsNothing);
     expect(find.text('Who is using the till?'), findsOneWidget);
     await closeApp(tester, db);
   });
