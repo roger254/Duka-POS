@@ -20,7 +20,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from markupsafe import escape
 
-from app import admin_auth, billing, logbuffer, shop_admin
+from app import admin_auth, apppolicy, billing, logbuffer, shop_admin
 from app.apppolicy import AppPolicy, AppPolicyError
 from app.config import Settings
 from app.db import connect
@@ -382,6 +382,16 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
     def _settings_page(request, conn, admin, status_code: int = 200, **extra):
         plans = conn.execute("SELECT * FROM plans ORDER BY period, id").fetchall()
         values = {k: billing.setting(conn, k, d) for k, d in billing.SETTINGS.items()}
+        # Every app version a device has reported, so the admin can pick one to enforce
+        # rather than typing it in. Newest first (numeric, not string: 0.2.10 > 0.2.3).
+        seen = [
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT app_version FROM devices WHERE app_version IS NOT NULL "
+                "AND app_version != ''"
+            ).fetchall()
+        ]
+        seen.sort(key=lambda v: (apppolicy.parse_version(v) or (0,), v), reverse=True)
         return page(
             request,
             "admin/settings.html",
@@ -390,6 +400,7 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
             plans=plans,
             settings=values,
             app_policy=AppPolicy(conn).get(),
+            app_versions=seen,
             **extra,
         )
 

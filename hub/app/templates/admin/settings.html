@@ -34,7 +34,9 @@
         <option value="force" {{ 'selected' if app_policy.mode == 'force' }}>Force update</option>
       </select></label>
     <label class="block text-sm"><span class="text-slate-600">Minimum version</span>
-      <input name="min_version" value="{{ app_policy.min_version }}" maxlength="40" placeholder="e.g. 0.2.4" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+      <input name="min_version" value="{{ app_policy.min_version }}" maxlength="40" list="app-versions" placeholder="e.g. 0.2.4" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+      <datalist id="app-versions">{% for v in app_versions %}<option value="{{ v }}">{% endfor %}</datalist>
+      {% if app_versions %}<span class="mt-1 block text-xs text-slate-400">Devices have reported: {{ app_versions | join(', ') }}</span>{% endif %}</label>
     <label class="block text-sm sm:col-span-2"><span class="text-slate-600">Windows download link</span>
       <input name="download_url" value="{{ app_policy.download_url }}" maxlength="300" placeholder="https://github.com/roger254/Duka-POS/releases/latest/download/duka_pos_windows.zip" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
     <label class="block text-sm sm:col-span-4"><span class="text-slate-600">What's new (shown to the owner)</span>
