@@ -33,15 +33,29 @@
         <option value="prompt" {{ 'selected' if app_policy.mode == 'prompt' }}>Prompt to update</option>
         <option value="force" {{ 'selected' if app_policy.mode == 'force' }}>Force update</option>
       </select></label>
-    <label class="block text-sm"><span class="text-slate-600">Minimum version</span>
-      <input name="min_version" value="{{ app_policy.min_version }}" maxlength="40" list="app-versions" placeholder="e.g. 0.2.4" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
-      <datalist id="app-versions">{% for v in app_versions %}<option value="{{ v }}">{% endfor %}</datalist>
-      {% if app_versions %}<span class="mt-1 block text-xs text-slate-400">Devices have reported: {{ app_versions | join(', ') }}</span>{% endif %}</label>
+    <label class="block text-sm" for="min-version-pick"><span class="text-slate-600">Minimum version</span>
+      {% if app_versions %}
+      <select id="min-version-pick" name="min_version" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+        <option value="" {{ 'selected' if not app_policy.min_version }}>Off</option>
+        {% for v in app_versions %}<option value="{{ v }}" {{ 'selected' if app_policy.min_version == v }}>{{ v }}</option>{% endfor %}
+        {% if app_policy.min_version and app_policy.min_version not in app_versions %}<option value="{{ app_policy.min_version }}" selected>{{ app_policy.min_version }}</option>{% endif %}
+      </select>
+      <span class="mt-1 block text-xs text-slate-400">Versions devices have reported{% if play_latest %} · Play latest: {{ play_latest }}{% endif %}</span>
+      {% else %}
+      <input name="min_version" value="{{ app_policy.min_version }}" maxlength="40" placeholder="e.g. 0.2.4" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+      <span class="mt-1 block text-xs text-slate-400">No device has reported a version yet.{% if play_latest %} Play latest: {{ play_latest }}{% endif %}</span>
+      {% endif %}</label>
     <label class="block text-sm sm:col-span-2"><span class="text-slate-600">Windows download link</span>
       <input name="download_url" value="{{ app_policy.download_url }}" maxlength="300" placeholder="https://github.com/roger254/Duka-POS/releases/latest/download/duka_pos_windows.zip" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
     <label class="block text-sm sm:col-span-4"><span class="text-slate-600">What's new (shown to the owner)</span>
       <textarea name="notes" rows="3" maxlength="2000" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">{{ app_policy.notes }}</textarea></label>
     <button class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500">Save</button>
+  </form>
+  <form method="post" action="/admin/settings/play-refresh" class="mt-3 flex flex-wrap items-center gap-3">
+    <input type="hidden" name="csrf" value="{{ admin.csrf }}">
+    <button class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Refresh from Play</button>
+    {% if play_latest %}<span class="text-sm text-slate-600">Latest on Play: <b>{{ play_latest }}</b></span>
+    {% else %}<span class="text-sm text-slate-400">Play not connected.{% if play_error %} {{ play_error }}{% endif %}</span>{% endif %}
   </form>
   {% if app_policy.updated_at %}<p class="mt-3 text-xs text-slate-400">Last changed: {{ app_policy.updated_at }}</p>{% endif %}
 </section>

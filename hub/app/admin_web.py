@@ -26,6 +26,7 @@ from app.config import Settings
 from app.db import connect
 from app.keys import Vault, same
 from app.ncba import amount_to_cents
+from app.playstore import PlayClient, PlayError
 
 COOKIE = "duka_admin"
 # Ids of the lists that refresh themselves (logs.html, shops.html).
@@ -392,6 +393,7 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
             ).fetchall()
         ]
         seen.sort(key=lambda v: (apppolicy.parse_version(v) or (0,), v), reverse=True)
+        policy = AppPolicy(conn).get()
         return page(
             request,
             "admin/settings.html",
@@ -399,10 +401,43 @@ def admin_router(settings: Settings, vault: Vault | None) -> APIRouter:
             status_code,
             plans=plans,
             settings=values,
-            app_policy=AppPolicy(conn).get(),
+            app_policy=policy,
             app_versions=seen,
+            play_latest=policy.get("play_latest", ""),
             **extra,
         )
+
+    @router.post("/settings/play-refresh", response_class=HTMLResponse)
+    def refresh_from_play(
+        request: Request, conn: Db, admin: Admin, csrf: Annotated[str, Form()] = ""
+    ):
+        """Asks Play what is published and stores it, so the admin can pick it."""
+        check_csrf(request, admin, csrf)
+        if not settings.play_service_account_file:
+            return _settings_page(
+                request,
+                conn,
+                admin,
+                200,
+                play_error="Set HUB_PLAY_SERVICE_ACCOUNT_FILE to enable this.",
+            )
+        try:
+            client = PlayClient.from_file(
+                settings.play_package_name, settings.play_service_account_file
+            )
+            latest = client.latest_version()
+        except PlayError as e:
+            admin_auth.audit(conn, admin["admin_id"], "play_refresh_failed", detail=e.message)
+            return _settings_page(request, conn, admin, 200, play_error=e.message)
+        except Exception as e:  # httpx errors, bad JSON: still show it, don't 500 the page
+            admin_auth.audit(conn, admin["admin_id"], "play_refresh_failed", detail=str(e))
+            return _settings_page(request, conn, admin, 200, play_error=f"Could not read Play: {e}")
+        AppPolicy(conn).set_play_latest(latest)
+        admin_auth.audit(conn, admin["admin_id"], "play_refresh", detail=f"latest={latest}")
+        note = (
+            f"Play says the latest version is {latest}." if latest else "Play returned no versions."
+        )
+        return _settings_page(request, conn, admin, saved=note)
 
     @router.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request, conn: Db, admin: Admin):

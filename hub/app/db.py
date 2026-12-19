@@ -447,6 +447,13 @@ MIGRATIONS: list[str] = [
         updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
     );
     """,
+    # v17: the newest version code Play says is published, filled in by the
+    # "Refresh from Play" button so the admin can see it without the Hub calling
+    # Play on every page load.
+    """
+    ALTER TABLE app_policy ADD COLUMN play_latest TEXT NOT NULL DEFAULT '';
+    ALTER TABLE app_policy ADD COLUMN play_checked_at TEXT;
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)
