@@ -53,6 +53,12 @@ class Settings:
     # Public website download links. Empty shows "coming soon".
     site_play_url: str = ""
     site_windows_url: str = ""
+    # Google Play: the app's package name and a service-account JSON (a PATH, like FCM).
+    # Empty = the "Refresh from Play" button says Play is not connected. The account
+    # needs View on the app in Play Console and the Google Play Android Developer API
+    # enabled in its Cloud project.
+    play_package_name: str = "ke.dukapos.duka_pos"
+    play_service_account_file: str = ""
 
 
 def _real(value: str) -> str:
@@ -95,4 +101,6 @@ def load_settings() -> Settings:
         reminder_interval_minutes=int(os.environ.get("HUB_REMINDER_INTERVAL_MINUTES", "") or 60),
         site_play_url=_real(os.environ.get("HUB_SITE_PLAY_URL", "")),
         site_windows_url=_real(os.environ.get("HUB_SITE_WINDOWS_URL", "")),
+        play_package_name=os.environ.get("HUB_PLAY_PACKAGE", "ke.dukapos.duka_pos").strip(),
+        play_service_account_file=_real(os.environ.get("HUB_PLAY_SERVICE_ACCOUNT_FILE", "")),
     )

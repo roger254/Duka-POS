@@ -355,7 +355,7 @@ def test_settings_change_trial_and_plan_price(hub):
 def test_settings_lists_the_app_versions_devices_have_reported(hub):
     log_in(hub)
     page = hub["client"].get("/admin/settings")
-    assert "Devices have reported" not in page.text  # nothing reported yet
+    assert "No device has reported a version yet" in page.text  # nothing reported yet
 
     # A device that has reported its version.
     conn = hub["conn"]
@@ -366,7 +366,9 @@ def test_settings_lists_the_app_versions_devices_have_reported(hub):
     )
     conn.commit()
     page = hub["client"].get("/admin/settings")
-    assert "0.2.3" in page.text and "Devices have reported" in page.text
+    assert "0.2.3" in page.text and "Versions devices have reported" in page.text
+    # And it is a picker (a select), not just a suggestion list.
+    assert 'id="min-version-pick"' in page.text
 
 
 def test_app_versions_are_sorted_newest_first_numerically(tmp_path):
@@ -377,3 +379,47 @@ def test_app_versions_are_sorted_newest_first_numerically(tmp_path):
     ordered = sorted(versions, key=lambda v: (parse_version(v) or (0,), v), reverse=True)
     assert ordered[0] == "0.2.10"
     assert ordered[1].startswith("0.2.3")
+
+
+def test_refresh_button_without_credentials_says_so(hub):
+    log_in(hub)
+    r = hub["client"].post("/admin/settings/play-refresh", data={"csrf": csrf_of(hub)})
+    assert r.status_code == 200
+    assert "HUB_PLAY_SERVICE_ACCOUNT_FILE" in r.text
+    assert "Play not connected" in r.text
+
+
+def test_refresh_button_without_csrf_is_refused(hub):
+    log_in(hub)
+    r = hub["client"].post("/admin/settings/play-refresh", data={"csrf": "x"})
+    assert r.status_code == 403
+
+
+def test_app_policy_can_store_the_play_latest_version(hub):
+    from app.apppolicy import AppPolicy
+
+    policy = AppPolicy(hub["conn"])
+    assert policy.get()["play_latest"] == ""
+    policy.set_play_latest("10")
+    assert policy.get()["play_latest"] == "10"
+    assert policy.get()["play_checked_at"] is not None
+    # Showing a Play latest version must not turn enforcement on by itself.
+    assert policy.get()["mode"] == "off"
+
+
+def test_migration_v17_adds_the_play_latest_columns(tmp_path):
+    from app.db import LATEST_VERSION, connect, migrate
+
+    conn = connect(str(tmp_path / "old.sqlite3"))
+    migrate(conn)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST_VERSION
+    # Back to v16: drop what v17 added.
+    conn.execute("ALTER TABLE app_policy DROP COLUMN play_latest")
+    conn.execute("ALTER TABLE app_policy DROP COLUMN play_checked_at")
+    conn.execute("PRAGMA user_version = 16")
+    assert migrate(conn) == LATEST_VERSION
+    conn.execute("INSERT INTO app_policy (id, mode) VALUES (1, 'off')")
+    row = conn.execute(
+        "SELECT play_latest, play_checked_at FROM app_policy WHERE id = 1"
+    ).fetchone()
+    assert row["play_latest"] == "" and row["play_checked_at"] is None

@@ -75,7 +75,8 @@ class AppPolicy:
     def get(self) -> dict:
         """The current policy. With no row: off, and nothing is enforced."""
         row = self._conn.execute(
-            "SELECT mode, min_version, notes, download_url, updated_at FROM app_policy WHERE id = 1"
+            "SELECT mode, min_version, notes, download_url, updated_at, play_latest, "
+            "play_checked_at FROM app_policy WHERE id = 1"
         ).fetchone()
         if row is None:
             return {
@@ -84,6 +85,8 @@ class AppPolicy:
                 "notes": "",
                 "download_url": "",
                 "updated_at": None,
+                "play_latest": "",
+                "play_checked_at": None,
             }
         return dict(row)
 
@@ -134,6 +137,23 @@ class AppPolicy:
             "notes": policy["notes"],
             "download_url": policy["download_url"],
         }
+
+    def set_play_latest(self, version: str) -> None:
+        """Stores what "Refresh from Play" last read (the newest published versionCode).
+
+        Creates the policy row if there is none yet (mode stays off): the value is
+        shown on the settings page, not enforced by itself.
+        """
+        self._conn.execute(
+            """
+            INSERT INTO app_policy (id, mode, play_latest, play_checked_at)
+            VALUES (1, 'off', ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                play_latest = excluded.play_latest,
+                play_checked_at = excluded.play_checked_at
+            """,
+            (version.strip()[:40], _now_iso()),
+        )
 
     def record_version(self, device_id: int, app_version: str | None) -> None:
         """Stores the version a device just reported. Empty/unknown leaves the old one."""
