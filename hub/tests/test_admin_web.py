@@ -350,3 +350,30 @@ def test_settings_change_trial_and_plan_price(hub):
     )
     actions = [r[0] for r in hub["conn"].execute("SELECT action FROM admin_audit ORDER BY id")]
     assert "billing_settings" in actions and "plan" in actions
+
+
+def test_settings_lists_the_app_versions_devices_have_reported(hub):
+    log_in(hub)
+    page = hub["client"].get("/admin/settings")
+    assert "Devices have reported" not in page.text  # nothing reported yet
+
+    # A device that has reported its version.
+    conn = hub["conn"]
+    conn.execute(
+        "INSERT INTO devices (shop_id, name, device_type, receipt_prefix, token_hash, app_version) "
+        "VALUES (?, 'Main till', 'till', 'TILL1', 'h1', '0.2.3')",
+        (hub["shop_id"],),
+    )
+    conn.commit()
+    page = hub["client"].get("/admin/settings")
+    assert "0.2.3" in page.text and "Devices have reported" in page.text
+
+
+def test_app_versions_are_sorted_newest_first_numerically(tmp_path):
+    # 0.2.10 is newer than 0.2.3, which plain string sorting gets wrong.
+    from app.apppolicy import parse_version
+
+    versions = ["0.2.3", "0.2.10", "0.1.0", "0.2.3-test.4"]
+    ordered = sorted(versions, key=lambda v: (parse_version(v) or (0,), v), reverse=True)
+    assert ordered[0] == "0.2.10"
+    assert ordered[1].startswith("0.2.3")
